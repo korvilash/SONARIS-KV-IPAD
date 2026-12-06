@@ -48,7 +48,8 @@ function createPlayer(lyricsService, localStorage, extra) {
     state() { return state; },
     at(seconds) { position = seconds; events.timeupdate(); },
     end() { position = audio.duration; events.ended(); },
-    fail(code) { audio.error = { code }; events.error(); }
+    fail(code) { audio.error = { code }; events.error(); },
+    metadata() { if (events.loadedmetadata) events.loadedmetadata(); }
   };
   const document = {
     addEventListener(name, callback) { documentListeners[name] = callback; },
@@ -405,6 +406,8 @@ test('Ritmo synchronization can seek and mirror a host pause without unlocking g
   fixture.player.setSynchronizedPlayback(track, api, 25, false);
   assert.equal(fixture.player.getCurrentTrack().id, 'song-ritmo');
   assert.equal(fixture.media.state(), 'PAUSED');
+  // Se pide ya desde el punto del anfitrión: el salto se aplica al conocer la duración.
+  fixture.media.metadata();
   assert.deepEqual(fixture.seekCalls, [25]);
 
   fixture.player.setSynchronizedPlayback(track, api, 40, true);
@@ -710,4 +713,14 @@ test('a restored queue waits for a tap and then resumes where it was', () => {
   second.player.toggle();
   assert.deepEqual(requestedParams(second), [{ format: 'raw' }]);
   assert.equal(second.media.state(), 'PLAYING');
+});
+
+test('a guest joining a synchronized AAC track asks for it from the host position, without a second request', () => {
+  const fixture = createPlayer();
+  fixture.context.SonarisQuality.update({ mode: 'aac', bitrate: 192 });
+  const asked = [];
+  const api = { streamUrl: (id, params) => { asked.push(JSON.parse(JSON.stringify(params))); return 'stream'; },
+    scrobble: () => Promise.resolve() };
+  fixture.player.setSynchronizedPlayback(flac, api, 75, true);
+  assert.deepEqual(asked, [{ format: 'aac', maxBitRate: 192, timeOffset: 75 }]);
 });

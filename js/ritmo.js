@@ -7,6 +7,11 @@
   var PROTOCOL = 'sonaris-ritmo';
   var VERSION = 1;
   var TICK_MS = 2500;
+  // Más de 2 s de diferencia se corrige con un salto. Un salto en AAC reconecta el audio (unos
+  // segundos sin sonido), así que tras corregir no se vuelve a saltar durante un rato.
+  var DRIFT_SECONDS = 2;
+  var COOLDOWN_MS = 8000;
+  var HARD_DRIFT_SECONDS = 10;
   var INVITE_POLL_MS = 15000;
 
   function isInternalPlaylist(name) {
@@ -70,6 +75,8 @@
     var setTimer = options.setInterval || function (callback, delay) {
       return root.setInterval(callback, delay);
     };
+    var now = options.now || function () { return Date.now(); };
+    var lastCorrectionAt = -Infinity;
     var clearTimer = options.clearInterval || function (id) {
       root.clearInterval(id);
     };
@@ -224,9 +231,12 @@
     }
 
     function guestTick(active) {
+      var requestedAt = now();
       return roomCall(active, 'sync').then(function (view) {
         if (session !== active) return null;
-        var target = (view.positionMs + (view.isPlaying ? view.positionAgeMs : 0)) / 1000;
+        // La respuesta tarda en llegar: se suma media ida y vuelta a la posición del anfitrión.
+        var latency = Math.max(0, Math.min(1000, (now() - requestedAt) / 2));
+        var target = (view.positionMs + (view.isPlaying ? view.positionAgeMs + latency : 0)) / 1000;
         var hostTrackId = view.currentTrack && view.currentTrack.trackId;
         var local = player.getCurrentTrack();
         var current = player.getPlaybackState();
@@ -252,8 +262,11 @@
           });
         }
         var needsLoad = !local || String(local.id) !== String(hostTrackId);
+        var drift = Math.abs(current.positionSeconds - target);
+        var cooling = now() - lastCorrectionAt < COOLDOWN_MS && drift <= HARD_DRIFT_SECONDS;
         if (!needsLoad && !queueChanged && current.isPlaying === view.isPlaying &&
-            Math.abs(current.positionSeconds - target) <= 2) return null;
+            (drift <= DRIFT_SECONDS || cooling)) return null;
+        if (needsLoad || drift > DRIFT_SECONDS) lastCorrectionAt = now();
         return Promise.all([
           needsLoad ? api.getSong(hostTrackId) : local,
           queueChanged ? loadUpcoming() : null

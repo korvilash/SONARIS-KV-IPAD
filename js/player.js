@@ -497,12 +497,14 @@
       var sync = synchronizedPlayback;
       synchronizedPlayback = null;
       if (sync) {
-        if (sync.positionSeconds > 0) seekMedia(sync.positionSeconds);
+        // El audio arranca donde se pidió; si la carga tardó más de 2 s, se recupera ese retraso.
+        var wanted = syncPosition(sync);
+        if (sync.isPlaying && wanted - sync.startedAt > 2) seekMedia(wanted);
         if (!sync.isPlaying) audio.pause();
       }
       if (!clockStarted) {
         clockStarted = true;
-        startPlaybackClock(sync ? sync.positionSeconds : startAt);
+        startPlaybackClock(startAt);
         reportNowPlaying();
       }
       setPlayButton(!sync || sync.isPlaying);
@@ -720,13 +722,26 @@
     document.getElementById('full-duration').textContent = clock(duration);
   }
 
+  // Posición actual del anfitrión según el estado recibido, sumando lo que ha tardado en usarse.
+  function syncPosition(sync) {
+    var waited = sync.isPlaying ? Math.max(0, Date.now() - sync.createdAt) / 1000 : 0;
+    return sync.positionSeconds + waited;
+  }
+  function syncStartPosition(sync) {
+    if (!sync) return 0;
+    sync.startedAt = syncPosition(sync);
+    return sync.startedAt;
+  }
+
   function startTrack(track, syncState) {
     // Sin sesión (aún no se ha reproducido nada o ya se desconectó) no hay de dónde pedir el audio.
     if (!track || !currentApi) return;
     prepareTrack(track, syncState);
     setMessage('Preparando reproducción…');
     // Con el temporizador cumplido se carga la canción, pero no suena sola.
-    loadAudio(0, !sleepHold);
+    // En Ritmo se pide el audio ya desde el punto del anfitrión: pedirlo desde 0 y saltar después
+    // reconecta el audio (AAC) y deja un hueco sin sonido.
+    loadAudio(syncStartPosition(syncState), !sleepHold);
     emitState(true);
   }
 
@@ -1075,7 +1090,8 @@
     currentApi = api;
     var syncState = {
       positionSeconds: targetPositionSeconds,
-      isPlaying: Boolean(shouldPlay)
+      isPlaying: Boolean(shouldPlay),
+      createdAt: Date.now()
     };
     var synchronizedQueue = [track].concat(upcomingTracks || []);
     if (!currentTrack || currentTrack.id !== track.id) {

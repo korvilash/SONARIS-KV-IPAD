@@ -25,6 +25,7 @@ const view = (role, changes) => Object.assign({
 }, changes);
 
 function create(reply, player = createPlayer(), playlists = []) {
+  const clock = { value: 0 };
   const calls = [];
   const deleted = [];
   const service = Ritmo.create({
@@ -45,9 +46,10 @@ function create(reply, player = createPlayer(), playlists = []) {
       }
     },
     setInterval: () => 1,
-    clearInterval() {}
+    clearInterval() {},
+    now: () => clock.value
   });
-  return { service, calls, deleted, player };
+  return { service, calls, deleted, player, clock };
 }
 
 test('Ritmo invitations use a Sonaris-specific format and reject other protocols', () => {
@@ -99,4 +101,42 @@ test('deletes only its own playlists left by older versions', async () => {
   ]);
   await new Promise((resolve) => setImmediate(resolve));
   assert.deepEqual(deleted, ['mine']);
+});
+
+test('a guest adds half the round trip to the host position', async () => {
+  const { service, player, clock } = create(() => {
+    clock.value += 600;
+    return Promise.resolve(view('guest', {
+      currentTrack: { trackId: 't1' }, isPlaying: true, positionMs: 10000, positionAgeMs: 2000
+    }));
+  });
+  await service.joinSession('a3f01c7d');
+  await service.poll();
+  assert.equal(player.position, 12.3);
+});
+
+test('after correcting the position a guest does not jump again while the audio catches up', async () => {
+  let reply = view('guest', { currentTrack: { trackId: 't1' }, isPlaying: true, positionMs: 10000 });
+  const { service, player, clock } = create(() => Promise.resolve(reply));
+  await service.joinSession('a3f01c7d');
+  await service.poll();
+  assert.equal(player.position, 10);
+  const jumps = [];
+  const original = player.setSynchronizedPlayback;
+  player.setSynchronizedPlayback = function (...args) { jumps.push(args[2]); return original.apply(this, args); };
+  // El audio se queda 4 s por detrás (p. ej. aún reconectando): dentro de la espera no se vuelve a saltar.
+  player.position = 10;
+  reply = view('guest', { currentTrack: { trackId: 't1' }, isPlaying: true, positionMs: 14000 });
+  clock.value += 3000;
+  await service.poll();
+  assert.deepEqual(jumps, []);
+  // Pasada la espera, sí se corrige.
+  clock.value += 10000;
+  await service.poll();
+  assert.deepEqual(jumps, [14]);
+  // Una diferencia enorme se corrige enseguida.
+  reply = view('guest', { currentTrack: { trackId: 't1' }, isPlaying: true, positionMs: 60000 });
+  clock.value += 1000;
+  await service.poll();
+  assert.deepEqual(jumps, [14, 60]);
 });
