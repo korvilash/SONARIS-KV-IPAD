@@ -1,0 +1,2 @@
+*.sh text eol=lf
+listen-server/termux/* text eol=lf

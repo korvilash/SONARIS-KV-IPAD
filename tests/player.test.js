@@ -1,0 +1,713 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const vm = require('node:vm');
+const Lyrics = require('../js/lyrics.js');
+
+function createPlayer(lyricsService, localStorage, extra) {
+  const elements = {};
+  const documentListeners = {};
+  const streamRequests = [];
+  const scrobbles = [];
+  const listenSubmissions = [];
+  const seekCalls = [];
+  const volumeCalls = [];
+  const timers = new Map();
+  let nextTimerId = 0;
+  let state = 'NONE';
+  let now = 1700000000000;
+  let randomSeed = 0;
+  const RealDate = Date;
+  function FixtureDate() { return new RealDate(now); }
+  FixtureDate.now = () => now;
+  FixtureDate.prototype = RealDate.prototype;
+  const math = Object.create(Math);
+  math.random = () => 0;
+  // <audio> simulado; play() resuelve al momento para que las pruebas sean síncronas.
+  const events = {};
+  const started = { then(done) { done(); return { catch() {} }; }, catch() {} };
+  let position = 0;
+  let volume = 1;
+  const audio = {
+    duration: 300,
+    ended: false,
+    error: null,
+    set src(url) { streamRequests.push(url); position = 0; state = 'PAUSED'; },
+    get currentTime() { return position; },
+    set currentTime(value) { position = value; seekCalls.push(value); },
+    get volume() { return volume; },
+    set volume(value) { volume = value; volumeCalls.push(Math.round(value * 100)); },
+    get paused() { return state !== 'PLAYING'; },
+    addEventListener(name, callback) { events[name] = callback; },
+    play() { state = 'PLAYING'; return started; },
+    pause() { if (state === 'PLAYING') state = 'PAUSED'; },
+    removeAttribute() { state = 'NONE'; },
+    load() {}
+  };
+  const media = {
+    state() { return state; },
+    at(seconds) { position = seconds; events.timeupdate(); },
+    end() { position = audio.duration; events.ended(); },
+    fail(code) { audio.error = { code }; events.error(); }
+  };
+  const document = {
+    addEventListener(name, callback) { documentListeners[name] = callback; },
+    createElement(name) {
+      if (name !== 'audio') {
+        return { textContent: '', className: '', offsetTop: 0 };
+      }
+      return audio;
+    },
+    getElementById(id) {
+      if (!elements[id]) {
+        const listeners = {};
+        const classes = new Set();
+        const attributes = {};
+        elements[id] = {
+          addEventListener(name, callback) { listeners[name] = callback; },
+          dispatch(name) { if (listeners[name]) listeners[name]({ target: this }); },
+          click() { if (listeners.click) listeners.click(); },
+          appendChild(child) { (this.children || (this.children = [])).push(child); },
+          setAttribute(name, value) { attributes[name] = String(value); },
+          getAttribute(name) { return attributes[name]; },
+          removeAttribute(name) { if (name === 'src') delete this.src; },
+          style: { setProperty() {} },
+          classList: {
+            add(value) { classes.add(value); },
+            remove(value) { classes.delete(value); },
+            toggle(value) { if (classes.has(value)) classes.delete(value); else classes.add(value); },
+            contains(value) { return classes.has(value); }
+          },
+          focus() {},
+          hidden: true,
+          textContent: '',
+          children: [],
+          offsetTop: 0,
+          clientHeight: 100,
+          scrollTop: 0,
+          value: id === 'volume-control' ? '50' : '0'
+        };
+      }
+      return elements[id];
+    }
+  };
+  const context = {
+    document,
+    localStorage,
+    Math: math,
+    SubsonicApi: {
+      shouldScrobble(position, duration) {
+        return duration > 0 && position >= Math.min(duration / 2, 240);
+      }
+    },
+    SonarisKVLyrics: lyricsService,
+    Date: FixtureDate,
+    crypto: { getRandomValues(bytes) { randomSeed += 1; bytes.fill(randomSeed); return bytes; } },
+    setTimeout(callback, delay) {
+      const id = ++nextTimerId;
+      timers.set(id, { callback, delay });
+      return id;
+    },
+    clearTimeout(id) { timers.delete(id); },
+    Promise
+  };
+  Object.assign(context, extra);
+  // Mismo orden de carga que en index.html.
+  vm.createContext(context);
+  ['quality', 'sleep-timer', 'player'].forEach((name) => {
+    vm.runInContext(fs.readFileSync(require.resolve('../js/' + name + '.js'), 'utf8'), context);
+  });
+  const api = {
+    streamUrl(id, options) {
+      streamRequests.push({ id, options });
+      return 'https://music.example.test/rest/stream.view?id=' + id;
+    },
+    scrobble(id, time, submission) {
+      scrobbles.push({ id, time, submission });
+      return Promise.resolve();
+    }
+  };
+  context.SonarisListen = {
+    submit(event) {
+      listenSubmissions.push(event);
+      if (result.fail) return Promise.reject(new Error('sin almacenamiento'));
+      return Promise.resolve({ pending: 0 });
+    }
+  };
+  const result = {
+    context,
+    api,
+    player: context.SonarisKVPlayer,
+    media,
+    streamRequests,
+    scrobbles,
+    listenSubmissions,
+    seekCalls,
+    volumeCalls,
+    audio,
+    play() { this.player.play({ id: 'song-1', title: 'Test song', duration: 300 }, api); },
+    playTrack(track) { this.player.play(track, api); },
+    tick(positionSeconds) {
+      now += 1000;
+      media.at(positionSeconds);
+    },
+    element(id) { return elements[id]; },
+    advanceClock(milliseconds) { now += milliseconds; },
+    advanceTimers(delay) {
+      Array.from(timers.entries()).forEach(([id, timer]) => {
+        if (timer.delay > delay) return;
+        timers.delete(id);
+        timer.callback();
+      });
+    },
+    dispatchDocument(name, event) {
+      if (documentListeners[name]) documentListeners[name](event);
+    }
+  };
+  return result;
+}
+
+test('audio counts active audio time and submits once the threshold is reached', () => {
+  const fixture = createPlayer();
+  fixture.play();
+  assert.equal(fixture.element('playback-message').textContent, '');
+  assert.equal(fixture.scrobbles.length, 1);
+  assert.equal(fixture.scrobbles[0].submission, false);
+  for (let second = 1; second < 150; second += 1) fixture.tick(second);
+  assert.equal(fixture.scrobbles.length, 1);
+  assert.equal(fixture.listenSubmissions.length, 0);
+  fixture.tick(150);
+  assert.equal(fixture.scrobbles.length, 2);
+  assert.equal(fixture.scrobbles[1].id, 'song-1');
+  assert.equal(fixture.scrobbles[1].time, 1700000000000);
+  assert.equal(fixture.scrobbles[1].submission, true);
+  assert.equal(fixture.listenSubmissions.length, 1);
+  assert.equal(fixture.listenSubmissions[0].listened_seconds, 150);
+  for (let second = 151; second < 200; second += 1) fixture.tick(second);
+  assert.equal(fixture.scrobbles.length, 2);
+});
+
+test('playback notifications start hidden and disappear automatically after showing', async () => {
+  const fixture = createPlayer();
+  const message = fixture.element('playback-message');
+  assert.equal(message.hidden, true);
+
+  fixture.play();
+  for (let second = 1; second <= 150; second += 1) fixture.tick(second);
+  await Promise.resolve();
+  await Promise.resolve();
+  await Promise.resolve();
+
+  assert.equal(message.hidden, false);
+  assert.equal(message.textContent, 'Escucha registrada en Navidrome');
+  fixture.advanceTimers(4500);
+  assert.equal(message.hidden, true);
+  assert.equal(message.textContent, '');
+});
+
+test('stopping playback closes audio and ignores late time callbacks', () => {
+  const fixture = createPlayer();
+  fixture.play();
+  fixture.player.stop();
+  assert.equal(fixture.media.state(), 'NONE');
+  fixture.media.at(200);
+  assert.equal(fixture.scrobbles.filter((entry) => entry.submission).length, 0);
+});
+
+test('seeking does not count skipped audio toward the scrobble threshold', () => {
+  const fixture = createPlayer();
+  fixture.play();
+  for (let second = 1; second <= 10; second += 1) fixture.tick(second);
+  fixture.tick(200);
+  assert.equal(fixture.listenSubmissions.length, 0);
+  for (let second = 201; second < 340; second += 1) fixture.tick(second);
+  assert.equal(fixture.listenSubmissions.length, 0);
+  fixture.tick(340);
+  assert.equal(fixture.listenSubmissions.length, 1);
+});
+
+test('paused audio time is excluded from listened duration', () => {
+  const fixture = createPlayer();
+  fixture.play();
+  for (let second = 1; second <= 80; second += 1) fixture.tick(second);
+  fixture.player.toggle();
+  fixture.tick(200);
+  assert.equal(fixture.listenSubmissions.length, 0);
+
+  fixture.player.toggle();
+  for (let second = 201; second < 271; second += 1) fixture.tick(second);
+  assert.equal(fixture.listenSubmissions.length, 0);
+  fixture.tick(271);
+  assert.equal(fixture.listenSubmissions.length, 1);
+});
+
+test('a repeated play of the same track creates a separate listen event', () => {
+  const fixture = createPlayer();
+  fixture.play();
+  for (let second = 1; second <= 150; second += 1) fixture.tick(second);
+  fixture.playTrack({ id: 'song-1', title: 'Test song', duration: 300 });
+  for (let second = 1; second <= 150; second += 1) fixture.tick(second);
+  assert.equal(fixture.listenSubmissions.length, 2);
+  assert.notEqual(fixture.listenSubmissions[0].event_id, fixture.listenSubmissions[1].event_id);
+});
+
+test('playback queue advances tracks in order and can be reordered or removed', () => {
+  const fixture = createPlayer();
+  const api = {
+    streamUrl(id) {
+      fixture.streamRequests.push({ id });
+      return 'https://music.example.test/rest/stream.view?id=' + id;
+    },
+    scrobble() { return Promise.resolve(); }
+  };
+  const tracks = [
+    { id: 'song-1', title: 'One', duration: 180 },
+    { id: 'song-2', title: 'Two', duration: 180 },
+    { id: 'song-3', title: 'Three', duration: 180 }
+  ];
+  fixture.player.playQueue(tracks, api, 0);
+  fixture.player.moveInQueue(2, 1);
+  assert.deepEqual(fixture.player.getQueue().tracks.map((track) => track.id), [
+    'song-1', 'song-3', 'song-2'
+  ]);
+  fixture.player.next();
+  assert.equal(fixture.player.getQueue().tracks[fixture.player.getQueue().index].id, 'song-3');
+  fixture.player.removeFromQueue(1);
+  assert.deepEqual(fixture.player.getQueue().tracks.map((track) => track.id), ['song-1', 'song-2']);
+  assert.equal(fixture.player.getQueue().tracks[fixture.player.getQueue().index].id, 'song-2');
+});
+
+test('insertNext schedules tracks directly after the current track without interrupting playback', () => {
+  const fixture = createPlayer();
+  const api = {
+    streamUrl(id) { return 'https://music.example.test/rest/stream.view?id=' + id; },
+    scrobble() { return Promise.resolve(); }
+  };
+  fixture.player.playQueue([
+    { id: 'current', title: 'Current', duration: 300 },
+    { id: 'later', title: 'Later', duration: 300 }
+  ], api, 0);
+
+  fixture.player.insertNext({ id: 'first', title: 'First', duration: 180 });
+  fixture.player.insertNext({ id: 'latest', title: 'Latest', duration: 180 });
+
+  const queue = fixture.player.getQueue();
+  assert.equal(queue.tracks[queue.index].id, 'current');
+  assert.deepEqual(Array.from(queue.tracks, (track) => track.id),
+    ['current', 'latest', 'first', 'later']);
+  assert.equal(fixture.player.getCurrentTrack().id, 'current');
+});
+
+test('shuffle plays each upcoming playlist track once and restores playlist order when disabled', () => {
+  const fixture = createPlayer();
+  const api = {
+    streamUrl(id) { return 'https://music.example.test/rest/stream.view?id=' + id; },
+    scrobble() { return Promise.resolve(); }
+  };
+  const tracks = ['one', 'two', 'three', 'four'].map((id) => ({
+    id, title: id, duration: 180
+  }));
+  fixture.player.playQueue(tracks, api, 1);
+  fixture.player.setShuffle(true);
+
+  const shuffled = fixture.player.getQueue();
+  assert.equal(shuffled.tracks[shuffled.index].id, 'two');
+  assert.deepEqual(
+    Array.from(shuffled.tracks.slice(shuffled.index + 1), (track) => track.id),
+    ['four', 'three']
+  );
+  fixture.player.next();
+  fixture.player.next();
+  assert.equal(fixture.player.getQueue().index, 3);
+
+  fixture.player.setShuffle(false);
+  const restored = fixture.player.getQueue();
+  assert.deepEqual(Array.from(restored.tracks, (track) => track.id), ['one', 'two', 'three', 'four']);
+  assert.equal(restored.tracks[restored.index].id, 'three');
+});
+
+test('turning shuffle on before starting a playlist randomizes its upcoming songs', () => {
+  const fixture = createPlayer();
+  const api = {
+    streamUrl(id) { return 'https://music.example.test/rest/stream.view?id=' + id; },
+    scrobble() { return Promise.resolve(); }
+  };
+  const tracks = ['one', 'two', 'three', 'four'].map((id) => ({
+    id, title: id, duration: 180
+  }));
+  fixture.player.setShuffle(true);
+  fixture.player.playQueue(tracks, api, 0);
+
+  const queue = fixture.player.getQueue();
+  assert.equal(queue.tracks[queue.index].id, 'one');
+  assert.deepEqual(Array.from(queue.tracks.slice(1), (track) => track.id), ['three', 'four', 'two']);
+  assert.equal(new Set(queue.tracks.map((track) => track.id)).size, tracks.length);
+});
+
+test('repeat control announces playlist and single-song repeat modes', () => {
+  const fixture = createPlayer();
+  const repeat = fixture.element('repeat-toggle');
+
+  fixture.player.cycleRepeat();
+  assert.equal(repeat.getAttribute('aria-label'), 'Repetir playlist');
+  assert.equal(repeat.getAttribute('aria-pressed'), 'true');
+  fixture.player.cycleRepeat();
+  assert.equal(repeat.getAttribute('aria-label'), 'Repetir canción');
+  assert.equal(fixture.element('repeat-one-mark').hidden, false);
+  fixture.player.cycleRepeat();
+  assert.equal(repeat.getAttribute('aria-label'), 'Repetición desactivada');
+  assert.equal(repeat.getAttribute('aria-pressed'), 'false');
+});
+
+test('seeking stays stable during playback updates and commits the selected position', () => {
+  const fixture = createPlayer();
+  const api = {
+    streamUrl(id) { return 'https://music.example.test/rest/stream.view?id=' + id; },
+    scrobble() { return Promise.resolve(); }
+  };
+  fixture.player.playQueue([
+    { id: 'song-1', title: 'One', duration: 300 }
+  ], api, 0);
+  const seek = fixture.element('seek-bar');
+  seek.value = '500';
+  seek.dispatch('pointerdown');
+  seek.dispatch('input');
+  fixture.media.at(40);
+  assert.equal(seek.value, '500');
+  assert.equal(fixture.element('full-seek').value, '500');
+  seek.dispatch('change');
+
+  assert.deepEqual(fixture.seekCalls, [150]);
+  assert.equal(fixture.element('elapsed-time').textContent, '2:30');
+  assert.equal(fixture.element('playback-time').textContent, '5:00');
+});
+
+test('seeking to a lyric timestamp converts seconds to audio seconds and respects playback locks', () => {
+  const fixture = createPlayer();
+  fixture.play();
+
+  fixture.player.seekToPosition(42.35);
+  assert.deepEqual(fixture.seekCalls, [42.35]);
+
+  fixture.player.setPlaybackLocked(true);
+  fixture.player.seekToPosition(80);
+  assert.deepEqual(fixture.seekCalls, [42.35]);
+});
+
+test('Ritmo synchronization can seek and mirror a host pause without unlocking guest controls', () => {
+  const fixture = createPlayer();
+  const api = {
+    streamUrl(id) { return 'https://music.example.test/rest/stream.view?id=' + id; },
+    scrobble() { return Promise.resolve(); }
+  };
+  const track = { id: 'song-ritmo', title: 'Shared track', duration: 180 };
+  fixture.player.setPlaybackLocked(true);
+  fixture.player.setSynchronizedPlayback(track, api, 25, false);
+  assert.equal(fixture.player.getCurrentTrack().id, 'song-ritmo');
+  assert.equal(fixture.media.state(), 'PAUSED');
+  assert.deepEqual(fixture.seekCalls, [25]);
+
+  fixture.player.setSynchronizedPlayback(track, api, 40, true);
+  assert.equal(fixture.media.state(), 'PLAYING');
+  assert.equal(fixture.seekCalls[1], 40);
+  fixture.player.play({ id: 'local-track', title: 'Local track', duration: 180 }, api);
+  assert.equal(fixture.player.getCurrentTrack().id, 'song-ritmo');
+  assert.equal(fixture.player.isPlaybackLocked(), true);
+});
+
+test('repeat-one mode restarts the current track when playback completes', () => {
+  const fixture = createPlayer();
+  const api = {
+    streamUrl(id) { return 'https://music.example.test/rest/stream.view?id=' + id; },
+    scrobble() { return Promise.resolve(); }
+  };
+  fixture.player.playQueue([
+    { id: 'song-1', title: 'One', duration: 180 },
+    { id: 'song-2', title: 'Two', duration: 180 }
+  ], api, 0);
+  fixture.player.cycleRepeat();
+  fixture.player.cycleRepeat();
+  const opensBeforeCompletion = fixture.streamRequests.length;
+  fixture.media.end();
+  assert.equal(fixture.streamRequests.length, opensBeforeCompletion + 1);
+  assert.match(fixture.streamRequests[fixture.streamRequests.length - 1], /id=song-1/);
+});
+
+test('repeat-playlist mode loops from the last track to the start', () => {
+  const fixture = createPlayer();
+  const api = {
+    streamUrl(id) { return 'https://music.example.test/rest/stream.view?id=' + id; },
+    scrobble() { return Promise.resolve(); }
+  };
+  fixture.player.playQueue([
+    { id: 'song-1', title: 'One', duration: 180 },
+    { id: 'song-2', title: 'Two', duration: 180 }
+  ], api, 0);
+  fixture.player.cycleRepeat();
+  fixture.media.end();
+  assert.equal(fixture.player.getQueue().tracks[fixture.player.getQueue().index].id, 'song-2');
+  fixture.media.end();
+  assert.equal(fixture.player.getQueue().index, 0);
+  assert.equal(fixture.player.getCurrentTrack().id, 'song-1');
+});
+
+test('player artist and album links use the real Navidrome IDs', () => {
+  const fixture = createPlayer();
+  const navigations = [];
+  const api = {
+    streamUrl(id) { return 'https://music.example.test/rest/stream.view?id=' + id; },
+    coverUrl(id) { return 'https://music.example.test/rest/getCoverArt.view?id=' + id; },
+    scrobble() { return Promise.resolve(); }
+  };
+  fixture.player.setContextHandler((type, id, name) => navigations.push({ type, id, name }));
+  fixture.player.play({
+    id: 'song-1',
+    title: 'Linked song',
+    artist: 'Linked artist',
+    artistId: 'artist-42',
+    album: 'Linked album',
+    albumId: 'album-84',
+    duration: 180
+  }, api);
+  fixture.element('player-artist').click();
+  fixture.element('player-album').click();
+  fixture.element('full-player-artist').click();
+  fixture.element('full-player-album').click();
+  assert.deepEqual(navigations, [
+    { type: 'artist', id: 'artist-42', name: 'Linked artist' },
+    { type: 'album', id: 'album-84', name: 'Linked album' },
+    { type: 'artist', id: 'artist-42', name: 'Linked artist' },
+    { type: 'album', id: 'album-84', name: 'Linked album' }
+  ]);
+  assert.equal(fixture.player.getCurrentTrack().id, 'song-1');
+  assert.equal(fixture.media.state(), 'PLAYING');
+});
+
+test('cover art retries once with a fresh URL and then shows a fallback', () => {
+  const fixture = createPlayer();
+  const requests = [];
+  const api = {
+    streamUrl(id) { return 'https://music.example.test/rest/stream.view?id=' + id; },
+    coverUrl(id, size, refresh) {
+      requests.push({ id, size, refresh });
+      return 'https://music.example.test/rest/getCoverArt.view?id=' + id + '&refresh=' + Boolean(refresh);
+    },
+    scrobble() { return Promise.resolve(); }
+  };
+  fixture.player.play({
+    id: 'song-1',
+    title: 'Covered song',
+    albumId: 'album-1',
+    duration: 180
+  }, api);
+
+  const cover = fixture.element('player-cover');
+  assert.equal(cover.hidden, false);
+  assert.equal(requests[0].id, 'album-1');
+  cover.onerror();
+  assert.equal(requests[2].refresh, true);
+  cover.onerror();
+  assert.equal(cover.src, undefined);
+  assert.equal(cover.classList.contains('cover-fallback'), true);
+});
+
+test('recent track history reflects played Navidrome tracks', () => {
+  const fixture = createPlayer();
+  const api = {
+    streamUrl(id) { return 'https://music.example.test/rest/stream.view?id=' + id; },
+    scrobble() { return Promise.resolve(); }
+  };
+  const track = { id: 'song-9', title: 'Recent song', duration: 180 };
+  let recent = [];
+  fixture.player.setPlaybackListener((current, tracks) => { recent = Array.from(tracks); });
+  fixture.player.play(track, api);
+  assert.equal(recent.map((item) => item.id).join(','), 'song-9');
+});
+
+test('lyrics are loaded automatically and synchronized to audio position', async () => {
+  const requests = [];
+  const lyricsService = Object.assign({}, Lyrics, {
+    create() {
+      return {
+        get(track, api) {
+          requests.push({ track, api });
+          return Promise.resolve({
+            syncedLyrics: '[00:01.00]First line\n[00:02.00]Second line',
+            plainLyrics: '',
+            instrumental: false
+          });
+        }
+      };
+    }
+  });
+  const fixture = createPlayer(lyricsService);
+  const api = {
+    streamUrl(id) { return 'https://music.example.test/rest/stream.view?id=' + id; },
+    scrobble() { return Promise.resolve(); }
+  };
+  const song = { id: 'song-lyrics', title: 'Timed song', artist: 'Singer', duration: 180 };
+  fixture.player.play(song, api);
+  await Promise.resolve();
+  await Promise.resolve();
+  assert.equal(requests.length, 1);
+  assert.equal(requests[0].track, song);
+  assert.equal(fixture.element('lyrics-content').children[0].textContent, 'First line');
+  fixture.media.at(2.2);
+  assert.equal(fixture.element('lyrics-content').children[0].className, 'lyrics-line');
+  assert.equal(fixture.element('lyrics-content').children[1].className, 'lyrics-line is-current');
+});
+
+test('skipping to the end while paused does not count as a full listen', () => {
+  const fixture = createPlayer();
+  fixture.play();
+  for (let second = 1; second <= 10; second += 1) fixture.tick(second);
+  fixture.element('play-toggle').click();
+  fixture.tick(290);
+  fixture.element('play-toggle').click();
+  fixture.tick(291);
+  fixture.media.end();
+  assert.equal(fixture.listenSubmissions.length, 0);
+});
+
+test('joining a synchronized track near its end does not credit the whole song', () => {
+  const fixture = createPlayer();
+  fixture.player.setSynchronizedPlayback(
+    { id: 'song-1', title: 'Test song', duration: 300 },
+    { streamUrl: () => 'stream', scrobble: () => Promise.resolve() }, 290, true);
+  fixture.tick(291);
+  fixture.media.end();
+  assert.equal(fixture.listenSubmissions.length, 0);
+});
+
+test('a failed Listen save is retried after Navidrome already accepted the scrobble', async () => {
+  const fixture = createPlayer();
+  fixture.fail = true;
+  fixture.play();
+  for (let second = 1; second <= 150; second += 1) fixture.tick(second);
+  for (let turn = 0; turn < 5; turn += 1) await Promise.resolve();
+  for (let second = 151; second <= 185; second += 1) fixture.tick(second);
+  assert.equal(fixture.listenSubmissions.length, 2);
+  assert.equal(fixture.listenSubmissions[1].event_id, fixture.listenSubmissions[0].event_id);
+});
+
+test('queuing with nothing playing and moving through the queue does not fail', () => {
+  const fixture = createPlayer();
+  fixture.player.addToQueue({ id: 'a', title: 'A', duration: 100 });
+  fixture.player.insertNext({ id: 'b', title: 'B', duration: 100 });
+  fixture.element('next-track').click();
+  fixture.element('previous-track').click();
+  fixture.player.removeFromQueue(0);
+  fixture.player.playQueue([{ id: 'c', title: 'C', duration: 100 }], null, 0);
+  assert.equal(fixture.streamRequests.length, 0);
+});
+
+function requestedParams(fixture) {
+  return fixture.streamRequests.filter((request) => typeof request === 'object')
+    .map((request) => JSON.parse(JSON.stringify(request.options)));
+}
+
+const flac = { id: 'flac-1', title: 'Lossless', duration: 300, suffix: 'flac', bitRate: 900 };
+
+test('maximum quality asks for the untouched original file', () => {
+  const fixture = createPlayer();
+  fixture.playTrack(flac);
+  assert.deepEqual(requestedParams(fixture), [{ format: 'raw' }]);
+});
+
+test('an unsupported source walks down the format ladder', () => {
+  const fixture = createPlayer();
+  fixture.playTrack(flac);
+  fixture.media.fail(4);
+  fixture.media.fail(4);
+  assert.deepEqual(requestedParams(fixture).slice(1), [
+    { format: 'aac', maxBitRate: 256 },
+    { format: 'mp3', maxBitRate: 320 }
+  ]);
+});
+
+test('AAC mode requests a transcode and seeking re-requests it from that second', () => {
+  const fixture = createPlayer();
+  fixture.context.SonarisQuality.update({ mode: 'aac', bitrate: 192 });
+  fixture.playTrack(flac);
+  fixture.player.seekToPosition(120);
+  assert.deepEqual(requestedParams(fixture), [
+    { format: 'aac', maxBitRate: 192 },
+    { format: 'aac', maxBitRate: 192, timeOffset: 120 }
+  ]);
+  // El reloj de la canción suma el desplazamiento pedido al servidor.
+  fixture.media.at(0);
+  fixture.media.at(5);
+  assert.equal(fixture.player.getPlaybackState().positionSeconds, 125);
+  assert.equal(fixture.player.getPlaybackState().durationSeconds, 300);
+});
+
+test('changing quality keeps the song and the position', () => {
+  const fixture = createPlayer();
+  fixture.playTrack(flac);
+  fixture.tick(40);
+  fixture.context.SonarisQuality.update({ mode: 'aac' });
+  assert.equal(fixture.player.applyQuality(), true);
+  assert.deepEqual(requestedParams(fixture)[1], { format: 'aac', maxBitRate: 256, timeOffset: 40 });
+  assert.equal(fixture.player.getCurrentTrack().id, 'flac-1');
+  assert.equal(fixture.player.getQueue().tracks.length, 1);
+  assert.equal(fixture.player.applyQuality(), false);
+});
+
+test('the sleep timer pauses playback from audio time updates even if timers never run', () => {
+  const fixture = createPlayer();
+  fixture.play();
+  fixture.player.sleepTimer.start(1);
+  fixture.tick(10);
+  assert.equal(fixture.media.state(), 'PLAYING');
+  fixture.advanceClock(60000);
+  fixture.media.at(11);
+  assert.equal(fixture.media.state(), 'PAUSED');
+  assert.equal(fixture.player.sleepTimer.getState().active, false);
+  fixture.player.toggle();
+  assert.equal(fixture.media.state(), 'PLAYING');
+});
+
+test('an expired sleep timer does not let the next song start', () => {
+  const fixture = createPlayer();
+  fixture.player.playQueue([
+    { id: 'a', title: 'A', duration: 300 }, { id: 'b', title: 'B', duration: 300 }
+  ], fixture.api, 0);
+  fixture.player.sleepTimer.start(1);
+  fixture.advanceClock(61000);
+  fixture.media.end();
+  assert.equal(fixture.media.state(), 'PAUSED');
+  assert.equal(fixture.player.getCurrentTrack().id, 'b');
+  assert.equal(requestedParams(fixture).length, 1);
+  fixture.player.toggle();
+  assert.equal(fixture.media.state(), 'PLAYING');
+});
+
+test('stop at the end of the current song', () => {
+  const fixture = createPlayer();
+  fixture.player.playQueue([
+    { id: 'a', title: 'A', duration: 300 }, { id: 'b', title: 'B', duration: 300 }
+  ], fixture.api, 0);
+  fixture.player.sleepTimer.startEndOfTrack();
+  fixture.media.end();
+  assert.equal(fixture.media.state(), 'PAUSED');
+  assert.equal(requestedParams(fixture).length, 1);
+});
+
+test('a restored queue waits for a tap and then resumes where it was', () => {
+  const first = createPlayer();
+  first.player.playQueue([
+    { id: 'a', title: 'A', duration: 300 }, { id: 'b', title: 'B', duration: 300 }
+  ], first.api, 1);
+  for (let second = 1; second <= 42; second += 1) first.tick(second);
+  const saved = JSON.parse(JSON.stringify(first.player.getQueue() && {
+    queue: first.player.getQueue().tracks, index: 1, position: 42, shuffle: false, repeat: 'all',
+    listen: { eventId: 'event-1', seconds: 42, startedAt: 1700000000000 }
+  }));
+  const second = createPlayer();
+  assert.equal(second.player.restore(saved, second.api), true);
+  assert.equal(requestedParams(second).length, 0);
+  assert.equal(second.player.getCurrentTrack().id, 'b');
+  second.player.toggle();
+  assert.deepEqual(requestedParams(second), [{ format: 'raw' }]);
+  assert.equal(second.media.state(), 'PLAYING');
+});

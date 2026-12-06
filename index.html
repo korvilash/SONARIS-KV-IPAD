@@ -1,0 +1,340 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0c0b0a">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Sonaris KV">
+  <meta name="format-detection" content="telephone=no">
+  <meta name="referrer" content="same-origin">
+  <title>Sonaris KV</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="icons/icon-180.png">
+  <link rel="icon" type="image/png" href="icons/icon-192.png">
+  <link rel="apple-touch-startup-image" href="icons/splash/1488x2266.png" media="(device-width: 744px) and (device-height: 1133px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)">
+  <link rel="apple-touch-startup-image" href="icons/splash/2266x1488.png" media="(device-width: 744px) and (device-height: 1133px) and (-webkit-device-pixel-ratio: 2) and (orientation: landscape)">
+  <link rel="apple-touch-startup-image" href="icons/splash/1536x2048.png" media="(device-width: 768px) and (device-height: 1024px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)">
+  <link rel="apple-touch-startup-image" href="icons/splash/2048x1536.png" media="(device-width: 768px) and (device-height: 1024px) and (-webkit-device-pixel-ratio: 2) and (orientation: landscape)">
+  <link rel="apple-touch-startup-image" href="icons/splash/1620x2160.png" media="(device-width: 810px) and (device-height: 1080px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)">
+  <link rel="apple-touch-startup-image" href="icons/splash/2160x1620.png" media="(device-width: 810px) and (device-height: 1080px) and (-webkit-device-pixel-ratio: 2) and (orientation: landscape)">
+  <link rel="apple-touch-startup-image" href="icons/splash/1640x2360.png" media="(device-width: 820px) and (device-height: 1180px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)">
+  <link rel="apple-touch-startup-image" href="icons/splash/2360x1640.png" media="(device-width: 820px) and (device-height: 1180px) and (-webkit-device-pixel-ratio: 2) and (orientation: landscape)">
+  <link rel="apple-touch-startup-image" href="icons/splash/1668x2224.png" media="(device-width: 834px) and (device-height: 1112px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)">
+  <link rel="apple-touch-startup-image" href="icons/splash/2224x1668.png" media="(device-width: 834px) and (device-height: 1112px) and (-webkit-device-pixel-ratio: 2) and (orientation: landscape)">
+  <link rel="apple-touch-startup-image" href="icons/splash/1668x2388.png" media="(device-width: 834px) and (device-height: 1194px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)">
+  <link rel="apple-touch-startup-image" href="icons/splash/2388x1668.png" media="(device-width: 834px) and (device-height: 1194px) and (-webkit-device-pixel-ratio: 2) and (orientation: landscape)">
+  <link rel="apple-touch-startup-image" href="icons/splash/1668x2420.png" media="(device-width: 834px) and (device-height: 1210px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)">
+  <link rel="apple-touch-startup-image" href="icons/splash/2420x1668.png" media="(device-width: 834px) and (device-height: 1210px) and (-webkit-device-pixel-ratio: 2) and (orientation: landscape)">
+  <link rel="apple-touch-startup-image" href="icons/splash/2048x2732.png" media="(device-width: 1024px) and (device-height: 1366px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)">
+  <link rel="apple-touch-startup-image" href="icons/splash/2732x2048.png" media="(device-width: 1024px) and (device-height: 1366px) and (-webkit-device-pixel-ratio: 2) and (orientation: landscape)">
+  <link rel="apple-touch-startup-image" href="icons/splash/2064x2752.png" media="(device-width: 1032px) and (device-height: 1376px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)">
+  <link rel="apple-touch-startup-image" href="icons/splash/2752x2064.png" media="(device-width: 1032px) and (device-height: 1376px) and (-webkit-device-pixel-ratio: 2) and (orientation: landscape)">
+  <link rel="stylesheet" href="css/wrapped.css?v=1">
+  <link rel="stylesheet" href="css/app.css?v=1">
+</head>
+<body>
+  <section id="device-block" class="device-block" role="alert" hidden>
+    <div>
+      <p class="connect-intro-eyebrow">SONARIS KV · IPAD</p>
+      <h1>Esta versión es solo para iPad.</h1>
+      <p>Ábrela desde Safari en tu iPad. En un iPhone o en otro teléfono no funciona.</p>
+    </div>
+  </section>
+  <main id="app-shell" class="app is-connect-screen">
+    <header class="topbar">
+      <div class="brand" aria-label="Sonaris KV">SONARIS KV</div>
+      <p id="connection-status" class="connection-status" data-state="offline" role="status">Sin conexión</p>
+    </header>
+
+    <section id="connect-view" class="connect-view" aria-label="Conexión con Navidrome">
+      <div id="connect-gallery" class="connect-gallery" aria-hidden="true" hidden>
+        <div class="connect-gallery-group">
+          <img class="connect-gallery-backdrop" alt="">
+          <img class="connect-gallery-image" alt="">
+          <img class="connect-gallery-image" alt="">
+          <img class="connect-gallery-image" alt="">
+          <div class="connect-gallery-progress"><span></span></div>
+        </div>
+        <div class="connect-gallery-group">
+          <img class="connect-gallery-backdrop" alt="">
+          <img class="connect-gallery-image" alt="">
+          <img class="connect-gallery-image" alt="">
+          <img class="connect-gallery-image" alt="">
+          <div class="connect-gallery-progress"><span></span></div>
+        </div>
+      </div>
+      <form id="connect-form" class="connect-form">
+        <div class="connect-intro">
+          <p class="connect-intro-eyebrow">SONARIS KV · NAVIDROME</p>
+          <h1>Tu música, en tu iPad.</h1>
+          <p>Conéctate a tu servidor y disfruta de toda tu biblioteca.</p>
+        </div>
+        <label for="server-url">Dirección del servidor</label>
+        <input id="server-url" name="serverUrl" type="url" autocomplete="url" inputmode="url"
+               autocapitalize="none" autocorrect="off" spellcheck="false"
+               placeholder="https://music.example.com" required>
+        <label for="username">Usuario</label>
+        <input id="username" name="username" type="text" autocomplete="username"
+               autocapitalize="none" autocorrect="off" spellcheck="false" required>
+        <label for="password">Contraseña</label>
+        <div class="connect-password-field">
+          <input id="password" name="password" type="password" autocomplete="current-password">
+          <button id="password-toggle" class="connect-password-toggle" type="button"
+                  aria-label="Mostrar contraseña" aria-pressed="false">
+            <img class="connect-password-eye" src="assets/icons/eye.svg?v=3" alt="">
+          </button>
+        </div>
+        <button id="remember-session" class="remember-session" type="button" aria-pressed="false">
+          <span class="remember-session-switch" aria-hidden="true"><span></span></span>
+          <span class="remember-session-copy">
+            <span>Mantener la sesión en este iPad</span>
+            <small>Guarda un token de acceso sin cifrar, nunca la contraseña</small>
+          </span>
+        </button>
+        <button class="primary-button" type="submit">Conectar</button>
+        <p id="connect-error" class="error-message" aria-live="polite"></p>
+        <p id="install-hint" class="install-hint" hidden>Para instalarla: en Safari toca
+          <strong>Compartir</strong> y después <strong>Añadir a pantalla de inicio</strong>.</p>
+      </form>
+      <section id="social-profile-setup" class="social-profile-setup" aria-labelledby="social-profile-title" hidden>
+        <p class="ritmo-eyebrow">PERFIL SONARIS KV</p>
+        <h2 id="social-profile-title">Elige tu nick</h2>
+        <p class="ritmo-copy">Este nick será tu perfil único para encontrar amigos en este servidor.</p>
+        <p class="social-warning">Tu perfil se guarda en el servidor Sonaris Listen. La canción que escuchas solo la ven tus amigos.</p>
+        <form id="social-profile-form">
+          <label class="ritmo-label" for="social-profile-nickname">Nick</label>
+          <input id="social-profile-nickname" class="ritmo-input" type="text"
+                 minlength="2" maxlength="24" autocomplete="nickname" required>
+          <p id="social-profile-error" class="error-message" aria-live="polite"></p>
+          <button id="social-profile-submit" class="primary-button" type="submit">Crear mi perfil</button>
+          <button id="social-profile-back" class="social-action" type="button">Volver al inicio de sesión</button>
+        </form>
+      </section>
+    </section>
+
+    <section id="library-view" class="library-view" hidden>
+      <nav class="library-segments" aria-label="Biblioteca">
+        <button class="tab" type="button" data-section="playlists">Listas</button>
+        <button class="tab" type="button" data-section="albums">Álbumes</button>
+        <button class="tab" type="button" data-section="artists">Artistas</button>
+      </nav>
+      <form id="search-form" class="search-form" role="search" action="#">
+        <label class="sr-only" for="search-query">Buscar en la biblioteca</label>
+        <input id="search-query" type="search" enterkeyhint="search" autocorrect="off"
+               placeholder="Canciones, álbumes o artistas">
+        <button type="submit">Buscar</button>
+      </form>
+      <div class="library-content">
+        <div class="library-heading">
+          <button id="back-button" class="back-button" type="button" hidden>
+            <img class="button-icon" src="assets/icons/chevron-left.svg?v=3" alt="">Atrás
+          </button>
+          <h1 id="library-title">Inicio</h1>
+          <button id="create-playlist" class="create-playlist-button" type="button" hidden>
+            <img class="button-icon" src="assets/icons/plus-dark.svg?v=3" alt="">Crear
+          </button>
+        </div>
+        <section id="detail-header" class="detail-header" hidden></section>
+        <p id="library-message" class="library-message" role="status"></p>
+        <div id="library-items" class="library-items"></div>
+      </div>
+    </section>
+
+    <div class="dock">
+      <aside id="player-bar" class="player-bar" aria-label="Reproductor" hidden>
+        <img id="player-cover" class="player-cover" alt="" role="button" tabindex="0">
+        <div class="now-playing">
+          <span id="player-title" role="button" tabindex="0">Nada en reproducción</span>
+          <button id="player-artist" class="player-context-link" type="button" hidden></button>
+          <button id="player-album" class="player-context-link" type="button" hidden></button>
+        </div>
+        <button class="icon-button timer-button" type="button" data-timer-open aria-label="Temporizador de apagado">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.500 10.500z"/></svg>
+          <span class="timer-left" hidden></span>
+        </button>
+        <button id="play-toggle" class="icon-button" type="button" data-playing="false" aria-label="Reproducir">
+          <svg class="icon-play" viewBox="0 0 24 24" aria-hidden="true"><path class="fill" d="m8 5 12 7-12 7z"/></svg>
+          <svg class="icon-pause" viewBox="0 0 24 24" aria-hidden="true"><path class="fill" d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg>
+        </button>
+        <button id="next-track" class="icon-button" type="button" aria-label="Siguiente canción">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 5v14M5 6l9 6-9 6z"/></svg>
+        </button>
+        <button id="previous-track" type="button" hidden>Anterior</button>
+        <input id="seek-bar" class="mini-progress" type="range" min="0" max="1000" value="0" tabindex="-1" aria-hidden="true">
+        <span id="elapsed-time" hidden>0:00</span><span id="playback-time" hidden>0:00</span>
+      </aside>
+
+      <nav id="bottom-nav" class="bottom-nav" aria-label="Secciones" hidden>
+        <button class="tab" type="button" data-section="home" data-nav="home">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11 12 4l9 7M5 10v10h5v-6h4v6h5V10"/></svg>Inicio</button>
+        <button class="tab" type="button" data-section="discover" data-nav="discover">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m15.500 8.500-2 5-5 2 2-5z"/></svg>Descubrir</button>
+        <button class="tab" type="button" data-section="search" data-nav="search">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>Buscar</button>
+        <button class="tab" type="button" data-section="playlists" data-nav="library">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4v16M10 4v16M14 5l5 15"/></svg>Biblioteca</button>
+        <button id="more-open" type="button" data-nav="more">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h.1M12 12h.1M19 12h.1" stroke-width="3"/></svg>Más</button>
+      </nav>
+    </div>
+
+    <p id="playback-message" class="playback-message" role="status" hidden></p>
+
+    <section id="more-sheet" class="sheet" aria-label="Más secciones" hidden>
+      <div class="sheet-card">
+        <div class="sheet-grid">
+          <button class="tab" type="button" data-section="social"><img src="assets/icons/social.svg?v=3" alt="">Social</button>
+          <button class="tab" type="button" data-section="ritmo"><img src="assets/icons/ritmo.svg?v=3" alt="">Ritmo</button>
+          <button class="tab" type="button" data-section="listen"><img src="assets/icons/listen.svg?v=3" alt="">Estadísticas</button>
+          <button class="tab" type="button" data-section="wrapped"><img src="assets/icons/wrapped.svg?v=3" alt="">Wrapped</button>
+          <button class="tab" type="button" data-section="settings"><img src="assets/icons/server.svg?v=3" alt="">Ajustes</button>
+        </div>
+        <button id="disconnect-button" type="button" class="sheet-item is-danger">Cerrar sesión</button>
+      </div>
+    </section>
+  </main>
+
+  <section id="full-player" class="full-player" aria-label="Reproduciendo" data-pane="art" hidden>
+    <header class="full-header">
+      <button id="full-player-close" class="icon-button" type="button" aria-label="Cerrar reproductor">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 9 7 7 7-7"/></svg>
+      </button>
+      <span id="quality-label" class="quality-label"></span>
+      <button id="full-more" class="icon-button" type="button" aria-label="Más opciones">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h.1M12 12h.1M19 12h.1" stroke-width="3"/></svg>
+      </button>
+    </header>
+    <div class="full-stage">
+      <div class="full-pane full-pane-art"><img id="full-player-cover" class="full-player-cover" alt="" hidden></div>
+      <section class="full-pane full-pane-lyrics" aria-label="Letras de la canción">
+        <p id="lyrics-content" class="lyrics-content"></p>
+      </section>
+      <section id="queue-panel" class="full-pane full-pane-queue" aria-label="Cola de reproducción">
+        <div id="queue-items" class="queue-items"></div>
+      </section>
+    </div>
+    <div class="full-side">
+    <div class="full-info">
+      <h3 id="full-player-title"></h3>
+      <button id="full-player-artist" class="player-context-link" type="button" hidden></button>
+      <button id="full-player-album" class="player-context-link" type="button" hidden></button>
+    </div>
+    <div class="full-progress">
+      <input id="full-seek" type="range" min="0" max="1000" value="0" aria-label="Posición de reproducción">
+      <div class="full-times"><span id="full-elapsed">0:00</span><span id="full-duration">0:00</span></div>
+    </div>
+    <div class="full-controls">
+      <button id="shuffle-toggle" class="icon-button player-mode" type="button" aria-label="Activar aleatorio" aria-pressed="false">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 3h5v5M4 20 21 3M21 16v5h-5M4 4l5 5m4 4 3 3"/></svg>
+      </button>
+      <button id="full-previous" class="icon-button" type="button" aria-label="Canción anterior">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5v14M19 6l-9 6 9 6z"/></svg>
+      </button>
+      <button id="full-toggle" class="icon-button play-big" type="button" data-playing="false" aria-label="Reproducir">
+        <svg class="icon-play" viewBox="0 0 24 24" aria-hidden="true"><path class="fill" d="m8 5 12 7-12 7z"/></svg>
+        <svg class="icon-pause" viewBox="0 0 24 24" aria-hidden="true"><path class="fill" d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg>
+      </button>
+      <button id="full-next" class="icon-button" type="button" aria-label="Siguiente canción">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 5v14M5 6l9 6-9 6z"/></svg>
+      </button>
+      <button id="repeat-toggle" class="icon-button player-mode" type="button" aria-label="Repetición desactivada" aria-pressed="false">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 2l4 4-4 4M3 11V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4m14-1v2a3 3 0 0 1-3 3H3"/></svg>
+        <span id="repeat-one-mark" class="repeat-one-mark" aria-hidden="true" hidden>1</span>
+      </button>
+    </div>
+    <footer class="full-footer">
+      <button type="button" class="pane-button" data-pane-button="lyrics" aria-pressed="false">Letra</button>
+      <button type="button" class="pane-button" id="quality-open">Calidad</button>
+      <button type="button" class="pane-button timer-button" data-timer-open>Temporizador<span class="timer-left" hidden></span></button>
+      <button type="button" class="pane-button" data-pane-button="queue" aria-pressed="false">Cola</button>
+    </footer>
+    </div>
+  </section>
+
+  <section id="action-sheet" class="sheet" aria-label="Opciones" hidden>
+    <div class="sheet-card">
+      <h2 id="action-sheet-title"></h2>
+      <div id="action-sheet-items"></div>
+      <button type="button" class="sheet-item sheet-cancel" data-sheet-close>Cerrar</button>
+    </div>
+  </section>
+
+  <section id="timer-sheet" class="sheet" aria-label="Temporizador de apagado" hidden>
+    <div class="sheet-card">
+      <h2>Temporizador de apagado</h2>
+      <p id="timer-status" class="sheet-note" role="status"></p>
+      <div class="timer-presets">
+        <button type="button" data-minutes="15">15 min</button>
+        <button type="button" data-minutes="30">30 min</button>
+        <button type="button" data-minutes="45">45 min</button>
+        <button type="button" data-minutes="60">60 min</button>
+      </div>
+      <form id="timer-form" class="timer-custom">
+        <label class="sr-only" for="timer-minutes">Minutos</label>
+        <input id="timer-minutes" type="number" inputmode="numeric" min="1" max="720" placeholder="Otros minutos">
+        <button type="submit">Iniciar</button>
+      </form>
+      <button type="button" id="timer-end-track" class="sheet-item">Al terminar esta canción</button>
+      <button type="button" id="timer-cancel" class="sheet-item is-danger" hidden>Cancelar temporizador</button>
+      <p class="sheet-note">Pausa la música al cumplirse el plazo, aunque cambies de app o bloquees el iPad.
+        Si iOS detuviera la página, se aplica en cuanto vuelva a ejecutarse.</p>
+      <button type="button" class="sheet-item sheet-cancel" data-sheet-close>Cerrar</button>
+    </div>
+  </section>
+
+  <div id="app-toast" class="app-toast" role="status" aria-live="polite" hidden></div>
+  <section id="playlist-picker" class="overlay-panel" aria-label="Añadir canción a playlist" hidden>
+    <div class="overlay-card">
+      <div class="overlay-heading"><h2>Añadir a playlist</h2><button id="playlist-picker-close" type="button">Cerrar</button></div>
+      <label for="playlist-picker-select">Playlist</label>
+      <select id="playlist-picker-select"></select>
+      <button id="playlist-picker-confirm" class="primary-button" type="button">Añadir canción</button>
+      <p id="playlist-picker-message" role="status"></p>
+    </div>
+  </section>
+  <section id="playlist-editor" class="overlay-panel" aria-label="Editar playlist" hidden>
+    <div class="overlay-card">
+      <div class="overlay-heading"><h2 id="playlist-editor-title">Crear playlist</h2><button id="playlist-editor-cancel" type="button">Cancelar</button></div>
+      <label for="playlist-name">Nombre</label>
+      <input id="playlist-name" type="text" maxlength="120" required>
+      <label for="playlist-description">Descripción</label>
+      <textarea id="playlist-description" rows="3" maxlength="500"></textarea>
+      <button id="playlist-editor-save" class="primary-button" type="button">Guardar</button>
+      <p id="playlist-editor-message" role="status"></p>
+    </div>
+  </section>
+  <section id="playlist-delete-confirm" class="overlay-panel" aria-label="Confirmar eliminación" hidden>
+    <div class="overlay-card">
+      <div class="overlay-heading"><h2>Eliminar playlist</h2><button id="playlist-delete-cancel" type="button">Cancelar</button></div>
+      <p id="playlist-delete-message"></p>
+      <button id="playlist-delete-submit" class="primary-button" type="button">Eliminar playlist</button>
+      <p id="playlist-delete-error" role="status"></p>
+    </div>
+  </section>
+
+  <script src="js/device.js?v=1"></script>
+  <script src="js/login-storage.js?v=1"></script>
+  <script src="js/subsonic-api.js?v=1"></script>
+  <script src="js/lyrics.js?v=1"></script>
+  <script src="js/listen.js?v=1"></script>
+  <script src="js/quality.js?v=1"></script>
+  <script src="js/sleep-timer.js?v=1"></script>
+  <script src="js/media-session.js?v=1"></script>
+  <script src="js/playback-store.js?v=1"></script>
+  <script src="js/player.js?v=1"></script>
+  <script src="js/ritmo.js?v=1"></script>
+  <script src="js/social.js?v=1"></script>
+  <script src="js/wrapped-insights.js?v=1"></script>
+  <script src="js/wrapped-card.js?v=1"></script>
+  <script src="js/wrapped-stories.js?v=1"></script>
+  <script src="js/wrapped-admin.js?v=1"></script>
+  <script src="js/listen-view.js?v=1"></script>
+  <script src="js/playlists-view.js?v=1"></script>
+  <script src="js/settings-view.js?v=1"></script>
+  <script src="js/app.js?v=1"></script>
+  <script src="js/shell.js?v=1"></script>
+</body>
+</html>

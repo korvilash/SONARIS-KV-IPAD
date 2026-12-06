@@ -1,0 +1,48 @@
+'use strict';
+
+// Solo guarda la interfaz. Primero la red (nunca se queda una versión antigua);
+// la copia sirve para abrir la app sin conexión. El audio, las carátulas y las
+// API de Navidrome y Listen no pasan por aquí.
+const CACHE = 'sonaris-kv-ipad-shell-v1';
+const SHELL = [
+  './', 'index.html', 'manifest.webmanifest', 'css/app.css?v=1', 'css/wrapped.css?v=1',
+  'js/device.js?v=1', 'js/login-storage.js?v=1', 'js/subsonic-api.js?v=1', 'js/lyrics.js?v=1', 'js/listen.js?v=1',
+  'js/quality.js?v=1', 'js/sleep-timer.js?v=1', 'js/media-session.js?v=1', 'js/playback-store.js?v=1',
+  'js/player.js?v=1', 'js/ritmo.js?v=1', 'js/social.js?v=1', 'js/wrapped-insights.js?v=1',
+  'js/wrapped-card.js?v=1', 'js/wrapped-stories.js?v=1', 'js/wrapped-admin.js?v=1',
+  'js/listen-view.js?v=1', 'js/playlists-view.js?v=1', 'js/settings-view.js?v=1', 'js/app.js?v=1',
+  'js/shell.js?v=1', 'icons/icon-180.png', 'icons/icon-192.png'
+];
+const STATIC = /\/(?:$|index\.html$|manifest\.webmanifest$|(?:css|js|icons|assets)\/)/;
+
+self.addEventListener('install', (event) => {
+  event.waitUntil(caches.open(CACHE)
+    .then((cache) => cache.addAll(SHELL.map((url) => new Request(url, { cache: 'reload' }))))
+    .then(() => self.skipWaiting()));
+});
+
+self.addEventListener('activate', (event) => {
+  event.waitUntil(caches.keys()
+    .then((keys) => Promise.all(keys.filter((key) => key.startsWith('sonaris-kv-ipad-') && key !== CACHE)
+      .map((key) => caches.delete(key))))
+    .then(() => self.clients.claim()));
+});
+
+self.addEventListener('fetch', (event) => {
+  const request = event.request;
+  const url = new URL(request.url);
+  const scope = new URL(self.registration.scope);
+  if (request.method !== 'GET' || request.headers.has('range') || url.origin !== scope.origin ||
+      !url.pathname.startsWith(scope.pathname)) return;
+  // Navidrome o Listen pueden compartir dominio con la app: no se tocan.
+  const path = url.pathname.slice(scope.pathname.length - 1);
+  if (path.startsWith('/rest/') || path.startsWith('/listen/') || !STATIC.test(path)) return;
+  event.respondWith(fetch(request, { cache: 'no-cache' }).then((response) => {
+    if (response.ok) {
+      const copy = response.clone();
+      event.waitUntil(caches.open(CACHE).then((cache) => cache.put(request, copy)));
+    }
+    return response;
+  }).catch(() => caches.match(request).then((cached) => cached ||
+    (request.mode === 'navigate' ? caches.match('index.html') : Response.error()))));
+});
