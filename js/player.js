@@ -1462,13 +1462,33 @@
 
   // AirPlay: solo el audio va al altavoz o la tele; Safari muestra su propio selector.
   var airplayButton = document.getElementById('airplay-open');
+  var airplayWasPlaying = false;
+  var airplayTimer = null;
+  var AIRPLAY_SETTLE_MS = 1500;
   if (typeof audio.webkitShowPlaybackTargetPicker === 'function') {
     if (document.body) document.body.appendChild(audio);
     airplayButton.hidden = false;
-    airplayButton.addEventListener('click', function () { audio.webkitShowPlaybackTargetPicker(); });
+    airplayButton.addEventListener('click', function () {
+      airplayWasPlaying = loaded && !audio.paused;
+      audio.webkitShowPlaybackTargetPicker();
+    });
     audio.addEventListener('webkitcurrentplaybacktargetiswirelesschanged', function () {
-      if (audio.webkitCurrentPlaybackTargetIsWireless) airplayButton.classList.add('is-active');
-      else airplayButton.classList.remove('is-active');
+      root.clearTimeout(airplayTimer);
+      if (!audio.webkitCurrentPlaybackTargetIsWireless) {
+        airplayWasPlaying = false;
+        airplayButton.classList.remove('is-active');
+        return;
+      }
+      airplayButton.classList.add('is-active');
+      if (!loaded || !wantsPlaying || !(airplayWasPlaying || !audio.paused)) return;
+      airplayWasPlaying = true;
+      // La tele no recoge lo que ya sonaba: se pide otra vez desde el mismo punto.
+      var track = currentTrack;
+      var position = positionSeconds;
+      airplayTimer = root.setTimeout(function () {
+        airplayWasPlaying = false;
+        if (loaded && wantsPlaying && currentTrack === track) loadAudio(position, true);
+      }, AIRPLAY_SETTLE_MS);
     });
   }
 

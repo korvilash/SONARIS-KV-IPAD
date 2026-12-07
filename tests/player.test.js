@@ -44,7 +44,12 @@ function createPlayer(lyricsService, localStorage, extra) {
     removeAttribute() { state = 'NONE'; },
     load() {}
   };
+  Object.assign(audio, (extra && extra.airplayAudio) || {});
   const media = {
+    route(wireless) {
+      audio.webkitCurrentPlaybackTargetIsWireless = wireless;
+      events.webkitcurrentplaybacktargetiswirelesschanged();
+    },
     state() { return state; },
     at(seconds) { position = seconds; events.timeupdate(); },
     end() { position = audio.duration; events.ended(); },
@@ -945,4 +950,47 @@ test('a guest that ran out of reconnections tries again with the next sync', () 
   const before = requestedParams(fixture).length;
   fixture.sync(40);
   assert.equal(requestedParams(fixture).length, before + 1);
+});
+
+function createAirPlayer() {
+  const picker = { opened: 0 };
+  const fixture = createPlayer(undefined, undefined, {
+    airplayAudio: { webkitShowPlaybackTargetPicker() { picker.opened += 1; } }
+  });
+  fixture.picker = picker;
+  fixture.sources = () => fixture.streamRequests.filter((entry) => typeof entry === 'string').length;
+  return fixture;
+}
+
+test('AirPlay moves the song that was playing to the TV from the same point', () => {
+  const fixture = createAirPlayer();
+  const button = fixture.element('airplay-open');
+  assert.equal(button.hidden, false);
+  fixture.play();
+  fixture.tick(42);
+  button.click();
+  assert.equal(fixture.picker.opened, 1);
+  const before = fixture.sources();
+  // Safari puede pausar al cambiar de salida y avisar más de una vez.
+  fixture.audio.pause();
+  fixture.media.route(true);
+  fixture.media.route(true);
+  assert.equal(button.classList.contains('is-active'), true);
+  fixture.advanceTimers(1500);
+  assert.equal(fixture.sources(), before + 1);
+  assert.equal(fixture.media.state(), 'PLAYING');
+});
+
+test('AirPlay does not start a paused song, and leaving it reloads nothing', () => {
+  const fixture = createAirPlayer();
+  fixture.play();
+  fixture.player.pause();
+  fixture.element('airplay-open').click();
+  const before = fixture.sources();
+  fixture.media.route(true);
+  fixture.advanceTimers(1500);
+  fixture.media.route(false);
+  fixture.advanceTimers(1500);
+  assert.equal(fixture.sources(), before);
+  assert.equal(fixture.element('airplay-open').classList.contains('is-active'), false);
 });
