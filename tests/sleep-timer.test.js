@@ -98,3 +98,15 @@ test('the saved queue is separate per server and user and drops unknown fields',
     delete global.localStorage;
   }
 });
+
+test('listeners are only told when the visible second changes', () => {
+  const state = fixture();
+  let updates = 0;
+  state.timer.start(1);
+  state.timer.subscribe(() => { updates += 1; });
+  for (let step = 0; step < 8; step += 1) {
+    state.now += 250;
+    state.timer.check();
+  }
+  assert.ok(updates <= 4, String(updates));
+});

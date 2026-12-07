@@ -32,7 +32,7 @@ function createPlayer(lyricsService, localStorage, extra) {
     duration: 300,
     ended: false,
     error: null,
-    set src(url) { streamRequests.push(url); position = 0; state = 'PAUSED'; },
+    set src(url) { streamRequests.push(url); position = 0; state = 'PAUSED'; this.error = null; this.ended = false; },
     get currentTime() { return position; },
     set currentTime(value) { position = value; seekCalls.push(value); },
     get volume() { return volume; },
@@ -49,7 +49,18 @@ function createPlayer(lyricsService, localStorage, extra) {
     at(seconds) { position = seconds; events.timeupdate(); },
     end() { position = audio.duration; events.ended(); },
     fail(code) { audio.error = { code }; events.error(); },
-    metadata() { if (events.loadedmetadata) events.loadedmetadata(); }
+    metadata() { if (events.loadedmetadata) events.loadedmetadata(); },
+    // Pausa que no pide la app: llamada, auriculares.
+    interrupt() { state = 'PAUSED'; events.pause(); },
+    // play() que se rechaza (con nombre) o que nunca responde (sin él).
+    breakPlay(name) {
+      audio.play = () => {
+        state = name ? 'PAUSED' : 'PLAYING';
+        const error = Object.assign(new Error('The operation was aborted'), { name });
+        const result = { then() { return result; }, catch(done) { if (name) done(error); return result; } };
+        return result;
+      };
+    }
   };
   const document = {
     addEventListener(name, callback) { documentListeners[name] = callback; },
@@ -723,4 +734,184 @@ test('a guest joining a synchronized AAC track asks for it from the host positio
     scrobble: () => Promise.resolve() };
   fixture.player.setSynchronizedPlayback(flac, api, 75, true);
   assert.deepEqual(asked, [{ format: 'aac', maxBitRate: 192, timeOffset: 75 }]);
+});
+
+const opus = { id: 'opus-1', title: 'Long opus', duration: 4000, suffix: 'opus', bitRate: 128 };
+const canPlayOpus = (fixture) => { fixture.audio.canPlayType = () => 'probably'; };
+const message = (fixture) => fixture.element('playback-message').textContent;
+
+test('an aborted play() when resuming or in Ritmo is not shown as an error', () => {
+  const fixture = createPlayer();
+  fixture.play();
+  fixture.player.pause();
+  fixture.media.breakPlay('AbortError');
+  fixture.player.resume();
+  assert.equal(message(fixture), '');
+  fixture.player.setSynchronizedPlayback(fixture.player.getCurrentTrack(), fixture.api, 0, true);
+  assert.equal(message(fixture), '');
+});
+
+test('a play() that never answers asks for the song again after 10 seconds', () => {
+  const fixture = createPlayer();
+  fixture.play();
+  fixture.tick(120);
+  fixture.player.pause();
+  fixture.media.breakPlay();
+  fixture.player.resume();
+  fixture.advanceTimers(10000);
+  assert.equal(requestedParams(fixture).length, 2);
+  fixture.media.metadata();
+  assert.equal(fixture.seekCalls.at(-1), 120);
+});
+
+test('the 10 second retry is dropped after a pause, a call or headphones', () => {
+  [(f) => f.player.pause(), (f) => f.media.interrupt()].forEach((stop) => {
+    const fixture = createPlayer();
+    fixture.play();
+    fixture.player.pause();
+    fixture.media.breakPlay();
+    fixture.player.resume();
+    stop(fixture);
+    fixture.advanceTimers(10000);
+    assert.equal(requestedParams(fixture).length, 1);
+  });
+});
+
+test('an Opus that fails goes to AAC, never to FLAC', () => {
+  const fixture = createPlayer();
+  canPlayOpus(fixture);
+  fixture.playTrack(opus);
+  fixture.media.fail(3);
+  assert.deepEqual(requestedParams(fixture), [{ format: 'raw' }, { format: 'aac', maxBitRate: 256 }]);
+});
+
+test('the resume limit of a cut transcode counts consecutive cuts only', () => {
+  const fixture = createPlayer();
+  fixture.context.SonarisQuality.update({ mode: 'aac' });
+  fixture.playTrack(Object.assign({}, flac, { duration: 4000 }));
+  fixture.audio.duration = 100;
+  for (let cut = 1; cut <= 6; cut += 1) {
+    fixture.media.at(0);
+    fixture.media.at(40);
+    fixture.media.end();
+  }
+  assert.equal(requestedParams(fixture).length, 7);
+});
+
+test('a wrong Ogg/Opus duration from Safari is replaced by the Navidrome one', () => {
+  const fixture = createPlayer();
+  canPlayOpus(fixture);
+  fixture.playTrack(opus);
+  assert.equal(fixture.player.getPlaybackState().durationSeconds, 4000);
+  fixture.audio.duration = 4001;
+  assert.equal(fixture.player.getPlaybackState().durationSeconds, 4001);
+});
+
+test('the sleep timer also stops a song that is reconnecting', () => {
+  const fixture = createPlayer();
+  fixture.play();
+  fixture.player.sleepTimer.start(1);
+  fixture.media.fail(2);
+  fixture.audio.pause();
+  fixture.advanceClock(61000);
+  fixture.advanceTimers(1000);
+  assert.equal(fixture.media.state(), 'PAUSED');
+  assert.equal(requestedParams(fixture).length, 1);
+});
+
+function guest(mode) {
+  const fixture = createPlayer();
+  if (mode) fixture.context.SonarisQuality.update({ mode });
+  fixture.player.setPlaybackLocked(true);
+  fixture.sync = (position, playing, track) => fixture.player.setSynchronizedPlayback(
+    track || flac, fixture.api, position, playing !== false);
+  return fixture;
+}
+
+test('a Ritmo guest stopped by the timer gets the play button and downloads nothing else', () => {
+  const fixture = guest('aac');
+  fixture.sync(10);
+  fixture.player.sleepTimer.start(1);
+  fixture.advanceClock(61000);
+  fixture.media.at(5);
+  assert.equal(fixture.element('play-toggle').disabled, false);
+  assert.equal(fixture.element('next-track').disabled, true);
+  fixture.sync(100);
+  fixture.sync(150);
+  fixture.sync(3, true, Object.assign({}, flac, { id: 'next-song' }));
+  assert.equal(requestedParams(fixture).length, 1);
+  assert.equal(fixture.media.state(), 'PAUSED');
+  fixture.player.toggle();
+  assert.equal(fixture.media.state(), 'PLAYING');
+  assert.equal(fixture.element('play-toggle').disabled, true);
+});
+
+test('the timer holds a Ritmo guest even if the host was paused when it expired', () => {
+  const fixture = guest();
+  fixture.sync(10);
+  fixture.sync(10, false);
+  fixture.player.sleepTimer.start(1);
+  fixture.advanceClock(61000);
+  fixture.advanceTimers(60000);
+  fixture.sync(10, true);
+  assert.equal(fixture.media.state(), 'PAUSED');
+});
+
+test('stop at the end of the song also works when the Ritmo host changes first', () => {
+  const fixture = guest();
+  fixture.sync(298);
+  fixture.player.sleepTimer.startEndOfTrack();
+  fixture.sync(0, true, Object.assign({}, flac, { id: 'next-song' }));
+  assert.equal(fixture.media.state(), 'PAUSED');
+  assert.equal(requestedParams(fixture).length, 1);
+});
+
+test('a Ritmo guest unplugging headphones does not start again by itself', () => {
+  const fixture = guest();
+  fixture.sync(10);
+  fixture.media.interrupt();
+  fixture.sync(13);
+  assert.equal(fixture.media.state(), 'PAUSED');
+  assert.equal(fixture.element('play-toggle').disabled, false);
+});
+
+test('a slow load is not requested again on every Ritmo tick', () => {
+  const fixture = guest('aac');
+  fixture.sync(75);
+  for (let tick = 1; tick <= 4; tick += 1) {
+    fixture.advanceClock(2500);
+    fixture.sync(75 + tick * 2.5);
+  }
+  assert.equal(requestedParams(fixture).length, 1);
+  fixture.sync(200);
+  assert.equal(requestedParams(fixture).length, 2);
+});
+
+test('a guest following a paused host does not reload the same point', () => {
+  const fixture = guest('aac');
+  fixture.sync(75, false);
+  fixture.advanceClock(30000);
+  fixture.sync(75, false);
+  assert.equal(requestedParams(fixture).length, 1);
+});
+
+test('a guest whose song ended a little early waits instead of starting it over', () => {
+  const fixture = guest();
+  fixture.sync(297);
+  fixture.audio.pause();
+  fixture.audio.ended = true;
+  fixture.sync(298);
+  assert.equal(fixture.media.state(), 'PAUSED');
+});
+
+test('a guest that ran out of reconnections tries again with the next sync', () => {
+  const fixture = guest();
+  fixture.sync(10);
+  for (let attempt = 0; attempt < 5; attempt += 1) {
+    fixture.media.fail(2);
+    fixture.advanceTimers(15000);
+  }
+  const before = requestedParams(fixture).length;
+  fixture.sync(40);
+  assert.equal(requestedParams(fixture).length, before + 1);
 });

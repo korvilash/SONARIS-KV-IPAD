@@ -65,3 +65,40 @@ test('the summary image lists five artists and five songs, each with a picture',
   assert.deepEqual(card.images.map((image) => image.kind), [...Array(5).fill('artists'), ...Array(5).fill('tracks')]);
 });
 
+
+test('the sleep timer silences the stories and the queue does not come back', () => {
+  const element = () => ({
+    style: {}, classList: { toggle() {}, add() {}, remove() {} }, children: [], textContent: '',
+    appendChild(child) { this.children.push(child); return child; },
+    setAttribute() {}, removeAttribute() {}, addEventListener() {}, focus() {}, remove() {},
+    querySelector: () => null, getBoundingClientRect: () => ({ left: 0, width: 100 })
+  });
+  const saved = ['document', 'Audio', 'setInterval', 'clearInterval', 'setTimeout', 'addEventListener',
+    'removeEventListener'].map((name) => [name, global[name]]);
+  const realNow = Date.now;
+  let now = 1000;
+  let resumed = 0;
+  const audio = { paused: false, pause() { this.paused = true; }, play() { this.paused = false; },
+    removeAttribute() {} };
+  Object.assign(global, {
+    document: { createElement: element, getElementById: () => null, body: element(), activeElement: null },
+    Audio: function () { return audio; }, setInterval: () => 1, clearInterval() {}, setTimeout: () => 1,
+    addEventListener() {}, removeEventListener() {}
+  });
+  Date.now = () => now;
+  try {
+    const stories = require('../js/wrapped-stories.js').open({
+      data: { year: 2027 }, streamUrl: () => 'stream', createAudio: () => audio,
+      sleepDeadline: () => 5000, pausePlayer: () => () => { resumed += 1; }
+    });
+    now = 6000;
+    audio.paused = false;
+    audio.ontimeupdate();
+    assert.equal(audio.paused, true);
+    stories.close();
+    assert.equal(resumed, 0);
+  } finally {
+    Date.now = realNow;
+    saved.forEach(([name, value]) => { global[name] = value; });
+  }
+});

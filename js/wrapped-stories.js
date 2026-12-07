@@ -123,7 +123,7 @@
     return element;
   }
 
-  // options: { data, previous, userName, extraSongs(), albumSong(album), artistSong(artist, skip), coverUrl(kind, item), covers(), artwork(kind, item), streamUrl(id), pausePlayer(), onClose() }
+  // options: { data, previous, userName, extraSongs(), albumSong(album), artistSong(artist, skip), coverUrl(kind, item), covers(), artwork(kind, item), streamUrl(id), pausePlayer(), sleepDeadline(), onClose() }
   function open(options) {
     var data = options.data;
     var slides = buildSlides(data, options.previous, new Date());
@@ -144,6 +144,9 @@
     }
     var opener = document.activeElement;
     var shell = document.getElementById('app-shell');
+    // El temporizador de apagado también calla las historias. Se lee antes de pausar la cola.
+    var stopAt = options.sleepDeadline ? options.sleepDeadline() : 0;
+    function asleep() { return Boolean(stopAt) && Date.now() >= stopAt; }
     // Si había música sonando se pausa y se retoma al cerrar.
     var resumePlayer = options.pausePlayer ? options.pausePlayer() : null;
     var audio = root.Audio && options.streamUrl && resumePlayer !== false ?
@@ -207,7 +210,7 @@
     if (shell) shell.setAttribute('inert', '');
 
     function play(id) {
-      if (!audio || closed || id === playing) return;
+      if (!audio || closed || id === playing || asleep()) return;
       playing = id;
       if (!id) {
         audio.pause();
@@ -239,6 +242,8 @@
     if (audio) {
       audio.volume = VOLUME / 100; // iOS lo ignora
       audio.loop = true;
+      // Con la pantalla apagada los intervalos se frenan; los eventos del audio no.
+      audio.ontimeupdate = function () { if (asleep()) audio.pause(); };
       if (options.extraSongs) {
         options.extraSongs().then(function (ids) {
           tracks = soundtrack(slides, data, ids);
@@ -772,6 +777,7 @@
     }
 
     var tick = root.setInterval(function () {
+      if (audio && asleep() && !audio.paused) audio.pause();
       if (held || blocked() || index >= slides.length - 1 || document.hidden) return;
       elapsed += 100;
       fills[index].style.width = Math.min(100, elapsed / SLIDE_MS * 100) + '%';
@@ -823,12 +829,14 @@
       root.removeEventListener('pointerup', release);
       root.removeEventListener('pointercancel', release);
       if (audio) {
+        audio.ontimeupdate = null;
         audio.pause();
         audio.removeAttribute('src');
       }
       overlay.remove();
       if (shell) shell.removeAttribute('inert');
-      if (typeof resumePlayer === 'function') resumePlayer();
+      // Si el temporizador venció durante las historias, la música no vuelve.
+      if (typeof resumePlayer === 'function' && !asleep()) resumePlayer();
       if (opener && opener.focus) opener.focus();
       if (options.onClose) options.onClose();
     }

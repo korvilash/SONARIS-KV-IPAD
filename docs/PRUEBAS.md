@@ -25,6 +25,15 @@ Entorno usado (diciembre de 2026): `node --test`; WebKit de Playwright en Window
 
 También quedan por probar los gestos de deslizar y la actualización de la app instalada.
 
+## Pendiente en iPad: «The operation was aborted», temporizador y Ritmo
+Corregido y probado solo con `node --test` (audio simulado). En el iPad instalado hay que comprobar:
+
+- Un Opus de más de una hora con temporizador: reanudar al cabo de un rato, sin error y desde el mismo punto.
+- Temporizador que vence sin red (reconectando) y durante las historias del Wrapped.
+- Ritmo como invitado: el temporizador (también «al terminar la canción») deja activo el botón de reproducir.
+- Ritmo como invitado: quitar los auriculares o recibir una llamada no vuelve a sonar solo.
+- Ritmo como invitado en AAC con red lenta: entrar a mitad de canción sin cargas repetidas.
+
 ## Cómo probar en tu iPad
 Instala la app (prueba vertical, horizontal, Split View y Slide Over), reproduce un álbum FLAC, bloquea el iPad y deja pasar tres canciones; cambia a AAC y
 repite; activa el temporizador de 15 minutos con la pantalla apagada; desactiva el Wi-Fi a mitad de una

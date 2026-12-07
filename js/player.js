@@ -55,10 +55,16 @@
   var clockStarted = false;
   var loadToken = 0;
   var wantsPlaying = false;
-  var sleepHold = false;
+  // Parado hasta que alguien pida música: temporizador o, en un invitado de Ritmo, una interrupción.
+  var held = false;
   var prepared = false;
   var handedOff = false;
   var resumeAttempts = 0;
+  var resumedFrom = 0;
+  var resumeWatchdog = null;
+  var RESUME_TIMEOUT_MS = 10000;
+  var loadStartAt = 0;
+  var loadStartedAt = 0;
   var retryCount = 0;
   var retryTimer = null;
   var stateListener = null;
@@ -84,8 +90,10 @@
   var activeLyricIndex = -1;
   var sleepTimer = root.SonarisSleepTimer ? root.SonarisSleepTimer.create({
     player: {
-      isPlaying: function () { return loaded && !audio.paused; },
-      pause: function () { sleepHold = true; pause(); }
+      // Reconectando, el <audio> está en pausa pero volverá a sonar solo. Un invitado de Ritmo
+      // también: arranca en cuanto el anfitrión reanuda.
+      isPlaying: function () { return playbackLocked || (loaded && (!audio.paused || wantsPlaying)); },
+      pause: function () { setHeld(true); pause(); }
     }
   }) : null;
 
@@ -122,6 +130,9 @@
     var source = currentSource();
     var known = loaded && isFinite(audio.duration) && audio.duration > 0;
     if (source && source.transcoded && trackDuration()) return trackDuration();
+    // Safari puede calcular mal la duración de un Ogg/Opus (WebKit 293310).
+    if (/^(opus|ogg|oga)$/i.test(currentTrack && currentTrack.suffix) && trackDuration() &&
+        (!known || Math.abs(audio.duration + streamOffset - trackDuration()) > 5)) return trackDuration();
     return known ? audio.duration + streamOffset : trackDuration();
   }
 
@@ -482,6 +493,11 @@
     reloading = startAt > 0;
     lastObservedPosition = null;
     wantsPlaying = autoplay;
+    // Mientras carga, la posición es la pedida: Ritmo no debe ver un 0 y volver a saltar.
+    positionSeconds = startAt;
+    loadStartAt = startAt;
+    loadStartedAt = Date.now();
+    clearResumeWatchdog();
     audio.preload = 'auto';
     audio.src = streamAddress(currentTrack.id, source, streamOffset);
     showSourceLabel();
@@ -491,16 +507,30 @@
       setMessage('');
       return;
     }
+    requestPlay(startAt);
+  }
+
+  function clearResumeWatchdog() {
+    if (resumeWatchdog !== null) root.clearTimeout(resumeWatchdog);
+    resumeWatchdog = null;
+  }
+
+  function requestPlay(startAt) {
+    var token = loadToken;
     if (Media) Media.prepare();
     audio.play().then(function () {
       if (token !== loadToken) return;
+      clearResumeWatchdog();
       var sync = synchronizedPlayback;
       synchronizedPlayback = null;
       if (sync) {
         // El audio arranca donde se pidió; si la carga tardó más de 2 s, se recupera ese retraso.
         var wanted = syncPosition(sync);
         if (sync.isPlaying && wanted - sync.startedAt > 2) seekMedia(wanted);
-        if (!sync.isPlaying) audio.pause();
+        if (!sync.isPlaying) {
+          wantsPlaying = false;
+          audio.pause();
+        }
       }
       if (!clockStarted) {
         clockStarted = true;
@@ -510,8 +540,19 @@
       setPlayButton(!sync || sync.isPlaying);
       setMessage('');
     }).catch(function (error) {
-      if (token !== loadToken || (error && error.name === 'AbortError')) return;
+      if (token !== loadToken) return;
+      clearResumeWatchdog();
+      // AbortError: una pausa u otra carga interrumpió el arranque. No es un fallo.
+      if (error && error.name === 'AbortError') {
+        if (audio.paused) setPlayButton(false);
+        return;
+      }
       if (error && error.name === 'NotAllowedError') {
+        // Un invitado de Ritmo necesita su botón para dar el toque que exige Safari.
+        if (playbackLocked) {
+          wantsPlaying = false;
+          setHeld(true);
+        }
         setPlayButton(false);
         setMessage('Toca reproducir para continuar');
         return;
@@ -519,6 +560,19 @@
       // Un formato rechazado llega también como evento «error», que prueba el siguiente.
       if (!error || error.name !== 'NotSupportedError') showPlaybackError(error);
     });
+  }
+
+  // Tras una pausa larga iPadOS puede soltar la conexión y dejar play() sin responder:
+  // se vuelve a pedir la canción desde el mismo punto.
+  function playElement() {
+    var token = loadToken;
+    clearResumeWatchdog();
+    resumeWatchdog = root.setTimeout(function () {
+      resumeWatchdog = null;
+      // En pausa = la interrumpió alguien (llamada, auriculares): no se insiste.
+      if (token === loadToken && loaded && wantsPlaying && !audio.paused) loadAudio(positionSeconds, true);
+    }, RESUME_TIMEOUT_MS);
+    requestPlay(positionSeconds);
   }
 
   // Salta dentro de lo descargado o vuelve a pedir la canción desde ese segundo.
@@ -579,6 +633,7 @@
   function retryNow() {
     if (retryTimer !== null) root.clearTimeout(retryTimer);
     retryTimer = null;
+    if (sleepTimer) sleepTimer.check();
     if (currentTrack && wantsPlaying) loadAudio(positionSeconds, true);
   }
 
@@ -693,6 +748,7 @@
     prepared = false;
     handedOff = false;
     resumeAttempts = 0;
+    resumedFrom = 0;
     retryCount = 0;
     streamOffset = 0;
     sourceList = Quality.sources(track, canPlayType);
@@ -737,17 +793,28 @@
     // Sin sesión (aún no se ha reproducido nada o ya se desconectó) no hay de dónde pedir el audio.
     if (!track || !currentApi) return;
     prepareTrack(track, syncState);
+    // Un invitado parado no descarga nada: se pedirá cuando toque reproducir.
+    if (held && syncState) {
+      loadToken += 1;
+      loaded = false;
+      pause();
+      positionSeconds = syncStartPosition(syncState);
+      paintProgress(positionSeconds, trackDuration());
+      setMessage('');
+      emitState(true);
+      return;
+    }
     setMessage('Preparando reproducción…');
     // Con el temporizador cumplido se carga la canción, pero no suena sola.
     // En Ritmo se pide el audio ya desde el punto del anfitrión: pedirlo desde 0 y saltar después
     // reconecta el audio (AAC) y deja un hueco sin sonido.
-    loadAudio(syncStartPosition(syncState), !sleepHold);
+    loadAudio(syncStartPosition(syncState), !held);
     emitState(true);
   }
 
   // Quien pide música a mano anula un temporizador ya cumplido.
   function userIntent() {
-    sleepHold = false;
+    setHeld(false);
     if (sleepTimer) sleepTimer.userPlay();
   }
 
@@ -838,7 +905,7 @@
   function finishTrack() {
     var hasNext = queueIndex + 1 < queue.length || repeat === 'all';
     if (sleepTimer && sleepTimer.trackEnded()) {
-      sleepHold = true;
+      setHeld(true);
       wantsPlaying = false;
       setPlayButton(false);
       setMessage('Temporizador: reproducción detenida');
@@ -1009,7 +1076,7 @@
 
   function resume() {
     // Un invitado de Ritmo solo puede reanudar tras su propio temporizador.
-    if ((playbackLocked && !sleepHold) || !currentTrack || !currentApi) return;
+    if ((playbackLocked && !held) || !currentTrack || !currentApi) return;
     userIntent();
     wantsPlaying = true;
     if (!loaded || audio.error) {
@@ -1017,14 +1084,14 @@
       loadAudio(positionSeconds, true);
       return;
     }
-    if (Media) Media.prepare();
-    audio.play().then(function () { setPlayButton(true); }).catch(showPlaybackError);
+    playElement();
   }
 
   function pause() {
     wantsPlaying = false;
     if (retryTimer !== null) root.clearTimeout(retryTimer);
     retryTimer = null;
+    clearResumeWatchdog();
     audio.pause();
     setPlayButton(false);
   }
@@ -1056,10 +1123,13 @@
     if (Media) Media.setPosition(targetSeconds, duration, true);
   }
 
-  function setPlaybackLocked(locked) {
-    playbackLocked = Boolean(locked);
+  // Un invitado parado conserva el botón de reproducir.
+  function paintLocks() {
+    [playButton, fullPlayButton].forEach(function (control) {
+      control.disabled = playbackLocked && !held;
+    });
     [
-      playButton, fullPlayButton, previousButton, nextButton, shuffleButton, repeatButton,
+      previousButton, nextButton, shuffleButton, repeatButton,
       document.getElementById('full-previous'), document.getElementById('full-next'),
       seekBar, fullSeekBar
     ].forEach(function (control) {
@@ -1067,14 +1137,38 @@
     });
   }
 
+  function setHeld(value) {
+    held = value;
+    paintLocks();
+  }
+
+  function setPlaybackLocked(locked) {
+    // Entrar en una sala es pedir música: no hereda una parada anterior.
+    if (locked && !playbackLocked) held = false;
+    playbackLocked = Boolean(locked);
+    paintLocks();
+  }
+
   function setPlayingState(shouldPlay) {
-    if (!currentTrack || sleepHold) return;
+    if (!currentTrack || held) return;
     wantsPlaying = Boolean(shouldPlay);
-    if (loaded) {
-      if (shouldPlay && audio.paused) audio.play().catch(showPlaybackError);
-      else if (!shouldPlay && !audio.paused) audio.pause();
+    setPlayButton(wantsPlaying);
+    if (!shouldPlay) {
+      clearResumeWatchdog();
+      if (loaded && !audio.paused) audio.pause();
+      return;
     }
-    setPlayButton(Boolean(shouldPlay));
+    if (retryTimer !== null) return;
+    // Reintentos agotados o error de red: el invitado no tiene botón para reintentar.
+    if (!loaded || (audio.error && audio.error.code === 2)) loadAudio(positionSeconds, true);
+    else if (audio.paused && !audio.error) playElement();
+  }
+
+  // true si ya se está cargando aproximadamente ese punto: volver a pedirlo reiniciaría la carga.
+  function loadingNear(target) {
+    if (!loaded || !reloading || !wantsPlaying) return false;
+    var elapsed = (Date.now() - loadStartedAt) / 1000;
+    return elapsed < 20 && Math.abs(target - loadStartAt - elapsed) <= 10;
   }
 
   function setSynchronizedQueue(tracks) {
@@ -1095,6 +1189,8 @@
     };
     var synchronizedQueue = [track].concat(upcomingTracks || []);
     if (!currentTrack || currentTrack.id !== track.id) {
+      // «Al terminar la canción»: el anfitrión puede cambiar antes de que acabe aquí.
+      if (currentTrack && sleepTimer && sleepTimer.getState().endOfTrack) sleepTimer.trackEnded();
       queue = synchronizedQueue;
       queueIndex = 0;
       shuffleBaseQueue = null;
@@ -1108,12 +1204,20 @@
       shuffleBaseQueue = null;
       notifyQueue();
     }
-    if (Math.abs(positionSeconds - targetPositionSeconds) > 2) {
+    if (held) {
+      if (!loaded) positionSeconds = targetPositionSeconds;
+      return;
+    }
+    var duration = getDuration();
+    // Aquí la canción acabó un poco antes: play() la empezaría de nuevo. Se espera al anfitrión.
+    if (loaded && audio.ended && shouldPlay && duration && targetPositionSeconds >= duration - 5) return;
+    // Reconectando: el reintento ya pedirá el punto nuevo.
+    if (retryTimer !== null) positionSeconds = targetPositionSeconds;
+    else if (Math.abs(positionSeconds - targetPositionSeconds) > 2 && !loadingNear(targetPositionSeconds)) {
       trackHadSeek = true;
-      var duration = getDuration();
-      if (loaded) {
-        seekMedia(duration ? Math.min(targetPositionSeconds, Math.max(0, duration - 1)) : targetPositionSeconds);
-      }
+      var target = duration ? Math.min(targetPositionSeconds, Math.max(0, duration - 1)) : targetPositionSeconds;
+      if (!loaded || reloading) positionSeconds = target;
+      if (loaded) seekMedia(target);
     }
     setPlayingState(Boolean(shouldPlay));
   }
@@ -1125,6 +1229,7 @@
     retryTimer = null;
     wantsPlaying = false;
     loaded = false;
+    clearResumeWatchdog();
     audio.pause();
     audio.removeAttribute('src');
     audio.load();
@@ -1226,6 +1331,8 @@
     var position = currentPosition();
     var duration = getDuration();
     updateProgress(position, duration);
+    // El límite de reanudaciones es por cortes seguidos, no por canción.
+    if (resumeAttempts && position - resumedFrom > 30) resumeAttempts = 0;
     if (Media) Media.setPosition(position, duration);
     emitState();
     if (audio.paused || !duration) return;
@@ -1245,7 +1352,9 @@
     if (source && source.transcoded && trackDuration() && currentPosition() < trackDuration() - 5 &&
         resumeAttempts < 3) {
       resumeAttempts += 1;
-      loadAudio(positionSeconds, true);
+      resumedFrom = positionSeconds;
+      if (sleepTimer) sleepTimer.check();
+      loadAudio(positionSeconds, wantsPlaying);
       return;
     }
     positionSeconds = currentPosition();
@@ -1254,6 +1363,7 @@
   audio.addEventListener('error', handleAudioError);
   audio.addEventListener('playing', function () {
     if (!loaded) return;
+    clearResumeWatchdog();
     retryCount = 0;
     if (sleepTimer && sleepTimer.check()) return;
     setPlayButton(true);
@@ -1266,6 +1376,14 @@
   // Llamadas, alarmas o quitarse los auriculares pausan sin pasar por la interfaz.
   audio.addEventListener('pause', function () {
     if (!loaded || audio.ended) return;
+    // Un invitado de Ritmo al que se le quitan los auriculares no debe volver a sonar solo
+    // por el altavoz en la siguiente sincronización.
+    if (playbackLocked && wantsPlaying && audio.paused && !audio.error) {
+      wantsPlaying = false;
+      clearResumeWatchdog();
+      setHeld(true);
+      setMessage('Toca reproducir para volver a la sala');
+    }
     setPlayButton(false);
     if (Media) Media.setPlaying(false);
     emitState(true);
@@ -1355,6 +1473,8 @@
       };
     },
     setPlaybackLocked: setPlaybackLocked,
+    // Suena o va a volver a sonar solo (reconectando).
+    isPlaybackActive: function () { return loaded && (!audio.paused || retryTimer !== null); },
     sleepTimer: sleepTimer,
     applyQuality: applyQuality,
     restore: restore,

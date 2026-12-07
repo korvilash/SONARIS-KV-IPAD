@@ -705,7 +705,8 @@
             artwork: options.artwork,
             streamUrl: options.streamUrl,
             createAudio: options.createAudio,
-            pausePlayer: options.pausePlayer
+            pausePlayer: options.pausePlayer,
+            sleepDeadline: options.sleepDeadline
           });
         }
         play.addEventListener('click', function () {

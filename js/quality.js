@@ -15,6 +15,8 @@
   var NATIVE = ['mp3', 'm4a', 'm4b', 'mp4', 'aac', 'flac', 'wav', 'aif', 'aiff', 'alac', 'caf'];
   var LOSSLESS_UNSUPPORTED = ['ape', 'wv', 'dsf', 'dff', 'tta', 'tak', 'shn', 'mka'];
 
+  var LOSSY = ['mp3', 'aac', 'ogg', 'oga', 'opus', 'webm'];
+
   var settings = load();
   var listeners = [];
   var targets = [];
@@ -172,7 +174,8 @@
       if (native) list.push(raw(describeOriginal(track || {})));
       if (!native && LOSSLESS_UNSUPPORTED.indexOf(suffix) >= 0) list.push(transcode('flac'));
       if (native) {
-        if (suffix === 'flac' || !suffix) list.push(transcode('aac', 256));
+        // Pasar a FLAC algo ya comprimido multiplica el peso sin ganar nada.
+        if (suffix === 'flac' || !suffix || LOSSY.indexOf(suffix) >= 0) list.push(transcode('aac', 256));
         else list.push(transcode('flac'), transcode('aac', 256));
       } else list.push(transcode('aac', 256));
       list.push(transcode('mp3', 320));

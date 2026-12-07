@@ -90,6 +90,9 @@
     },
     createAudio: function () { return window.SonarisShell ? window.SonarisShell.storiesAudio() : new window.Audio(); },
     pausePlayer: function () { return pauseForStories(); },
+    sleepDeadline: function () {
+      return SonarisKVPlayer.sleepTimer ? SonarisKVPlayer.sleepTimer.getState().deadline : 0;
+    },
     userName: function () { return api ? api.username : ''; },
     trackDetails: function (tracks) { return wrappedTrackDetails(tracks); },
     resolveTracks: function (tracks) { return resolveExternalTracks(tracks); },
@@ -111,10 +114,11 @@
   // cómo retomarla. false = no se puede tocar el audio (invitado de Ritmo).
   function pauseForStories() {
     if (SonarisKVPlayer.isPlaybackLocked()) return false;
-    if (!SonarisKVPlayer.getPlaybackState().isPlaying) return null;
-    SonarisKVPlayer.toggle();
+    // También si está reconectando: si no, volvería a sonar encima de las historias.
+    if (!SonarisKVPlayer.isPlaybackActive()) return null;
+    SonarisKVPlayer.pause();
     return function () {
-      if (!SonarisKVPlayer.getPlaybackState().isPlaying) SonarisKVPlayer.toggle();
+      if (!SonarisKVPlayer.getPlaybackState().isPlaying) SonarisKVPlayer.resume();
     };
   }
   // Las escuchas de otras apps pueden llegar sin ID de Navidrome: se busca la canción.
