@@ -1102,6 +1102,26 @@
     return button;
   }
 
+  function playlistToolButtons(playlist, tracks) {
+    var options = {
+      api: api, playlist: playlist, tracks: tracks, setCover: setCover,
+      onChanged: function () {
+        if (currentRoute.type === 'playlist' && currentRoute.id === playlist.id) openPlaylist(playlist.id, false);
+      }
+    };
+    function tool(label, run) {
+      var button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'detail-action';
+      button.textContent = label;
+      button.addEventListener('click', function () { run(options); });
+      return button;
+    }
+    var order = tool('Ordenar', SonarisPlaylistTools.reorder);
+    order.disabled = tracks.length < 2;
+    return [tool('Añadir canciones', SonarisPlaylistTools.addSongs), order];
+  }
+
   function showTracks(album, playlist) {
     libraryHeading.hidden = false;
     libraryHeading.classList.remove('is-section');
@@ -1125,6 +1145,8 @@
       playAll.addEventListener('click', function () { queueTracksOrSuggest(tracks, 0, false); });
       var actions = [playAll, shufflePlayButton(tracks)];
       if (isOwnedPlaylist(playlist)) {
+        // Una playlist inteligente la rellena Navidrome: no se toca a mano.
+        if (!playlist.readonly) actions = actions.concat(playlistToolButtons(playlist, tracks));
         var rename = document.createElement('button');
         rename.type = 'button';
         rename.className = 'detail-action';

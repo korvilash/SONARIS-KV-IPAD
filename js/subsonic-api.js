@@ -152,7 +152,8 @@
     return pending[key];
   };
 
-  SubsonicApi.prototype.send = function (method, params) {
+  // post: los datos van en el cuerpo, porque una lista larga no cabe en la dirección.
+  SubsonicApi.prototype.send = function (method, params, post) {
     var auth = this.auth();
     var query = new URLSearchParams({
       u: this.username,
@@ -174,7 +175,13 @@
     // Sin límite, una petición colgada dejaría parada la cola de Social y de Ritmo.
     var limit = typeof AbortSignal !== 'undefined' && AbortSignal.timeout ?
       { signal: AbortSignal.timeout(30000) } : undefined;
-    return this.fetch(this.serverUrl + '/rest/' + method + '.view?' + query.toString(), limit)
+    var url = this.serverUrl + '/rest/' + method + '.view';
+    if (post) {
+      limit = limit || {};
+      limit.method = 'POST';
+      limit.body = query;
+    } else url += '?' + query.toString();
+    return this.fetch(url, limit)
       .then(function (response) {
         if (!response.ok) {
           var httpError = new Error('El servidor respondió con HTTP ' + response.status);
@@ -327,6 +334,14 @@
   };
   SubsonicApi.prototype.createPlaylist = function (name, songIds, comment) {
     return this.request('createPlaylist', { name: name, comment: comment, songId: songIds || [] });
+  };
+  // Sustituye las canciones en ese orden; Navidrome conserva nombre, descripción y visibilidad.
+  SubsonicApi.prototype.replacePlaylistTracks = function (id, songIds) {
+    if (!id || !songIds || !songIds.length) {
+      return Promise.reject(new Error('Se requiere la playlist y sus canciones.'));
+    }
+    this.pending = Object.create(null);
+    return this.send('createPlaylist', { playlistId: id, songId: songIds }, true);
   };
   SubsonicApi.prototype.updatePlaylist = function (id, changes) {
     changes = changes || {};

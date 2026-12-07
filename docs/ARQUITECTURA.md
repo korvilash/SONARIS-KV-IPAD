@@ -28,6 +28,8 @@ Por debajo de 700 px (Slide Over o Split View estrecho) vuelve a una columna con
 El reproductor a pantalla completa se abre siempre con la letra. Cada lista, álbum, artista o sección recuerda
 por dónde ibas (`js/scroll-memory.js`, por servidor y usuario); tocar la sección en la que ya estás sube arriba.
 Al cambiar de pestaña, cada una conserva lo que tenía abierto (`js/tab-memory.js`); tocarla otra vez vuelve a su lista.
+En una playlist propia, «Añadir canciones» y «Ordenar» (`js/playlist-tools.js`). Ordenar reescribe la lista con
+`createPlaylist` y su identificador, por POST, y no guarda si la lista cambió mientras tanto.
 
 Gestos conservados: deslizar el mini reproductor para cambiar de canción, hacia abajo para cerrar el
 reproductor y desde el borde izquierdo para volver. En «Más»: Social, Ritmo, Estadísticas, Wrapped y Ajustes.

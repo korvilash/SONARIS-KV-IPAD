@@ -89,7 +89,10 @@ function subsonic(method, query, user) {
     case 'unstar': starred.delete(query.get('id')); return {};
     case 'getPlaylists': return { playlists: { playlist: playlists.map((item) => playlist(item)) } };
     case 'getPlaylist': return { playlist: playlist(playlists.find((p) => p.id === query.get('id')), true) };
-    case 'createPlaylist': playlists.push({ id: 'pl-' + (playlists.length + 1), name: query.get('name'), owner: user,
+    case 'createPlaylist': if (query.get('playlistId')) {
+      playlists.find((p) => p.id === query.get('playlistId')).ids = query.getAll('songId'); return {};
+    }
+    playlists.push({ id: 'pl-' + (playlists.length + 1), name: query.get('name'), owner: user,
       ids: query.getAll('songId') }); return {};
     case 'updatePlaylist': {
       const target = playlists.find((p) => p.id === query.get('playlistId'));
@@ -123,9 +126,14 @@ function sendFile(request, response, file, headers) {
   fs.createReadStream(file, { start, end }).pipe(response);
 }
 
-http.createServer((request, response) => {
+http.createServer(async (request, response) => {
   const url = new URL(request.url, 'http://127.0.0.1');
-  const query = url.searchParams;
+  let query = url.searchParams;
+  if (request.method === 'POST') {
+    let body = '';
+    for await (const chunk of request) body += chunk;
+    query = new URLSearchParams(body);
+  }
   const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*',
     'Access-Control-Allow-Methods': 'GET, HEAD, OPTIONS' };
   if (request.method === 'OPTIONS') return response.writeHead(204, cors).end();
