@@ -4,6 +4,8 @@
   // Dentro de una playlist propia: ordenar arrastrando y añadir canciones buscando.
   var EDGE = 70;
   var SPEED = 12;
+  // Canciones añadidas desde que se abrió la app: se señalan al ordenar.
+  var recent = {};
 
   function ids(tracks) {
     return tracks.map(function (track) { return String(track.id); });
@@ -59,7 +61,45 @@
     card.appendChild(heading);
     element.appendChild(card);
     document.body.appendChild(element);
-    return { element: element, card: card, heading: heading };
+
+    // La página de detrás se queda quieta: al salir el teclado, iPadOS la
+    // desplazaría hasta el final.
+    var top = root.scrollY;
+    var style = document.body.style;
+    style.position = 'fixed';
+    style.top = -top + 'px';
+    style.width = '100%';
+
+    // La ventana ocupa solo lo que el teclado deja libre.
+    var viewport = root.visualViewport;
+    function fit() {
+      element.style.top = viewport.offsetTop + 'px';
+      element.style.height = viewport.height + 'px';
+      element.style.bottom = 'auto';
+    }
+    if (viewport) {
+      viewport.addEventListener('resize', fit);
+      viewport.addEventListener('scroll', fit);
+      fit();
+    }
+
+    function close() {
+      if (viewport) {
+        viewport.removeEventListener('resize', fit);
+        viewport.removeEventListener('scroll', fit);
+      }
+      element.remove();
+      style.position = style.top = style.width = '';
+      root.scrollTo(0, top);
+    }
+    return { card: card, heading: heading, close: close };
+  }
+
+  function tag(row, text) {
+    var information = row.querySelector('.tool-information');
+    var label = information.querySelector('.tool-tag');
+    if (!label) label = information.appendChild(node('span', 'tool-tag'));
+    label.textContent = text;
   }
 
   function trackLine(track, setCover) {
@@ -88,7 +128,7 @@
 
     function close() {
       stop();
-      view.element.remove();
+      view.close();
     }
 
     function place() {
@@ -121,6 +161,12 @@
       if (!drag) return;
       place();
       drag.classList.remove('is-dragging');
+      // La que has cambiado de sitio queda marcada.
+      var moved = Array.prototype.indexOf.call(list.children, drag) !== Number(drag.getAttribute('data-index'));
+      drag.classList.toggle('is-moved', moved);
+      if (moved) tag(drag, 'Movida');
+      else if (drag.classList.contains('is-added')) tag(drag, 'Nueva');
+      else if (drag.querySelector('.tool-tag')) drag.querySelector('.tool-tag').remove();
       drag = null;
       root.cancelAnimationFrame(frame);
       document.removeEventListener('pointermove', move);
@@ -131,6 +177,10 @@
     options.tracks.forEach(function (track, index) {
       var row = trackLine(track, options.setCover);
       row.setAttribute('data-index', String(index));
+      if ((recent[options.playlist.id] || {})[track.id]) {
+        row.classList.add('is-added');
+        tag(row, 'Nueva');
+      }
       var handle = node('button', 'tool-handle', '≡');
       handle.type = 'button';
       handle.setAttribute('aria-label', 'Mover ' + (track.title || 'canción'));
@@ -184,6 +234,8 @@
     var present = {};
     var timer = null;
     var sequence = 0;
+    var count = 0;
+    var added = recent[options.playlist.id] || (recent[options.playlist.id] = {});
 
     ids(options.tracks).forEach(function (id) { present[id] = true; });
     input.type = 'search';
@@ -194,15 +246,24 @@
 
     function result(song) {
       var row = trackLine(song, options.setCover);
+      function mark() {
+        row.classList.add('is-added');
+        tag(row, 'Añadida');
+      }
       var add = button('tool-add', present[song.id] ? '✓' : '+', function () {
         present[song.id] = true;
         add.disabled = true;
         add.textContent = '…';
+        row.classList.add('is-added');
         adder.add(song.id).then(function () {
           add.textContent = '✓';
-          message.textContent = 'Añadida: ' + (song.title || 'canción');
+          added[song.id] = true;
+          mark();
+          count += 1;
+          message.textContent = (count === 1 ? '1 canción añadida' : count + ' canciones añadidas');
         }).catch(function (error) {
           delete present[song.id];
+          row.classList.remove('is-added');
           add.disabled = false;
           add.textContent = '+';
           message.textContent = 'No se pudo añadir: ' + error.message;
@@ -211,6 +272,8 @@
       add.disabled = Boolean(present[song.id]);
       add.setAttribute('aria-label', (present[song.id] ? 'Ya está: ' : 'Añadir ') + (song.title || 'canción'));
       row.appendChild(add);
+      if (added[song.id]) mark();
+      else if (present[song.id]) tag(row, 'Ya está en la lista');
       list.appendChild(row);
     }
 
@@ -246,13 +309,12 @@
 
     view.heading.appendChild(button('tool-confirm', 'Hecho', function () {
       root.clearTimeout(timer);
-      view.element.remove();
-      adder.finish().then(function (added) { if (added) options.onChanged(); });
+      view.close();
+      adder.finish().then(function (total) { if (total) options.onChanged(); });
     }));
     view.card.appendChild(input);
     view.card.appendChild(message);
     view.card.appendChild(list);
-    input.focus();
   }
 
   var api = { reorder: reorder, addSongs: addSongs, saveOrder: saveOrder, createAdder: createAdder };
