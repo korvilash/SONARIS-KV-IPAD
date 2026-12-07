@@ -88,8 +88,22 @@ test('lossy files that are already light are not recompressed', () => {
   assert.deepEqual(params(quality.sources(flac, null, 'aac'))[0], { format: 'aac', maxBitRate: 256 });
 });
 
-test('a light Opus file is not inflated to a heavier AAC', () => {
+test('Opus is converted to AAC by default, whatever its bitrate or the quality mode', () => {
+  const { quality, values } = load('');
+  const opus = { suffix: 'opus', bitRate: 96 };
+  ['max', 'aac'].forEach((mode) => {
+    const list = params(quality.sources(opus, () => 'probably', mode));
+    assert.deepEqual(list[0], { format: 'aac', maxBitRate: 256 });
+    assert.deepEqual(list.at(-1), { format: 'raw' });
+  });
+  quality.update({ opusAac: false });
+  assert.deepEqual(params(quality.sources(opus, () => 'probably', 'max'))[0], { format: 'raw' });
+  assert.match(values['sonaris-kv.ipad.quality.v1'], /"opusAac":false/);
+});
+
+test('with the conversion off, a light Opus file is not inflated to a heavier AAC', () => {
   const { quality } = load('');
+  quality.update({ opusAac: false });
   const opus = { suffix: 'opus', bitRate: 136 };
   assert.deepEqual(params(quality.sources(opus, () => 'probably', 'aac'))[0], { format: 'raw' });
   assert.deepEqual(params(quality.sources(opus, () => '', 'aac'))[0], { format: 'aac', maxBitRate: 256 });
@@ -99,7 +113,6 @@ test('formats Safari cannot play are converted without losing quality when possi
   const { quality } = load('');
   assert.deepEqual(params(quality.sources({ suffix: 'wv' }, null, 'max'))[0], { format: 'flac' });
   assert.deepEqual(params(quality.sources({ suffix: 'wma' }, null, 'max'))[0], { format: 'aac', maxBitRate: 256 });
-  assert.deepEqual(params(quality.sources({ suffix: 'opus' }, () => 'probably', 'max'))[0], { format: 'raw' });
 });
 
 test('the next transcode is warmed with a HEAD request only once', () => {

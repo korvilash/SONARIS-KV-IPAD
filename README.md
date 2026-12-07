@@ -71,9 +71,13 @@ aún no se ha probado en un iPad real). La tele se queda en negro: la portada no
 
 | Modo | Qué hace |
 | --- | --- |
-| Máxima (por defecto) | Archivo original sin recomprimir |
+| Máxima (por defecto) | Archivo original sin recomprimir (salvo Opus) |
 | AAC 128 / 192 / 256 | Transcodificado por Navidrome |
 | Automática | Original en las redes que marques como de confianza; AAC en las demás |
+
+Las canciones en **Opus** se piden siempre convertidas a AAC (256 kbps en máxima), porque al iPad le cuestan.
+Se puede desactivar en Ajustes → «Convertir Opus a AAC». Necesita la configuración `aac` de Navidrome
+(ver «Comprobar Navidrome»).
 
 Safari **no permite detectar Wi-Fi o datos móviles**. El modo automático reconoce tu red por la IP
 pública, consultando `/cdn-cgi/trace` en tu dominio (si usa Cloudflare) o una URL que indiques.

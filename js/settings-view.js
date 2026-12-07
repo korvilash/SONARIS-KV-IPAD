@@ -77,6 +77,12 @@
     protect.appendChild(node('strong', '', 'Bajar a AAC si hay cortes: ' + (state.protect ? 'sí' : 'no')));
     protect.appendChild(node('small', '', 'Tres cortes en un minuto bajan la calidad hasta cambiar de red.'));
 
+    var opus = button(section, '', function () { change({ opusAac: !state.opusAac }); },
+      'settings-choice' + (state.opusAac ? ' is-active' : ''));
+    opus.setAttribute('aria-pressed', String(state.opusAac));
+    opus.appendChild(node('strong', '', 'Convertir Opus a AAC: ' + (state.opusAac ? 'sí' : 'no')));
+    opus.appendChild(node('small', '', 'Al iPad le cuesta el Opus. Navidrome lo convierte al vuelo, también en máxima.'));
+
     section.appendChild(node('p', 'settings-note',
       'Safari en iPad no permite saber si estás en Wi-Fi o con datos móviles. Por eso el modo automático ' +
       'reconoce tu red por su dirección IP pública, no por el tipo de conexión.'));

@@ -11,7 +11,7 @@
   var STALL_WINDOW_MS = 60000;
   var STALLS_TO_DOWNGRADE = 3;
   var BITRATES = [128, 192, 256];
-  var DEFAULTS = { mode: 'max', bitrate: 256, protect: true, trusted: [], probeUrl: '' };
+  var DEFAULTS = { mode: 'max', bitrate: 256, protect: true, opusAac: true, trusted: [], probeUrl: '' };
   var NATIVE = ['mp3', 'm4a', 'm4b', 'mp4', 'aac', 'flac', 'wav', 'aif', 'aiff', 'alac', 'caf'];
   var LOSSLESS_UNSUPPORTED = ['ape', 'wv', 'dsf', 'dff', 'tta', 'tak', 'shn', 'mka'];
 
@@ -34,6 +34,7 @@
       mode: ['max', 'aac', 'auto'].indexOf(saved.mode) >= 0 ? saved.mode : DEFAULTS.mode,
       bitrate: BITRATES.indexOf(saved.bitrate) >= 0 ? saved.bitrate : DEFAULTS.bitrate,
       protect: saved.protect === undefined ? DEFAULTS.protect : Boolean(saved.protect),
+      opusAac: saved.opusAac === undefined ? DEFAULTS.opusAac : Boolean(saved.opusAac),
       trusted: Array.isArray(saved.trusted) ? saved.trusted.filter(function (key) {
         return typeof key === 'string' && key;
       }).slice(-12) : [],
@@ -170,6 +171,13 @@
     var bitrate = settings.bitrate;
     var list = [];
     var native = playable(suffix, canPlayType);
+    // Al iPad le cuesta el Opus: se pide ya convertido, también en máxima calidad.
+    if (settings.opusAac && (suffix === 'opus' || suffix === 'webm')) {
+      if (quality === 'max') bitrate = 256;
+      list.push(transcode('aac', bitrate), transcode('aac', bitrate, true), transcode('mp3', bitrate));
+      if (native) list.push(raw(describeOriginal(track)));
+      return list;
+    }
     if (quality === 'max') {
       if (native) list.push(raw(describeOriginal(track || {})));
       if (!native && LOSSLESS_UNSUPPORTED.indexOf(suffix) >= 0) list.push(transcode('flac'));
@@ -224,6 +232,7 @@
       settings.protect = Boolean(changes.protect);
       degraded = false;
     }
+    if (changes.opusAac !== undefined) settings.opusAac = Boolean(changes.opusAac);
     if (changes.probeUrl !== undefined) {
       var url = String(changes.probeUrl).trim();
       settings.probeUrl = /^https:\/\//i.test(url) ? url : '';
@@ -260,6 +269,7 @@
       mode: settings.mode,
       bitrate: settings.bitrate,
       protect: settings.protect,
+      opusAac: settings.opusAac,
       probeUrl: settings.probeUrl,
       trusted: settings.trusted.slice(),
       network: network.state,

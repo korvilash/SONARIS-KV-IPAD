@@ -86,9 +86,11 @@
     covers: function () { return randomCovers(); },
     artwork: function (kind, item) { return rankingArtwork(kind, item); },
     streamUrl: function (id) {
-      // Con datos móviles la banda sonora del Wrapped también baja en AAC.
-      return api.streamUrl(id, SonarisQuality.effective() === 'aac' ?
-        { format: 'aac', maxBitRate: SonarisQuality.getState().bitrate } : { format: 'raw' });
+      // Con datos móviles la banda sonora del Wrapped también baja en AAC. Aquí no se
+      // sabe el formato del archivo: con la conversión de Opus activa se pide siempre AAC.
+      var quality = SonarisQuality.getState();
+      return api.streamUrl(id, quality.effective === 'aac' || quality.opusAac ?
+        { format: 'aac', maxBitRate: quality.bitrate } : { format: 'raw' });
     },
     createAudio: function () { return window.SonarisShell ? window.SonarisShell.storiesAudio() : new window.Audio(); },
     pausePlayer: function () { return pauseForStories(); },

@@ -773,7 +773,11 @@ test('a guest joining a synchronized AAC track asks for it from the host positio
 });
 
 const opus = { id: 'opus-1', title: 'Long opus', duration: 4000, suffix: 'opus', bitRate: 128 };
-const canPlayOpus = (fixture) => { fixture.audio.canPlayType = () => 'probably'; };
+// Opus sin convertir: solo si se desactiva «Convertir Opus a AAC».
+const canPlayOpus = (fixture) => {
+  fixture.audio.canPlayType = () => 'probably';
+  fixture.context.SonarisQuality.update({ opusAac: false });
+};
 const message = (fixture) => fixture.element('playback-message').textContent;
 
 test('an aborted play() when resuming or in Ritmo is not shown as an error', () => {
@@ -811,6 +815,15 @@ test('the 10 second retry is dropped after a pause, a call or headphones', () =>
     fixture.advanceTimers(10000);
     assert.equal(requestedParams(fixture).length, 1);
   });
+});
+
+test('by default an Opus is asked for as AAC and seeks with timeOffset', () => {
+  const fixture = createPlayer();
+  fixture.audio.canPlayType = () => 'probably';
+  fixture.playTrack(opus);
+  fixture.player.seekToPosition(120);
+  assert.deepEqual(requestedParams(fixture),
+    [{ format: 'aac', maxBitRate: 256 }, { format: 'aac', maxBitRate: 256, timeOffset: 120 }]);
 });
 
 test('an Opus that fails goes to AAC, never to FLAC', () => {
