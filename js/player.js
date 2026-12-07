@@ -1351,8 +1351,13 @@
     if (duration - position < 30) prepareNext();
     // En la app instalada y con la pantalla apagada se encadena justo antes del
     // final: iOS puede cerrar la sesión de audio si la pista llega a terminar.
-    if (!handedOff && duration - position < 0.35 && document.hidden && root.navigator &&
-        root.navigator.standalone === true && repeat !== 'one' && queueIndex + 1 < queue.length) {
+    // En una transcodificación la duración es la de Navidrome, en segundos enteros:
+    // con un margen corto el audio puede acabarse antes de llegar al relevo.
+    var source = currentSource();
+    var margin = source && source.transcoded ? 1.5 : 0.6;
+    if (!handedOff && duration - position < margin && document.hidden && root.navigator &&
+        root.navigator.standalone === true && !playbackLocked &&
+        (repeat !== 'off' || queueIndex + 1 < queue.length)) {
       handedOff = true;
       completeTrack();
     }
@@ -1415,6 +1420,8 @@
   if (document.addEventListener) {
     document.addEventListener('visibilitychange', function () {
       if (sleepTimer) sleepTimer.check();
+      // En segundo plano el reintento puede haber quedado congelado.
+      if (!document.hidden && retryTimer !== null) retryNow();
       emitState(true);
     });
   }

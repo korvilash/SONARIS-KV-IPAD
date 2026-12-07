@@ -684,6 +684,20 @@ test('a quality change is pending until the player applies it', () => {
   assert.equal(fixture.player.qualityPending(), false);
 });
 
+test('with the screen off the installed app hands over before the audio can end', () => {
+  const fixture = createPlayer();
+  fixture.context.navigator = { standalone: true };
+  fixture.context.document.hidden = true;
+  fixture.context.SonarisQuality.update({ mode: 'aac' });
+  fixture.player.playQueue([flac, { ...flac, id: 'flac-2' }], fixture.api, 0);
+  fixture.player.cycleRepeat();
+  fixture.media.at(298.8);
+  assert.equal(fixture.player.getCurrentTrack().id, 'flac-2');
+  // Con «repetir todo», la última también se encadena con la primera.
+  fixture.media.at(298.8);
+  assert.equal(fixture.player.getCurrentTrack().id, 'flac-1');
+});
+
 test('the sleep timer pauses playback from audio time updates even if timers never run', () => {
   const fixture = createPlayer();
   fixture.play();
