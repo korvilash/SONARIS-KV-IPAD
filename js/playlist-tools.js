@@ -171,12 +171,6 @@
       if (!drag) return;
       place();
       drag.classList.remove('is-dragging');
-      // La que has cambiado de sitio queda marcada.
-      var moved = Array.prototype.indexOf.call(list.children, drag) !== Number(drag.getAttribute('data-index'));
-      drag.classList.toggle('is-moved', moved);
-      if (moved) tag(drag, 'Movida');
-      else if (drag.classList.contains('is-added')) tag(drag, 'Nueva');
-      else if (drag.querySelector('.tool-tag')) drag.querySelector('.tool-tag').remove();
       drag = null;
       root.cancelAnimationFrame(frame);
       document.removeEventListener('pointermove', move);
