@@ -3,16 +3,16 @@
 // Solo guarda la interfaz. Primero la red (nunca se queda una versión antigua);
 // la copia sirve para abrir la app sin conexión. El audio, las carátulas y las
 // API de Navidrome y Listen no pasan por aquí.
-const CACHE = 'sonaris-kv-ipad-shell-v4';
+const CACHE = 'sonaris-kv-ipad-shell-v5';
 const SHELL = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css?v=1', 'css/wrapped.css?v=1',
   'js/device.js?v=1', 'js/login-storage.js?v=1', 'js/subsonic-api.js?v=1', 'js/lyrics.js?v=1', 'js/listen.js?v=1',
-  'js/quality.js?v=2', 'js/sleep-timer.js?v=2', 'js/media-session.js?v=1', 'js/playback-store.js?v=1',
+  'js/quality.js?v=3', 'js/sleep-timer.js?v=2', 'js/media-session.js?v=1', 'js/playback-store.js?v=1',
   'js/scroll-memory.js?v=1',
-  'js/player.js?v=3', 'js/ritmo.js?v=2', 'js/social.js?v=1', 'js/wrapped-insights.js?v=1',
+  'js/player.js?v=4', 'js/ritmo.js?v=2', 'js/social.js?v=1', 'js/wrapped-insights.js?v=1',
   'js/wrapped-card.js?v=1', 'js/wrapped-stories.js?v=2', 'js/wrapped-admin.js?v=1',
   'js/listen-view.js?v=2', 'js/playlists-view.js?v=1', 'js/settings-view.js?v=1', 'js/app.js?v=3',
-  'js/shell.js?v=2', 'icons/icon-180.png', 'icons/icon-192.png'
+  'js/shell.js?v=3', 'icons/icon-180.png', 'icons/icon-192.png'
 ];
 const STATIC = /\/(?:$|index\.html$|manifest\.webmanifest$|(?:css|js|icons|assets)\/)/;
 

@@ -614,6 +614,13 @@
     return true;
   }
 
+  // true si lo que suena no es lo que pide el ajuste actual.
+  function qualityPending() {
+    if (!loaded || !currentTrack) return false;
+    var wanted = Quality.sources(currentTrack, canPlayType)[0];
+    return JSON.stringify(currentSource().params) !== JSON.stringify(wanted.params);
+  }
+
   function scheduleRetry() {
     if (retryTimer !== null) return;
     var delays = [1000, 3000, 8000, 15000];
@@ -1080,6 +1087,11 @@
     userIntent();
     wantsPlaying = true;
     if (!loaded || audio.error) {
+      // La calidad puede haber cambiado desde que la canción quedó preparada.
+      if (!loaded) {
+        sourceList = Quality.sources(currentTrack, canPlayType);
+        sourceIndex = 0;
+      }
       retryCount = 0;
       loadAudio(positionSeconds, true);
       return;
@@ -1477,6 +1489,7 @@
     isPlaybackActive: function () { return loaded && (!audio.paused || retryTimer !== null); },
     sleepTimer: sleepTimer,
     applyQuality: applyQuality,
+    qualityPending: qualityPending,
     restore: restore,
     jumpTo: jumpTo,
     unlock: unlock,

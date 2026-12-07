@@ -667,6 +667,23 @@ test('changing quality keeps the song and the position', () => {
   assert.equal(fixture.player.applyQuality(), false);
 });
 
+test('a restored song uses the quality in force when it is finally played', () => {
+  const fixture = createPlayer();
+  fixture.player.restore({ queue: [flac], index: 0, position: 0 }, fixture.api);
+  fixture.context.SonarisQuality.update({ mode: 'aac' });
+  fixture.player.toggle();
+  assert.deepEqual(requestedParams(fixture), [{ format: 'aac', maxBitRate: 256 }]);
+});
+
+test('a quality change is pending until the player applies it', () => {
+  const fixture = createPlayer();
+  fixture.playTrack(flac);
+  fixture.context.SonarisQuality.update({ mode: 'aac' });
+  assert.equal(fixture.player.qualityPending(), true);
+  fixture.player.applyQuality();
+  assert.equal(fixture.player.qualityPending(), false);
+});
+
 test('the sleep timer pauses playback from audio time updates even if timers never run', () => {
   const fixture = createPlayer();
   fixture.play();

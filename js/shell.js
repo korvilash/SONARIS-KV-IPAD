@@ -291,7 +291,8 @@
       } };
     }
     actions('Calidad de audio', [
-      option('max', 'Máxima (original)'),
+      option('max', state.degraded && state.mode === 'max' ?
+        'Máxima (ahora en AAC por cortes: toca para volver)' : 'Máxima (original)'),
       option('aac', 'AAC ' + state.bitrate + ' kbps (ahorro de datos)'),
       option('auto', 'Automática por redes de confianza')
     ]);
@@ -335,13 +336,16 @@
     });
   }
 
-  // La calidad automática cambia entre canciones: aquí solo se avisa.
+  // Aquí solo se avisa. El aviso espera a que el reproductor haya reaccionado:
+  // a mano se cambia al momento; la red detectada sola, en la próxima canción.
   root.SonarisQuality.subscribe(function (state) {
     if (state.effective === lastQuality) return;
     lastQuality = state.effective;
     if (player.getCurrentTrack() && !document.hidden) {
-      toast(state.effective === 'max' ? 'Máxima calidad desde la próxima canción' :
-        'AAC desde la próxima canción');
+      root.setTimeout(function () {
+        toast((state.effective === 'max' ? 'Máxima calidad' : 'AAC') +
+          (player.qualityPending() ? ' desde la próxima canción' : ' activada'));
+      }, 0);
     }
   });
 

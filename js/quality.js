@@ -182,7 +182,7 @@
       return list;
     }
     // Un archivo que ya pesa poco no se vuelve a comprimir.
-    var light = (suffix === 'mp3' || suffix === 'aac' || suffix === 'm4a') &&
+    var light = native && (suffix === 'm4a' || LOSSY.indexOf(suffix) >= 0) &&
       Number(track.bitRate) > 0 && Number(track.bitRate) <= bitrate;
     if (light) list.push(raw(describeOriginal(track)));
     list.push(transcode('aac', bitrate), transcode('aac', bitrate, true), transcode('mp3', bitrate));
