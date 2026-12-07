@@ -56,6 +56,7 @@
   var activePlaylist = null;
   var pickerTrack = null;
   var editingPlaylist = null;
+  var releaseEditor = null;
   var pendingDeletePlaylist = null;
   var returnPlaylistId = null;
   var currentRoute = { type: 'section', section: 'home' };
@@ -1931,8 +1932,17 @@
     document.getElementById('playlist-description').value =
       editingPlaylist ? editingPlaylist.comment || editingPlaylist.description || '' : '';
     document.getElementById('playlist-editor-message').textContent = '';
-    document.getElementById('playlist-editor').hidden = false;
-    document.getElementById('playlist-name').focus();
+    var editor = document.getElementById('playlist-editor');
+    editor.hidden = false;
+    // Sin foco automático: el teclado sale al tocar un campo.
+    if (!releaseEditor) releaseEditor = SonarisPlaylistTools.hold(editor);
+  }
+
+  function closePlaylistEditor() {
+    document.getElementById('playlist-editor').hidden = true;
+    editingPlaylist = null;
+    if (releaseEditor) releaseEditor();
+    releaseEditor = null;
   }
 
   function renamePlaylist(playlist) {
@@ -1960,8 +1970,7 @@
     }
     if (editingPlaylist && name === editingPlaylist.name &&
         description === (editingPlaylist.comment || editingPlaylist.description || '')) {
-      document.getElementById('playlist-editor').hidden = true;
-      editingPlaylist = null;
+      closePlaylistEditor();
       return;
     }
     saveButton.disabled = true;
@@ -1970,8 +1979,7 @@
       api.createPlaylist(name, [], description);
     request.then(function () {
       var editedId = editingPlaylist && editingPlaylist.id;
-      document.getElementById('playlist-editor').hidden = true;
-      editingPlaylist = null;
+      closePlaylistEditor();
       setMessage('Playlist guardada en Navidrome');
       if (editedId && activePlaylist && activePlaylist.id === editedId) openPlaylist(editedId);
       else loadSection('playlists');
@@ -3570,8 +3578,7 @@
 
   createPlaylistButton.addEventListener('click', function () { openPlaylistEditor(); });
   document.getElementById('playlist-editor-cancel').addEventListener('click', function () {
-    document.getElementById('playlist-editor').hidden = true;
-    editingPlaylist = null;
+    closePlaylistEditor();
   });
   document.getElementById('playlist-editor-save').addEventListener('click', savePlaylist);
   document.getElementById('playlist-delete-cancel').addEventListener('click', function () {
@@ -3728,7 +3735,7 @@
         if (!overlay.hidden) {
           overlay.hidden = true;
           if (overlays[index] === 'playlist-picker') pickerTrack = null;
-          if (overlays[index] === 'playlist-editor') editingPlaylist = null;
+          if (overlays[index] === 'playlist-editor') closePlaylistEditor();
           if (overlays[index] === 'playlist-delete-confirm') pendingDeletePlaylist = null;
           if (lastNonOverlayFocus && document.documentElement.contains(lastNonOverlayFocus) &&
               lastNonOverlayFocus.getClientRects().length) {

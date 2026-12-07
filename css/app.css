@@ -398,7 +398,8 @@ body.player-open .playback-message { top: calc(var(--safe-top) + 54px); bottom: 
 .overlay-card { border-radius: 20px; }
 .overlay-heading { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
 /* Ordenar y añadir canciones dentro de una playlist */
-.tool-panel { padding: calc(var(--safe-top) + 12px) 12px calc(var(--safe-bottom) + 12px) !important; }
+.tool-panel, .overlay-panel.is-held { padding: calc(var(--safe-top) + 12px) 12px calc(var(--safe-bottom) + 12px) !important; }
+.overlay-panel.is-held .overlay-card { max-height: 100%; }
 .tool-card { max-width: 640px !important; height: 100%; max-height: none; overflow: hidden; }
 .tool-card .overlay-heading h2 { flex: 1; }
 .tool-confirm { color: #111; background: var(--accent); font-weight: 800; }

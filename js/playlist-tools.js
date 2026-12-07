@@ -61,7 +61,16 @@
     card.appendChild(heading);
     element.appendChild(card);
     document.body.appendChild(element);
+    var release = hold(element);
+    function close() {
+      release();
+      element.remove();
+    }
+    return { card: card, heading: heading, close: close };
+  }
 
+  // Para una ventana con campos de texto. Devuelve la función que lo deshace.
+  function hold(element) {
     // La página de detrás se queda quieta: al salir el teclado, iPadOS la
     // desplazaría hasta el final.
     var top = root.scrollY;
@@ -83,16 +92,17 @@
       fit();
     }
 
-    function close() {
+    element.classList.add('is-held');
+    return function () {
       if (viewport) {
         viewport.removeEventListener('resize', fit);
         viewport.removeEventListener('scroll', fit);
       }
-      element.remove();
+      element.classList.remove('is-held');
+      element.style.top = element.style.height = element.style.bottom = '';
       style.position = style.top = style.width = '';
       root.scrollTo(0, top);
-    }
-    return { card: card, heading: heading, close: close };
+    };
   }
 
   function tag(row, text) {
@@ -317,7 +327,7 @@
     view.card.appendChild(list);
   }
 
-  var api = { reorder: reorder, addSongs: addSongs, saveOrder: saveOrder, createAdder: createAdder };
+  var api = { hold: hold, reorder: reorder, addSongs: addSongs, saveOrder: saveOrder, createAdder: createAdder };
   root.SonarisPlaylistTools = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
