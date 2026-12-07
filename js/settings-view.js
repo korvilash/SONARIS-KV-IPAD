@@ -83,6 +83,13 @@
     opus.appendChild(node('strong', '', 'Convertir Opus a AAC: ' + (state.opusAac ? 'sí' : 'no')));
     opus.appendChild(node('small', '', 'Al iPad le cuesta el Opus. Navidrome lo convierte al vuelo, también en máxima.'));
 
+    var ahead = button(section, '', function () { change({ preload: !state.preload }); },
+      'settings-choice' + (state.preload ? ' is-active' : ''));
+    ahead.setAttribute('aria-pressed', String(state.preload));
+    ahead.appendChild(node('strong', '', 'Precargar las 3 siguientes: ' + (state.preload ? 'sí' : 'no')));
+    ahead.appendChild(node('small', '',
+      'Sigue sonando si la conexión falla un rato. Gasta datos aunque luego saltes canciones.'));
+
     section.appendChild(node('p', 'settings-note',
       'Safari en iPad no permite saber si estás en Wi-Fi o con datos móviles. Por eso el modo automático ' +
       'reconoce tu red por su dirección IP pública, no por el tipo de conexión.'));

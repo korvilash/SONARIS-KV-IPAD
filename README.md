@@ -83,6 +83,13 @@ Safari **no permite detectar Wi-Fi o datos móviles**. El modo automático recon
 pública, consultando `/cdn-cgi/trace` en tu dominio (si usa Cloudflare) o una URL que indiques.
 Detalles y límites en [docs/LIMITACIONES-IPADOS.md](docs/LIMITACIONES-IPADOS.md).
 
+## Precarga de la cola
+
+Mientras suena una canción se descargan en memoria las **3 siguientes** de la cola. Si la Wi-Fi o los datos fallan un
+rato, siguen sonando. Gasta datos aunque luego las saltes; se desactiva en Ajustes → «Precargar las 3 siguientes».
+No ayuda con la canción que ya está sonando a medias ni con una que acabas de elegir. Aún no se ha probado en
+un iPad real.
+
 ## Sesión y privacidad
 
 La contraseña nunca se guarda. Si activas «Mantener la sesión en este iPad», se guarda sin cifrar un

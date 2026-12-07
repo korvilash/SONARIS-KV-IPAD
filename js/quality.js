@@ -11,7 +11,7 @@
   var STALL_WINDOW_MS = 60000;
   var STALLS_TO_DOWNGRADE = 3;
   var BITRATES = [128, 192, 256];
-  var DEFAULTS = { mode: 'max', bitrate: 256, protect: true, opusAac: true, trusted: [], probeUrl: '' };
+  var DEFAULTS = { mode: 'max', bitrate: 256, protect: true, opusAac: true, preload: true, trusted: [], probeUrl: '' };
   var NATIVE = ['mp3', 'm4a', 'm4b', 'mp4', 'aac', 'flac', 'wav', 'aif', 'aiff', 'alac', 'caf'];
   var LOSSLESS_UNSUPPORTED = ['ape', 'wv', 'dsf', 'dff', 'tta', 'tak', 'shn', 'mka'];
 
@@ -35,6 +35,7 @@
       bitrate: BITRATES.indexOf(saved.bitrate) >= 0 ? saved.bitrate : DEFAULTS.bitrate,
       protect: saved.protect === undefined ? DEFAULTS.protect : Boolean(saved.protect),
       opusAac: saved.opusAac === undefined ? DEFAULTS.opusAac : Boolean(saved.opusAac),
+      preload: saved.preload === undefined ? DEFAULTS.preload : Boolean(saved.preload),
       trusted: Array.isArray(saved.trusted) ? saved.trusted.filter(function (key) {
         return typeof key === 'string' && key;
       }).slice(-12) : [],
@@ -233,6 +234,7 @@
       degraded = false;
     }
     if (changes.opusAac !== undefined) settings.opusAac = Boolean(changes.opusAac);
+    if (changes.preload !== undefined) settings.preload = Boolean(changes.preload);
     if (changes.probeUrl !== undefined) {
       var url = String(changes.probeUrl).trim();
       settings.probeUrl = /^https:\/\//i.test(url) ? url : '';
@@ -270,6 +272,7 @@
       bitrate: settings.bitrate,
       protect: settings.protect,
       opusAac: settings.opusAac,
+      preload: settings.preload,
       probeUrl: settings.probeUrl,
       trusted: settings.trusted.slice(),
       network: network.state,

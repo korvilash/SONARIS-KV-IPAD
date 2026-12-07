@@ -466,6 +466,58 @@
     setMessage('No se pudo reproducir: ' + detail);
   }
 
+  var Preload = root.SonarisPreload || null;
+  var PRELOAD_AHEAD = 3;
+  var localKey = ''; // Copia precargada que está sonando.
+  var preloadAt = 0;
+
+  function preloadKey(track, source) {
+    return track.id + '|' + JSON.stringify(source.params);
+  }
+
+  // Por AirPlay la tele pide el audio por su cuenta: una copia local no le llega.
+  function wireless() { return Boolean(audio.webkitCurrentPlaybackTargetIsWireless); }
+
+  function estimatedBytes(track, source) {
+    var kbps = source.transcoded ? Number(source.params.maxBitRate) || 1000 : Number(track.bitRate) || 1000;
+    return kbps * 125 * (Number(track.duration) || 300);
+  }
+
+  function dropLocal() {
+    Preload.drop(localKey);
+    localKey = '';
+  }
+
+  // Las próximas de la cola, con la calidad que se usaría al reproducirlas.
+  function syncPreload() {
+    if (!Preload || !currentApi || queueIndex < 0) return;
+    preloadAt = Date.now();
+    var items = [];
+    var api = currentApi;
+    var seen = Object.create(null);
+    var ahead = Quality.getState().preload && !wireless() ? PRELOAD_AHEAD : 0;
+    for (var step = 1; step <= ahead; step += 1) {
+      var index = queueIndex + step;
+      if (index >= queue.length) {
+        if (repeat !== 'all') break;
+        index %= queue.length;
+      }
+      (function (track) {
+        if (!track || !track.id || track === currentTrack) return;
+        var source = Quality.sources(track, canPlayType)[0];
+        var key = preloadKey(track, source);
+        if (seen[key]) return;
+        seen[key] = true;
+        items.push({ key: key, bytes: estimatedBytes(track, source), url: function () {
+          var params = {};
+          Object.keys(source.params).forEach(function (name) { params[name] = source.params[name]; });
+          return api.streamUrl(track.id, params);
+        } });
+      })(queue[index]);
+    }
+    Preload.sync(items);
+  }
+
   function showSourceLabel() {
     if (!qualityLabel) return;
     var source = currentSource();
@@ -488,8 +540,12 @@
     retryTimer = null;
     loaded = true;
     startAt = Math.max(0, Number(startAt) || 0);
-    streamOffset = source.transcoded ? Math.floor(startAt) : 0;
-    pendingSeek = source.transcoded ? 0 : startAt;
+    var key = preloadKey(currentTrack, source);
+    var local = Preload && !wireless() ? Preload.take(key) : null;
+    localKey = local ? key : '';
+    var whole = Boolean(local) || !source.transcoded;
+    streamOffset = whole ? 0 : Math.floor(startAt);
+    pendingSeek = whole ? startAt : 0;
     reloading = startAt > 0;
     lastObservedPosition = null;
     wantsPlaying = autoplay;
@@ -499,7 +555,7 @@
     loadStartedAt = Date.now();
     clearResumeWatchdog();
     audio.preload = 'auto';
-    audio.src = streamAddress(currentTrack.id, source, streamOffset);
+    audio.src = local || streamAddress(currentTrack.id, source, streamOffset);
     showSourceLabel();
     if (!autoplay) {
       audio.load();
@@ -578,7 +634,7 @@
   // Salta dentro de lo descargado o vuelve a pedir la canción desde ese segundo.
   function seekMedia(target) {
     var source = currentSource();
-    if (!source || !source.transcoded) {
+    if (!source || !source.transcoded || localKey) {
       if (audio.duration) audio.currentTime = Math.max(0, target);
       else pendingSeek = Math.max(0, target);
       return;
@@ -653,7 +709,11 @@
       completeTrack();
       return;
     }
-    if (code === 2 || offline) {
+    // La copia precargada no se deja reproducir: se pide al servidor como siempre.
+    if (localKey) {
+      dropLocal();
+      loadAudio(positionSeconds, wantsPlaying);
+    } else if (code === 2 || offline) {
       if (Quality.reportStall()) {
         sourceList = Quality.sources(currentTrack, canPlayType);
         sourceIndex = 0;
@@ -1249,6 +1309,8 @@
     currentApi = null;
     synchronizedPlayback = null;
     recentTracks = [];
+    if (Preload) Preload.clear();
+    localKey = '';
     sourceList = [];
     streamOffset = 0;
     scrobblePending = false;
@@ -1348,6 +1410,8 @@
     if (Media) Media.setPosition(position, duration);
     emitState();
     if (audio.paused || !duration) return;
+    // Cuando la actual ya suena con soltura se van bajando las siguientes.
+    if (position - streamOffset > 5 && Date.now() - preloadAt > 3000) syncPreload();
     if (duration - position < 30) prepareNext();
     // En la app instalada y con la pantalla apagada se encadena justo antes del
     // final: iOS puede cerrar la sesión de audio si la pista llega a terminar.
@@ -1371,6 +1435,7 @@
       resumeAttempts += 1;
       resumedFrom = positionSeconds;
       if (sleepTimer) sleepTimer.check();
+      if (localKey) dropLocal();
       loadAudio(positionSeconds, wantsPlaying);
       return;
     }
@@ -1407,6 +1472,7 @@
   });
   audio.addEventListener('waiting', function () {
     if (!loaded || reloading || audio.seeking || currentPosition() - streamOffset < 3) return;
+    if (Preload && !localKey) Preload.hold(15000);
     if (Quality.reportStall()) {
       setMessage('Conexión inestable: se cambia a AAC');
       applyQuality();
