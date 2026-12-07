@@ -27,6 +27,7 @@ centrada y, en horizontal (≥ 900 px), se divide: portada a la izquierda y, a l
 Por debajo de 700 px (Slide Over o Split View estrecho) vuelve a una columna con barra inferior.
 El reproductor a pantalla completa se abre siempre con la letra. Cada lista, álbum, artista o sección recuerda
 por dónde ibas (`js/scroll-memory.js`, por servidor y usuario); tocar la sección en la que ya estás sube arriba.
+Al cambiar de pestaña, cada una conserva lo que tenía abierto (`js/tab-memory.js`); tocarla otra vez vuelve a su lista.
 
 Gestos conservados: deslizar el mini reproductor para cambiar de canción, hacia abajo para cerrar el
 reproductor y desde el borde izquierdo para volver. En «Más»: Social, Ritmo, Estadísticas, Wrapped y Ajustes.

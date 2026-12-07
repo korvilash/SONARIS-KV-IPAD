@@ -60,6 +60,7 @@
   var returnPlaylistId = null;
   var currentRoute = { type: 'section', section: 'home' };
   var routeHistory = [];
+  var tabMemory = SonarisTabMemory.create();
   var navigationGeneration = 0;
   var lastNonOverlayFocus = null;
   var localWelcomeGalleryItems = [];
@@ -408,6 +409,8 @@
       tab.classList.toggle('is-active', tab.dataset.section === 'home');
     });
     SonarisScrollMemory.open(api.serverUrl, api.username);
+    tabMemory.clear();
+    activeSection = 'home';
     loadSection('home');
     updateProbeTargets();
     SonarisQuality.refresh(false);
@@ -1292,16 +1295,8 @@
       });
       currentRoute = route;
       loadSection(route.section, true);
-    } else if (route.type === 'album') {
-      openAlbum(route.album, false);
-    } else if (route.type === 'artist') {
-      openArtist(route.artist, false);
-    } else if (route.type === 'playlist') {
-      openPlaylist(route.id, false);
-    } else if (route.type === 'search') {
-      search(route.query, false);
-    } else if (route.type === 'genre') {
-      openGenre(route.genre, false);
+    } else {
+      openRoute(route);
     }
   }
 
@@ -3026,15 +3021,7 @@
     setMessage('No se pudo cargar el contenido. Comprueba la conexión con Navidrome.');
   }
 
-  function loadSection(section, restoreRoute) {
-    if (section !== 'home') stopHomeFeatureRotation();
-    SonarisScrollMemory.leave();
-    navigationGeneration += 1;
-    var generation = navigationGeneration;
-    if (!restoreRoute) {
-      routeHistory = [];
-      currentRoute = { type: 'section', section: section };
-    }
+  function showSectionFrame(section) {
     activeSection = section;
     // Cada sección tiene su color en la hoja de estilos.
     appShell.setAttribute('data-section', section);
@@ -3058,6 +3045,22 @@
     items.classList.toggle('is-listen', section === 'listen' || section === 'wrapped');
     items.classList.remove('is-search-results');
     setMessage('Cargando…');
+  }
+
+  function loadSection(section, restoreRoute) {
+    if (section !== 'home') stopHomeFeatureRotation();
+    SonarisScrollMemory.leave();
+    // Al salir de una pestaña se guarda lo que tenía abierto.
+    if (SonarisTabMemory.group(section) !== SonarisTabMemory.group(activeSection)) {
+      tabMemory.keep(activeSection, currentRoute, routeHistory);
+    }
+    navigationGeneration += 1;
+    var generation = navigationGeneration;
+    if (!restoreRoute) {
+      routeHistory = [];
+      currentRoute = { type: 'section', section: section };
+    }
+    showSectionFrame(section);
     var loader;
     if (section === 'home') {
       loader = loadHome(generation);
@@ -3184,6 +3187,33 @@
     }).catch(function (error) {
       if (generation === navigationGeneration) showError(error);
     });
+  }
+
+  function openRoute(route) {
+    if (route.type === 'album') openAlbum(route.album, false);
+    else if (route.type === 'artist') openArtist(route.artist, false);
+    else if (route.type === 'playlist') openPlaylist(route.id, false);
+    else if (route.type === 'search') search(route.query, false);
+    else if (route.type === 'genre') openGenre(route.genre, false);
+  }
+
+  function selectSection(section) {
+    var saved = SonarisTabMemory.group(section) !== SonarisTabMemory.group(activeSection) ?
+      tabMemory.get(section) : null;
+    if (!saved || saved.route.type === 'section') {
+      // Tocar la sección en la que ya estás sube arriba.
+      var again = currentRoute.type === 'section' && currentRoute.section === section;
+      if (again) window.scrollTo(0, 0);
+      loadSection(saved ? saved.section : section);
+      return;
+    }
+    stopHomeFeatureRotation();
+    SonarisScrollMemory.leave();
+    tabMemory.keep(activeSection, currentRoute, routeHistory);
+    routeHistory = saved.history;
+    currentRoute = { type: 'section', section: saved.section };
+    showSectionFrame(saved.section);
+    openRoute(saved.route);
   }
 
   function openNowPlaying() {
@@ -3494,9 +3524,9 @@
     tab.addEventListener('click', function () {
       document.querySelectorAll('.tab').forEach(function (item) { item.classList.remove('is-active'); });
       tab.classList.add('is-active');
-      var again = currentRoute.type === 'section' && currentRoute.section === tab.dataset.section;
-      if (again) window.scrollTo(0, 0);
-      loadSection(tab.dataset.section);
+      // Listas, Álbumes y Artistas llevan siempre a su lista.
+      if (tab.closest('.library-segments')) loadSection(tab.dataset.section);
+      else selectSection(tab.dataset.section);
     });
   });
 
