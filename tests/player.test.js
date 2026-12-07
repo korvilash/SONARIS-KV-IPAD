@@ -184,6 +184,18 @@ function createPlayer(lyricsService, localStorage, extra) {
   return result;
 }
 
+test('tracks over twenty minutes are not sent to Sonaris Listen', () => {
+  [[1200, 1], [1201, 0]].forEach(([duration, expected]) => {
+    const fixture = createPlayer();
+    fixture.audio.duration = duration;
+    fixture.playTrack({ id: 'mix', title: 'Mix', duration });
+    for (let second = 1; second <= 241; second += 1) fixture.tick(second);
+    assert.equal(fixture.listenSubmissions.length, expected, String(duration));
+    // Navidrome la sigue contando.
+    assert.equal(fixture.scrobbles.filter((entry) => entry.submission).length, 1);
+  });
+});
+
 test('audio counts active audio time and submits once the threshold is reached', () => {
   const fixture = createPlayer();
   fixture.play();

@@ -420,6 +420,8 @@
   }
 
   function submitListenScrobble(duration) {
+    // Más de 20 minutos no es una canción: Listen no la guarda.
+    if (Math.round(duration) > 1200) return;
     if (listenScrobbled || Date.now() < listenRetryAfter ||
         !root.SonarisListen || typeof root.SonarisListen.submit !== 'function') return;
     listenRetryAfter = Date.now() + 30000;

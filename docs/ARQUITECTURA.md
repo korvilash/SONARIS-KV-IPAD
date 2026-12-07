@@ -6,7 +6,7 @@
 - Navidrome mediante la API Subsonic (token `md5(contraseña+sal)`).
 - `listen-server/` (Python + SQLite): escuchas, estadísticas, Wrapped, Social y Ritmo. Identifica al
   usuario por el token; el cliente nunca envía la contraseña.
-- Letras: Navidrome → LRCLIB → Netease. Una escucha cuenta al 50 % o a los 240 s.
+- Letras: Navidrome → LRCLIB → Netease. Una escucha cuenta al 50 % o a los 240 s. Las pistas de más de 20 min no se envían a Listen.
 
 ## Esta PWA
 
