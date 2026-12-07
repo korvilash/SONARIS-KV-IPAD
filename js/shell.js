@@ -105,7 +105,8 @@
     fullPlayer.hidden = false;
     fullPlayer.style.transform = '';
     document.body.classList.add('player-open');
-    setPane(fullPlayer.getAttribute('data-pane') || 'art');
+    // Siempre se abre con la letra a la vista.
+    setPane('lyrics');
   }
   function closePlayer() {
     fullPlayer.hidden = true;
@@ -249,7 +250,6 @@
     if (target.classList.contains('sheet') || target.closest('[data-sheet-close]')) closeSheets();
     if (target.closest('[data-timer-open]')) openTimer();
     if (target.closest('#more-sheet .tab')) closeSheets();
-    if (target.closest('.tab')) root.scrollTo(0, 0);
     var row = target.closest('.track-row');
     if (row && !target.closest('button, a, input')) {
       var title = row.querySelector('.track-title-link');

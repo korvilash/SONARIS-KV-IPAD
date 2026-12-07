@@ -25,6 +25,9 @@ adaptan al ancho; detalle de álbum, lista o artista con la portada a la izquier
 centradas; Wrapped como tarjeta vertical centrada. El reproductor a pantalla completa, en vertical, es una columna
 centrada y, en horizontal (≥ 900 px), se divide: portada a la izquierda y, a la derecha, letra o cola y los controles.
 Por debajo de 700 px (Slide Over o Split View estrecho) vuelve a una columna con barra inferior.
+El reproductor a pantalla completa se abre siempre con la letra. Cada lista, álbum, artista o sección recuerda
+por dónde ibas (`js/scroll-memory.js`, por servidor y usuario); tocar la sección en la que ya estás sube arriba.
+
 Gestos conservados: deslizar el mini reproductor para cambiar de canción, hacia abajo para cerrar el
 reproductor y desde el borde izquierdo para volver. En «Más»: Social, Ritmo, Estadísticas, Wrapped y Ajustes.
 
