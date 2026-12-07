@@ -1460,6 +1460,18 @@
     });
   });
 
+  // AirPlay: solo el audio va al altavoz o la tele; Safari muestra su propio selector.
+  var airplayButton = document.getElementById('airplay-open');
+  if (typeof audio.webkitShowPlaybackTargetPicker === 'function') {
+    if (document.body) document.body.appendChild(audio);
+    airplayButton.hidden = false;
+    airplayButton.addEventListener('click', function () { audio.webkitShowPlaybackTargetPicker(); });
+    audio.addEventListener('webkitcurrentplaybacktargetiswirelesschanged', function () {
+      if (audio.webkitCurrentPlaybackTargetIsWireless) airplayButton.classList.add('is-active');
+      else airplayButton.classList.remove('is-active');
+    });
+  }
+
   root.SonarisKVPlayer = {
     play: play,
     playQueue: playQueue,

@@ -380,7 +380,8 @@ body.player-open .playback-message { top: calc(var(--safe-top) + 54px); bottom: 
 .player-mode { position: relative; color: var(--muted); }
 .player-mode.is-active { color: var(--accent); }
 .repeat-one-mark { position: absolute; top: 8px; right: 8px; font-size: .65rem; font-weight: 900; }
-.full-footer { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
+.full-footer { display: flex; gap: 4px; }
+.full-footer .pane-button { flex: 1 1 auto; }
 .full-footer .pane-button { padding: .3rem 0; background: transparent; color: var(--muted); font-size: .78rem; }
 .full-footer .pane-button[aria-pressed="true"], .full-footer .pane-button.is-active { color: var(--accent); background: var(--surface-raised); }
 .full-footer .timer-left { display: block; font-size: .65rem; font-variant-numeric: tabular-nums; }

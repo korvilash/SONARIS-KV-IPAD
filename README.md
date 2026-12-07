@@ -60,6 +60,12 @@ configuración `aac` y que `ffmpeg` esté instalado. Si no existe, Navidrome pue
 
 No necesita App Store ni cuenta de desarrollador de Apple.
 
+## Escuchar en la tele (AirPlay)
+
+En el reproductor, toca **AirPlay** y elige la tele o el altavoz. Solo se envía el audio: la pantalla del iPad no
+se duplica y las escuchas se siguen registrando en el iPad. La tele debe tener AirPlay activado y estar en la
+misma Wi-Fi. El botón solo aparece donde Safari ofrece este selector. Todavía no se ha probado en un iPad real.
+
 ## Calidad de audio
 
 | Modo | Qué hace |
