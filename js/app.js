@@ -1194,22 +1194,55 @@
     else if (!tracks.length) backButton.focus();
   }
 
+  // La misma pantalla (o una búsqueda tras otra) no se apila: «Atrás» sale de ella.
+  function sameRoute(a, b) {
+    if (a.type !== b.type) return false;
+    if (a.type === 'album') return String(a.album.id) === String(b.album.id);
+    if (a.type === 'artist') return String(a.artist.id) === String(b.artist.id);
+    if (a.type === 'playlist') return String(a.id) === String(b.id);
+    if (a.type === 'genre') return a.genre === b.genre;
+    return a.type === 'search';
+  }
+
+  // route.undo existe mientras la pantalla nueva no ha llegado a verse.
+  function enterRoute(route, pushHistory) {
+    if (currentRoute.undo) currentRoute.undo();
+    var previous = currentRoute;
+    if (pushHistory !== false && !sameRoute(previous, route)) {
+      routeHistory.push(previous);
+      route.undo = function () {
+        routeHistory.pop();
+        currentRoute = previous;
+        delete route.undo;
+      };
+    }
+    currentRoute = route;
+    return route;
+  }
+
+  // Si no carga, se sigue donde se estaba y se puede volver a intentar.
+  function failRoute(route, error) {
+    if (route.undo) route.undo();
+    else route.failed = true;
+    showError(error);
+  }
+
   function openAlbum(album, pushHistory) {
-    if (currentRoute.type === 'album' && currentRoute.album.id !== undefined &&
+    if (currentRoute.type === 'album' && !currentRoute.failed && currentRoute.album.id !== undefined &&
         String(currentRoute.album.id) === String(album.id)) return;
     stopHomeFeatureRotation();
     SonarisScrollMemory.leave();
-    if (pushHistory !== false) routeHistory.push(currentRoute);
-    currentRoute = { type: 'album', album: album };
+    var route = enterRoute({ type: 'album', album: album }, pushHistory);
     activePlaylist = null;
     var generation = ++navigationGeneration;
     setMessage('Cargando canciones…');
     api.getAlbum(album.id).then(function (details) {
       if (generation !== navigationGeneration) return;
+      delete route.undo;
       showTracks(details);
       SonarisScrollMemory.enter('album:' + album.id);
     }).catch(function (error) {
-      if (generation === navigationGeneration) showError(error);
+      if (generation === navigationGeneration) failRoute(route, error);
     });
   }
 
@@ -1217,17 +1250,17 @@
     stopHomeFeatureRotation();
     SonarisScrollMemory.leave();
     var openedFromList = currentRoute.type === 'section' && currentRoute.section === 'playlists';
-    if (pushHistory !== false) routeHistory.push(currentRoute);
-    currentRoute = { type: 'playlist', id: id };
+    var route = enterRoute({ type: 'playlist', id: id }, pushHistory);
     var generation = ++navigationGeneration;
     returnPlaylistId = openedFromList ? id : null;
     setMessage('Cargando canciones…');
     api.getPlaylist(id).then(function (playlist) {
       if (generation !== navigationGeneration) return;
+      delete route.undo;
       showTracks(playlist, playlist);
       SonarisScrollMemory.enter('playlist:' + id);
     }).catch(function (error) {
-      if (generation === navigationGeneration) showError(error);
+      if (generation === navigationGeneration) failRoute(route, error);
     });
   }
 
@@ -1286,12 +1319,12 @@
   function openArtist(artist, pushHistory) {
     stopHomeFeatureRotation();
     SonarisScrollMemory.leave();
-    if (pushHistory !== false) routeHistory.push(currentRoute);
-    currentRoute = { type: 'artist', artist: artist };
+    var route = enterRoute({ type: 'artist', artist: artist }, pushHistory);
     var generation = ++navigationGeneration;
     setMessage('Cargando discografía…');
     api.getArtist(artist.id).then(function (details) {
       if (generation !== navigationGeneration) return;
+      delete route.undo;
       showArtist(details);
       SonarisScrollMemory.enter('artist:' + artist.id);
       api.getArtistInfo(artist.id).then(function (info) {
@@ -1302,7 +1335,7 @@
         }
       });
     }).catch(function (error) {
-      if (generation === navigationGeneration) showError(error);
+      if (generation === navigationGeneration) failRoute(route, error);
     });
   }
 
@@ -3370,16 +3403,16 @@
   function search(query, pushHistory) {
     if (!query.trim()) return;
     SonarisScrollMemory.leave();
-    if (pushHistory !== false) routeHistory.push(currentRoute);
-    currentRoute = { type: 'search', query: query.trim() };
+    var route = enterRoute({ type: 'search', query: query.trim() }, pushHistory);
     var generation = ++navigationGeneration;
     setMessage('Buscando…');
     api.search(query.trim()).then(function (result) {
       if (generation !== navigationGeneration) return;
+      delete route.undo;
       renderSearch(result);
-      SonarisScrollMemory.enter('search:' + currentRoute.query);
+      SonarisScrollMemory.enter('search:' + route.query);
     }).catch(function (error) {
-      if (generation === navigationGeneration) showError(error);
+      if (generation === navigationGeneration) failRoute(route, error);
     });
   }
 
@@ -3387,8 +3420,7 @@
     genre = typeof genre === 'string' ? genre.trim() : '';
     if (!genre) return;
     SonarisScrollMemory.leave();
-    if (pushHistory !== false) routeHistory.push(currentRoute);
-    currentRoute = { type: 'genre', genre: genre };
+    var route = enterRoute({ type: 'genre', genre: genre }, pushHistory);
     var generation = ++navigationGeneration;
     document.getElementById('search-query').value = genre;
     backButton.hidden = false;
@@ -3396,13 +3428,16 @@
     setMessage('Cargando canciones del género ' + genre + '…');
     api.getSongsByGenre(genre).then(function (songs) {
       if (generation !== navigationGeneration) return;
+      delete route.undo;
       renderSearch({ song: songs });
       title.textContent = 'Género: ' + genre;
       setMessage(songs.length ? songs.length + ' canciones en este género.' :
         'No hay canciones disponibles para este género.');
       SonarisScrollMemory.enter('genre:' + genre);
     }).catch(function (error) {
-      if (generation === navigationGeneration) showError(error);
+      if (generation !== navigationGeneration) return;
+      failRoute(route, error);
+      if (currentRoute.type === 'section') backButton.hidden = true;
     });
   }
 
