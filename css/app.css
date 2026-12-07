@@ -127,6 +127,14 @@ body::before {
 .search-form { display: none; gap: .5rem; padding: .5rem 0; }
 .search-form button { flex: 0 0 auto; }
 :root[data-section="search"] .search-form { display: flex; }
+.recent-searches { grid-column: 1 / -1; min-width: 0; }
+.recent-search-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr)); gap: .25rem 1rem; padding-top: .5rem; }
+.recent-search { display: flex; align-items: center; min-width: 0; }
+.recent-search-open { display: flex; flex: 1; min-width: 0; align-items: center; gap: .75rem; padding: .35rem 0; background: transparent; text-align: left; }
+.recent-search-cover { flex: 0 0 auto; width: 56px; height: 56px; border-radius: 8px; object-fit: cover; background-color: var(--surface-raised); }
+.recent-search-cover.is-artist { border-radius: 50%; }
+.recent-search-copy { display: flex; min-width: 0; flex-direction: column; }
+.recent-search-remove { flex: 0 0 auto; width: 44px; padding: 0; background: transparent; color: var(--muted); font-size: 1.3rem; }
 .library-heading { position: sticky; z-index: 20; top: var(--safe-top); display: flex; align-items: center; gap: .5rem; padding: .5rem 0; background: rgba(12, 11, 10, .94); }
 .library-heading h1 { flex: 1; min-width: 0; overflow: hidden; font-size: 1.7rem; letter-spacing: -.03em; text-overflow: ellipsis; white-space: nowrap; }
 .library-heading.is-in-card h1 { visibility: hidden; font-size: 0; }

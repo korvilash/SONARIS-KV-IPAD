@@ -3114,7 +3114,7 @@
     } else if (section === 'search') {
       title.textContent = 'Buscar';
       libraryHeading.classList.remove('is-section');
-      setMessage('Canciones, álbumes y artistas de tu biblioteca.');
+      renderRecentSearches();
       loader = Promise.resolve();
     } else if (section === 'settings') {
       title.textContent = 'Ajustes';
@@ -3266,11 +3266,105 @@
     var songs = result.song || [];
     var albums = result.album || [];
     var artists = result.artist || [];
-    albums.forEach(function (album) { albumCard(album, items); });
-    songs.forEach(function (song) { trackRow(song); });
-    artists.forEach(function (artist) { artistCard(artist, items); });
+    // Las canciones de un género usan esta misma vista, pero no son una búsqueda.
+    var fromSearch = currentRoute.type === 'search';
+    function remember(type, item, selector) {
+      if (!fromSearch) return;
+      var added = items.lastChild;
+      var targets = selector ? added.querySelectorAll(selector) : [added];
+      Array.prototype.forEach.call(targets, function (target) {
+        target.addEventListener('click', function () {
+          SonarisSearchHistory.add(api.serverUrl, api.username, type, item);
+        });
+      });
+    }
+    albums.forEach(function (album) {
+      albumCard(album, items);
+      remember('album', album);
+    });
+    songs.forEach(function (song) {
+      trackRow(song);
+      remember('song', song, '.track-title-link, .track-play');
+    });
+    artists.forEach(function (artist) {
+      artistCard(artist, items);
+      remember('artist', artist);
+    });
     var count = songs.length + albums.length + artists.length;
     setMessage(count ? count + ' resultados' : 'No se encontraron resultados.');
+  }
+
+  function recentSearchRow(entry, list) {
+    var item = entry.item;
+    var name = item.name || item.title || 'Sin título';
+    var detail = entry.type === 'artist' ? 'Artista' :
+      (entry.type === 'album' ? 'Álbum' : 'Canción') + (item.artist ? ' · ' + item.artist : '');
+    var row = document.createElement('div');
+    row.className = 'recent-search';
+    var open = document.createElement('button');
+    open.type = 'button';
+    open.className = 'recent-search-open';
+    var image = document.createElement('img');
+    image.className = 'recent-search-cover' + (entry.type === 'artist' ? ' is-artist' : '');
+    if (entry.type === 'artist') setCover(image, item.coverArt, 160, item.artistImageUrl);
+    else setCover(image, item.coverArt || item.albumId || item.id, 160);
+    var copy = document.createElement('span');
+    copy.className = 'recent-search-copy';
+    [['card-title', name], ['card-subtitle', detail]].forEach(function (line) {
+      var span = document.createElement('span');
+      span.className = line[0];
+      span.textContent = line[1];
+      copy.appendChild(span);
+    });
+    open.appendChild(image);
+    open.appendChild(copy);
+    open.addEventListener('click', function () {
+      SonarisSearchHistory.add(api.serverUrl, api.username, entry.type, item);
+      if (entry.type === 'artist') openArtist(item);
+      else if (entry.type === 'album') openAlbum(item);
+      else queueTracksOrSuggest([item], 0, true, open);
+    });
+    var remove = document.createElement('button');
+    remove.type = 'button';
+    remove.className = 'recent-search-remove';
+    remove.textContent = '×';
+    remove.setAttribute('aria-label', 'Quitar de las búsquedas recientes: ' + name);
+    remove.addEventListener('click', function () {
+      SonarisSearchHistory.remove(api.serverUrl, api.username, entry.type, item.id);
+      renderRecentSearches();
+    });
+    row.appendChild(open);
+    row.appendChild(remove);
+    list.appendChild(row);
+  }
+
+  function renderRecentSearches() {
+    var entries = SonarisSearchHistory.read(api.serverUrl, api.username);
+    clearItems();
+    setMessage(entries.length ? '' : 'Canciones, álbumes y artistas de tu biblioteca.');
+    if (!entries.length) return;
+    var section = document.createElement('section');
+    section.className = 'recent-searches';
+    var heading = document.createElement('div');
+    heading.className = 'home-section-heading';
+    var label = document.createElement('h2');
+    label.textContent = 'Búsquedas recientes';
+    var clear = document.createElement('button');
+    clear.type = 'button';
+    clear.className = 'home-view-all';
+    clear.textContent = 'Borrar todo';
+    clear.addEventListener('click', function () {
+      SonarisSearchHistory.clear(api.serverUrl, api.username);
+      renderRecentSearches();
+    });
+    heading.appendChild(label);
+    heading.appendChild(clear);
+    section.appendChild(heading);
+    var list = document.createElement('div');
+    list.className = 'recent-search-list';
+    entries.forEach(function (entry) { recentSearchRow(entry, list); });
+    section.appendChild(list);
+    items.appendChild(section);
   }
 
   function search(query, pushHistory) {
