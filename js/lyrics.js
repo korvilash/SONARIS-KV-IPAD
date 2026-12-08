@@ -1,14 +1,13 @@
 (function (root) {
   'use strict';
 
-  var CACHE_KEY = 'sonaris-kv-lyrics-v1';
+  // v2: se descartan las respuestas guardadas con la búsqueda anterior.
+  var CACHE_KEY = 'sonaris-kv-lyrics-v2';
   var CACHE_LIMIT = 100;
   var CACHE_TTL = 30 * 24 * 60 * 60 * 1000;
   var NEGATIVE_CACHE_TTL = 24 * 60 * 60 * 1000;
   var FAILURE_CACHE_TTL = 2 * 60 * 1000;
   var LRCLIB = 'https://lrclib.net/api';
-  var NETEASE_SEARCH = 'https://r.jina.ai/https://music.163.com/api/search/get';
-  var METING = 'https://api.injahow.cn/meting/';
 
   function normalize(value) {
     value = String(value || '');
@@ -40,9 +39,9 @@
     return trackArtistNames(track).join(' ');
   }
 
-  function recordArtistNames(record, artistField, artistArrayField) {
-    var listed = namesFromArtistList(record[artistArrayField] || record.artists || record.ar);
-    return listed.length ? listed : splitArtistNames(record[artistField]);
+  function recordArtistNames(record) {
+    var listed = namesFromArtistList(record.artists);
+    return listed.length ? listed : splitArtistNames(record.artistName);
   }
 
   function sameNames(left, right) {
@@ -50,11 +49,42 @@
       left.every(function (name, index) { return name === right[index]; });
   }
 
-  function recordAlbum(record, field) {
-    if (field === 'album.name') {
-      return record.album && record.album.name || record.al && record.al.name;
+  // Para comparar títulos y artistas: sin tildes, mayúsculas ni signos.
+  function fold(value) {
+    value = String(value || '').toLowerCase();
+    if (typeof value.normalize === 'function') {
+      value = value.normalize('NFD').replace(/[̀-ͯ]/g, '').normalize('NFC');
     }
-    return record[field];
+    return value.replace(/[’‘´`]/g, "'").replace(/[\s!-&(-\/:-@\[-^_{-~¡¿«»“”‚„…–—·•]+/g, ' ').trim();
+  }
+
+  // El título sin añadidos que no cambian la letra (invitados, remasterización…).
+  // «Live», «remix» o «demo» se conservan: son otra grabación.
+  function bareTitle(value) {
+    return fold(String(value || '')
+      .replace(/[(\[](feat|ft|featuring|with|con)\b[^)\]]*[)\]]/gi, '')
+      .replace(/\s*[(\[\-]\s*(\d{4}\s*)?(remaster(ed)?|mono|stereo|album version|single version|radio edit|bonus track)[^)\]]*[)\]]?/gi, '')
+      .replace(/\s+(feat|ft)\.? .*/i, ''));
+  }
+
+  function mainArtist(value) {
+    return fold(String(value || '').split(/\s*(?:,|;|\/|&|\+|•)\s*|\s+(?:feat\.?|ft\.?|featuring|with|w\/|x)\s+/i)[0]);
+  }
+
+  function trackMainArtist(track) {
+    var listed = track.artists || (track.openSubsonic && track.openSubsonic.artists);
+    var first = Array.isArray(listed) && listed[0];
+    return mainArtist(first ? first.name || first : track.artist || track.displayArtist);
+  }
+
+  // Algunos archivos traen los créditos del disco donde debería ir la letra.
+  function isCredits(value) {
+    var lines = String(value || '').split(/\r?\n/).filter(function (line) { return line.trim(); });
+    if (!lines.length) return false;
+    if (/^\s*(credits|créditos|personnel)\s*:?\s*$/i.test(lines[0])) return true;
+    var role = /\([^)]*\b(art direction|design|backing vocals|bass|drums|producer|mixing|mastering|engineer|guitar|keyboards|programming|photography)\b[^)]*\)/i;
+    var roles = lines.filter(function (line) { return role.test(line); }).length;
+    return roles >= 3 && roles >= lines.length * 0.3;
   }
 
   function parseLrc(value) {
@@ -109,23 +139,20 @@
     return Boolean(value && (value.syncedLyrics || value.plainLyrics || value.instrumental));
   }
 
-  function matches(record, track, titleField, artistField, durationField, artistArrayField, albumField) {
+  function matches(record, track) {
     if (!record) return false;
-    var title = record[titleField] || record.name;
-    var artistNames = recordArtistNames(record, artistField, artistArrayField);
-    if (normalize(title) !== normalize(track.title) ||
-        !sameNames(trackArtistNames(track), artistNames)) return false;
+    if (normalize(record.trackName || record.name) !== normalize(track.title) ||
+        !sameNames(trackArtistNames(track), recordArtistNames(record))) return false;
 
     var matchedAlbum = false;
     var expectedAlbum = normalize(track.album);
-    var candidateAlbum = normalize(recordAlbum(record, albumField));
+    var candidateAlbum = normalize(record.albumName);
     if (expectedAlbum && candidateAlbum) {
       if (expectedAlbum !== candidateAlbum) return false;
       matchedAlbum = true;
     }
-    var duration = Number(record[durationField] || record.duration_ms || record.dt);
+    var duration = Number(record.duration);
     var expected = Number(track.duration);
-    if (duration > 10000) duration /= 1000;
     var matchedDuration = duration > 0 && expected > 0;
     if ((expectedAlbum || expected > 0) && !matchedAlbum && !matchedDuration) return false;
     var tolerance = matchedAlbum ? 3 : 1.5;
@@ -139,12 +166,34 @@
     return lines.every(function (line) { return line.time <= seconds + 5; });
   }
 
-  function verifiedLyrics(record, track, profile, source) {
-    if (!matches(record, track, profile.title, profile.artist, profile.duration,
-        profile.artistArray, profile.album)) return null;
-    var result = lyricsResult(record, source);
-    if (!hasLyrics(result) || !timingsFit(result.syncedLyrics, track.duration)) return null;
-    return result;
+  function usable(record, track) {
+    var result = lyricsResult(record, 'LRCLIB');
+    return hasLyrics(result) && timingsFit(result.syncedLyrics, track.duration) ? result : null;
+  }
+
+  function verifiedLyrics(record, track) {
+    return matches(record, track) ? usable(record, track) : null;
+  }
+
+  // Segunda oportunidad: mismo título y artista principal, y casi la misma duración
+  // aunque cambien el álbum o los invitados. Primero las sincronizadas.
+  function closestLyrics(records, track) {
+    var expected = Number(track.duration);
+    var title = bareTitle(track.title);
+    var artist = trackMainArtist(track);
+    var best = null;
+    (Array.isArray(records) ? records : []).forEach(function (record) {
+      if (!record || !(record.syncedLyrics || record.plainLyrics)) return;
+      if (bareTitle(record.trackName || record.name) !== title || mainArtist(record.artistName) !== artist) return;
+      var difference = Math.abs(Number(record.duration) - expected);
+      if (expected > 0 ? !(difference <= 2.5) :
+          !track.album || fold(record.albumName) !== fold(track.album)) return;
+      var result = usable(record, track);
+      if (!result) return;
+      var score = (result.syncedLyrics ? 0 : 1000) + (expected > 0 ? difference : 0);
+      if (!best || score < best.score) best = { score: score, result: result };
+    });
+    return best && best.result;
   }
 
   function createLyricsService(options) {
@@ -162,6 +211,7 @@
 
     function readPersistentCache() {
       if (!storage) return;
+      try { storage.removeItem('sonaris-kv-lyrics-v1'); } catch (error) { /* Opcional. */ }
       try {
         var saved = JSON.parse(storage.getItem(CACHE_KEY) || '{}');
         Object.keys(saved).forEach(function (key) {
@@ -210,6 +260,7 @@
           data = parsed.length ? { syncedLyrics: data } : { plainLyrics: data };
         }
         var result = lyricsResult(data, 'Navidrome');
+        if (!result.syncedLyrics && isCredits(result.plainLyrics)) result.plainLyrics = '';
         if (result.syncedLyrics && !timingsFit(result.syncedLyrics, track.duration)) {
           result.plainLyrics = result.plainLyrics || textWithoutTimestamps(result.syncedLyrics);
           result.syncedLyrics = '';
@@ -228,78 +279,18 @@
       var duration = Number(track.duration);
       if (duration > 0 && duration <= 3600) query.set('duration', String(Math.round(duration)));
       var clientHeader = { 'Lrclib-Client': 'Sonaris-KV/0.1.0 (https://github.com/korvilash/SONARIS-KV)' };
-      var profile = {
-        title: 'trackName',
-        artist: 'artistName',
-        duration: 'duration',
-        album: 'albumName'
-      };
       return fetchJson(LRCLIB + '/get?' + query.toString(), clientHeader).then(function (record) {
-        var result = verifiedLyrics(record, track, profile, 'LRCLIB');
-        if (result) return result;
+        var exact = verifiedLyrics(record, track);
+        if (exact && exact.syncedLyrics) return exact;
         return wait(250).then(function () {
-          var search = new URLSearchParams({ q: track.title + ' ' + trackSearchText(track) });
+          var search = new URLSearchParams({ track_name: bareTitle(track.title), artist_name: trackMainArtist(track) });
           return fetchJson(LRCLIB + '/search?' + search.toString(), clientHeader);
         }).then(function (records) {
-          if (!Array.isArray(records)) return null;
-          for (var i = 0; i < records.length; i++) {
-            var result = verifiedLyrics(records[i], track, profile, 'LRCLIB');
-            if (result) return result;
-          }
-          return null;
-        });
-      });
-    }
-
-    function getNeteaseLyrics(track) {
-      if (!track.title || !track.artist) return Promise.resolve(null);
-      var profile = {
-        title: 'name',
-        artist: 'artist',
-        artistArray: 'artists',
-        duration: 'duration',
-        album: 'album.name'
-      };
-      var search = new URLSearchParams({
-        s: [track.title, trackSearchText(track), track.album || ''].join(' '),
-        type: '1',
-        limit: '10'
-      });
-      return fetcher(NETEASE_SEARCH + '?' + search.toString()).then(function (response) {
-        if (!response.ok) throw new Error('HTTP ' + response.status);
-        return response.text();
-      }).then(function (body) {
-        var jsonStart = body.indexOf('{"result"');
-        if (jsonStart < 0) throw new Error('Respuesta inválida de la búsqueda Netease');
-        try {
-          return JSON.parse(body.slice(jsonStart).trim());
-        } catch (error) {
-          throw new Error('Respuesta inválida de la búsqueda Netease');
-        }
-      }).then(function (response) {
-        var songs = response && response.result && response.result.songs;
-        if (!Array.isArray(songs)) return null;
-        var match = null;
-        for (var i = 0; i < songs.length; i++) {
-          if (matches(songs[i], track, profile.title, profile.artist, profile.duration,
-              profile.artistArray, profile.album)) {
-            match = songs[i];
-            break;
-          }
-        }
-        if (!match || !match.id) return null;
-        var url = METING + '?' + new URLSearchParams({
-          server: 'netease',
-          type: 'lrc',
-          id: String(match.id)
-        }).toString();
-        return fetcher(url).then(function (response) {
-          if (!response.ok) throw new Error('HTTP ' + response.status);
-          return response.text();
-        }).then(function (lrc) {
-          if (!lrc || /暂无歌词|no lyrics/i.test(lrc)) return null;
-          var result = lyricsResult({ syncedLyrics: lrc }, 'Netease Cloud Music');
-          return hasLyrics(result) && timingsFit(result.syncedLyrics, track.duration) ? result : null;
+          var close = closestLyrics(records, track);
+          return close && (close.syncedLyrics || !exact) ? close : exact;
+        }, function (error) {
+          if (exact) return exact;
+          throw error;
         });
       });
     }
@@ -319,24 +310,22 @@
         if (!plainFallback && value.plainLyrics) plainFallback = value;
         return null;
       }
+      function finish(value, skipped) {
+        var result = choose(value) || plainFallback;
+        if (result && !skipped) return result;
+        var empty = result || { syncedLyrics: '', plainLyrics: '', instrumental: false, source: '' };
+        if (skipped) empty.onlineSkipped = true;
+        empty.unavailableSources = failedSources;
+        return empty;
+      }
       return attempt(getNavidromeLyrics(track, api), 'Navidrome').then(function (navidrome) {
         var result = choose(navidrome);
         if (result) return result;
-        return attempt(getLrclibLyrics(track), 'LRCLIB');
-      }).then(function (lrclib) {
-        var result = choose(lrclib);
-        if (result) return result;
-        return attempt(getNeteaseLyrics(track), 'Netease Cloud Music');
-      }).then(function (netease) {
-        var result = choose(netease) || plainFallback;
-        if (result) return result;
-        return {
-          syncedLyrics: '',
-          plainLyrics: '',
-          instrumental: false,
-          source: '',
-          unavailableSources: failedSources
-        };
+        // Con «solo con Wi-Fi», fuera de ella no se sale a internet.
+        return Promise.resolve(options.online ? options.online() : true).then(function (online) {
+          if (!online) return finish(null, true);
+          return attempt(getLrclibLyrics(track), 'LRCLIB').then(function (lrclib) { return finish(lrclib); });
+        });
       });
     }
 
@@ -355,6 +344,11 @@
         }
         if (pending[key]) return pending[key];
         pending[key] = resolve(track, api).then(function (value) {
+          // Sin haber mirado en internet no se guarda: al volver a la Wi-Fi se busca.
+          if (value.onlineSkipped) {
+            delete pending[key];
+            return value;
+          }
           var found = hasLyrics(value);
           var hasFailures = value.unavailableSources && value.unavailableSources.length;
           memory[key] = {
@@ -393,6 +387,8 @@
   var service = {
     create: createLyricsService,
     parseLrc: parseLrc,
+    isCredits: isCredits,
+    bareTitle: bareTitle,
     activeLine: activeLine
   };
   root.SonarisKVLyrics = service;

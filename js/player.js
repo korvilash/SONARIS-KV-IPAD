@@ -27,7 +27,11 @@
   var qualityLabel = document.getElementById('quality-label');
   var Quality = root.SonarisQuality;
   var Media = root.SonarisMediaSession || null;
-  var lyricsService = root.SonarisKVLyrics ? root.SonarisKVLyrics.create() : null;
+  var lyricsService = root.SonarisKVLyrics ? root.SonarisKVLyrics.create({
+    online: function () { return root.SonarisQuality ? root.SonarisQuality.lyricsOnline() : true; }
+  }) : null;
+  // La letra actual se quedó sin buscar en internet por no haber Wi-Fi.
+  var lyricsSkipped = false;
   var playbackMessageTimer = null;
   var PLAYBACK_MESSAGE_DURATION_MS = 4500;
   var currentTrack = null;
@@ -269,12 +273,22 @@
       lyricsContent.clientHeight / 3);
   }
 
+  if (root.SonarisQuality && root.SonarisQuality.subscribe) {
+    root.SonarisQuality.subscribe(function () {
+      if (!lyricsSkipped || !currentTrack) return;
+      root.SonarisQuality.lyricsOnline().then(function (online) {
+        if (online && lyricsSkipped) loadLyrics(currentTrack, playbackGeneration);
+      });
+    });
+  }
+
   function loadLyrics(track, generation) {
     currentLyrics = null;
     plainLyrics = '';
     lyricNodes = [];
     activeLyricIndex = -1;
     lyricsStatus = track ? 'loading' : 'empty';
+    lyricsSkipped = false;
     lyricsContent.textContent = track ? 'Buscando letras automáticamente…' : '';
     notifyLyrics();
     if (!track) return;
@@ -287,6 +301,7 @@
     lyricsService.get(track, currentApi).then(function (result) {
       if (generation !== playbackGeneration || currentTrack !== track) return;
       lyricsContent.textContent = '';
+      lyricsSkipped = Boolean(result.onlineSkipped);
       if (result.instrumental) {
         lyricsStatus = 'instrumental';
         lyricsContent.textContent = 'Canción instrumental.';
@@ -320,7 +335,9 @@
         notifyLyrics();
       } else {
         lyricsStatus = 'unavailable';
-        lyricsContent.textContent = 'No hay letras disponibles para esta canción.';
+        lyricsContent.textContent = result.onlineSkipped ?
+          'Tu servidor no tiene esta letra. Sin tu Wi-Fi no se busca en internet.' :
+          'No hay letras disponibles para esta canción.';
         notifyLyrics();
       }
     }).catch(function () {

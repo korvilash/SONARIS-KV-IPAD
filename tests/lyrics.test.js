@@ -99,43 +99,7 @@ test('synchronized lyrics outrank plain lyrics returned by Navidrome', async () 
   assert.equal(result.syncedLyrics, '[00:05.00]Timed version');
 });
 
-test('collaborators must match and album metadata rejects a different release', async () => {
-  const requests = [];
-  const collaboratedTrack = {
-    ...track,
-    title: 'Duet',
-    artist: 'Main Artist',
-    artists: [{ id: 'artist-1', name: 'Main Artist' }, { id: 'artist-2', name: 'Guest Artist' }],
-    album: 'Studio Album',
-    duration: 180
-  };
-  const lyrics = Lyrics.create({
-    storage: null,
-    wait: async () => {},
-    fetch: async (url) => {
-      requests.push(url);
-      if (url.includes('/api/get?')) {
-        return response(200, {
-          trackName: 'Duet',
-          artistName: 'Main Artist',
-          albumName: 'Studio Album',
-          duration: 180,
-          syncedLyrics: '[00:01.00]Missing collaborator'
-        });
-      }
-      if (url.includes('/api/search?')) return response(200, []);
-      if (url.includes('r.jina.ai')) {
-        return response(200, null,
-          'Markdown Content:\n{"result":{"songs":[{"id":42,"name":"Duet","ar":[{"name":"Main Artist"},{"name":"Guest Artist"}],"al":{"name":"Studio Album"},"dt":180000}]}}');
-      }
-      return response(200, null, '[00:01.00]Verified duet');
-    }
-  });
-  const result = await lyrics.get(collaboratedTrack, null);
-  assert.equal(result.source, 'Netease Cloud Music');
-  assert.equal(result.syncedLyrics, '[00:01.00]Verified duet');
-  assert.ok(requests.some((url) => url.includes('r.jina.ai')));
-
+test('a different album is rejected by the exact lookup', async () => {
   const wrongAlbum = Lyrics.create({
     storage: null,
     wait: async () => {},
@@ -150,9 +114,6 @@ test('collaborators must match and album metadata rejects a different release', 
         });
       }
       if (url.includes('/api/search?')) return response(200, []);
-      if (url.includes('r.jina.ai')) {
-        return response(200, null, 'Markdown Content:\n{"result":{"songs":[]}}');
-      }
       throw new Error('No matching lyrics should be fetched');
     }
   });
@@ -174,7 +135,7 @@ test('timed lyrics outside the track duration are rejected', async () => {
         });
       }
       if (url.includes('/api/search?')) return response(200, []);
-      return response(200, null, 'Markdown Content:\n{"result":{"songs":[]}}');
+      throw new Error('Only LRCLIB is queried');
     }
   });
   const result = await lyrics.get(track, null);
@@ -182,7 +143,7 @@ test('timed lyrics outside the track duration are rejected', async () => {
   assert.equal(result.plainLyrics, '');
 });
 
-test('partial LRCLIB and Netease matches are rejected', async () => {
+test('another recording of the song is rejected', async () => {
   const requests = [];
   const lyrics = Lyrics.create({
     storage: null,
@@ -198,41 +159,13 @@ test('partial LRCLIB and Netease matches are rejected', async () => {
           syncedLyrics: '[00:01.00]Wrong version'
         }]);
       }
-      if (url.includes('r.jina.ai')) {
-        return response(200, null, 'Markdown Content:\n{"result":{"songs":[{"id":42,"name":"Imagine (Live)","artists":[{"name":"John Lennon"}],"duration":183000}]}}');
-      }
-      return response(200, null, '[00:01.00]Wrong version');
+      throw new Error('Only LRCLIB is queried');
     }
   });
   const result = await lyrics.get(track, null);
   assert.equal(result.syncedLyrics, '');
   assert.equal(result.plainLyrics, '');
-  assert.equal(requests.some((url) => url.includes('api.injahow.cn')), false);
-});
-
-test('Netease is the last fallback and its timed lyrics are cached', async () => {
-  const requests = [];
-  const lyrics = Lyrics.create({
-    storage: null,
-    wait: async () => {},
-    fetch: async (url) => {
-      requests.push(url);
-      if (url.includes('/api/get?')) return response(404, null);
-      if (url.includes('/api/search?')) return response(200, []);
-      if (url.includes('r.jina.ai')) {
-        return response(200, null,
-          'Markdown Content:\n{"result":{"songs":[{"id":167827,"name":"Imagine","artists":[{"name":"John Lennon"}],"duration":183000}]}}');
-      }
-      return response(200, null, '[00:01.00]First line\n[00:03.00]Second line');
-    }
-  });
-  const result = await lyrics.get(track, null);
-  assert.equal(result.source, 'Netease Cloud Music');
-  assert.equal(result.syncedLyrics, '[00:01.00]First line\n[00:03.00]Second line');
-  assert.equal((await lyrics.get(track, null)).source, 'Netease Cloud Music');
-  assert.equal(requests.length, 4);
-  assert.match(requests[2], /r\.jina\.ai/);
-  assert.match(requests[3], /type=lrc/);
+  assert.equal(requests.length, 2);
 });
 
 test('lyrics cache survives service recreation without repeating external requests', async () => {
@@ -294,7 +227,73 @@ test('provider failures are reported separately from genuine no-lyrics results',
   });
   assert.deepEqual(result.unavailableSources, [
     'Navidrome',
-    'LRCLIB',
-    'Netease Cloud Music'
+    'LRCLIB'
   ]);
+});
+
+const searching = (records, asked) => Lyrics.create({
+  storage: null,
+  wait: async () => {},
+  fetch: async (url) => {
+    if (asked) asked.push(url);
+    return url.includes('/api/get?') ? response(404, null) : response(200, records);
+  }
+});
+const record = (extra) => Object.assign({ trackName: 'Imagine', artistName: 'John Lennon', albumName: 'Otro disco',
+  duration: 184, syncedLyrics: '[00:01.00]Good one' }, extra);
+
+test('the search accepts another album, a guest or a remaster note when the duration agrees', async () => {
+  const asked = [];
+  const guest = { ...track, title: 'Imagine (feat. Alguien) - 2010 Remaster', artist: 'John Lennon feat. Alguien' };
+  const result = await searching([record()], asked).get(guest, null);
+  assert.equal(result.syncedLyrics, '[00:01.00]Good one');
+  assert.match(asked[1], /track_name=imagine&artist_name=john\+lennon$/);
+});
+
+test('the search prefers timed lyrics and the closest duration', async () => {
+  const result = await searching([
+    record({ syncedLyrics: '', plainLyrics: 'Plain', duration: 183 }),
+    record({ syncedLyrics: '[00:01.00]Far', duration: 185 }),
+    record({ syncedLyrics: '[00:01.00]Near', duration: 183 })
+  ]).get(track, null);
+  assert.equal(result.syncedLyrics, '[00:01.00]Near');
+});
+
+test('the search rejects another song, artist, version or length', async () => {
+  const result = await searching([
+    record({ trackName: 'Imagine (Live)' }), record({ trackName: 'Imagine (demo)' }), record({ trackName: 'Jealous Guy' }),
+    record({ artistName: 'Otra persona' }), record({ duration: 190 })
+  ]).get(track, null);
+  assert.equal(result.syncedLyrics + result.plainLyrics, '');
+});
+
+test('titles are compared without accents or punctuation, keeping other alphabets', () => {
+  assert.equal(Lyrics.bareTitle('¿Qué Pasó? (Remastered 2011)'), 'que paso');
+  assert.equal(Lyrics.bareTitle('Can’t Stop'), Lyrics.bareTitle("Can't Stop"));
+  assert.equal(Lyrics.bareTitle('夜に駆ける'), '夜に駆ける');
+});
+
+test('album credits are not shown as lyrics', async () => {
+  const credits = 'Credits:\nBig Active (Art Direction, Design)\nElla Eyre (Backing Vocals)';
+  assert.equal(Lyrics.isCredits(credits), true);
+  assert.equal(Lyrics.isCredits('All about that bass\nPlay the guitar (play it)\nDrums in the night'), false);
+  const result = await searching([record({ syncedLyrics: '', plainLyrics: 'Real words' })])
+    .get(track, { getLyricsData: async () => ({ plainLyrics: credits }) });
+  assert.equal(result.plainLyrics, 'Real words');
+});
+
+test('without permission to go online only the server is used and nothing is remembered', async () => {
+  let online = false;
+  const asked = [];
+  const lyrics = Lyrics.create({
+    storage: null,
+    wait: async () => {},
+    online: () => Promise.resolve(online),
+    fetch: async (url) => { asked.push(url); return response(200, record({ albumName: 'Imagine' })); }
+  });
+  const api = { getLyricsData: async () => ({ plainLyrics: 'Server words' }) };
+  const away = await lyrics.get(track, api);
+  assert.deepEqual([away.plainLyrics, away.onlineSkipped, asked.length], ['Server words', true, 0]);
+  online = true;
+  assert.equal((await lyrics.get(track, api)).syncedLyrics, '[00:01.00]Good one');
 });

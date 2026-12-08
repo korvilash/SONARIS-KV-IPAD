@@ -11,7 +11,7 @@
   var STALL_WINDOW_MS = 60000;
   var STALLS_TO_DOWNGRADE = 3;
   var BITRATES = [128, 192, 256];
-  var DEFAULTS = { mode: 'max', bitrate: 256, protect: true, opusAac: true, preload: true, trusted: [], probeUrl: '' };
+  var DEFAULTS = { mode: 'max', bitrate: 256, protect: true, opusAac: true, preload: true, lyricsWifi: false, trusted: [], probeUrl: '' };
   var NATIVE = ['mp3', 'm4a', 'm4b', 'mp4', 'aac', 'flac', 'wav', 'aif', 'aiff', 'alac', 'caf'];
   var LOSSLESS_UNSUPPORTED = ['ape', 'wv', 'dsf', 'dff', 'tta', 'tak', 'shn', 'mka'];
 
@@ -36,6 +36,7 @@
       protect: saved.protect === undefined ? DEFAULTS.protect : Boolean(saved.protect),
       opusAac: saved.opusAac === undefined ? DEFAULTS.opusAac : Boolean(saved.opusAac),
       preload: saved.preload === undefined ? DEFAULTS.preload : Boolean(saved.preload),
+      lyricsWifi: Boolean(saved.lyricsWifi),
       trusted: Array.isArray(saved.trusted) ? saved.trusted.filter(function (key) {
         return typeof key === 'string' && key;
       }).slice(-12) : [],
@@ -235,6 +236,7 @@
     }
     if (changes.opusAac !== undefined) settings.opusAac = Boolean(changes.opusAac);
     if (changes.preload !== undefined) settings.preload = Boolean(changes.preload);
+    if (changes.lyricsWifi !== undefined) settings.lyricsWifi = Boolean(changes.lyricsWifi);
     if (changes.probeUrl !== undefined) {
       var url = String(changes.probeUrl).trim();
       settings.probeUrl = /^https:\/\//i.test(url) ? url : '';
@@ -266,6 +268,15 @@
     emit();
   }
 
+  // Letras de internet: siempre, o solo en una red de confianza (la Wi-Fi propia).
+  function lyricsOnline() {
+    if (!settings.lyricsWifi) return Promise.resolve(true);
+    if (network.checkedAt && Date.now() - network.checkedAt < PROBE_MAX_AGE_MS) {
+      return Promise.resolve(network.state === 'trusted');
+    }
+    return refresh(true).then(function () { return network.state === 'trusted'; });
+  }
+
   function getState() {
     return {
       mode: settings.mode,
@@ -273,6 +284,7 @@
       protect: settings.protect,
       opusAac: settings.opusAac,
       preload: settings.preload,
+      lyricsWifi: settings.lyricsWifi,
       probeUrl: settings.probeUrl,
       trusted: settings.trusted.slice(),
       network: network.state,
@@ -285,6 +297,7 @@
   var service = {
     BITRATES: BITRATES,
     getState: getState,
+    lyricsOnline: lyricsOnline,
     effective: effective,
     sources: sources,
     update: update,

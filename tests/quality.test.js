@@ -121,3 +121,17 @@ test('the next transcode is warmed with a HEAD request only once', () => {
   quality.warm('a', 'https://music.example.test/rest/stream.view?id=a&s=2');
   assert.deepEqual(requests.map((request) => request.method), ['HEAD']);
 });
+
+test('lyrics from the internet can be limited to the trusted Wi-Fi', async () => {
+  const { quality, network, requests } = load('203.0.113.7');
+  quality.setProbeTargets(['https://music.example.test/navidrome']);
+  assert.equal(await quality.lyricsOnline(), true);
+  assert.equal(requests.length, 0);
+  await quality.update({ lyricsWifi: true });
+  assert.equal(await quality.lyricsOnline(), false);
+  await quality.trustCurrentNetwork();
+  assert.equal(await quality.lyricsOnline(), true);
+  network.ip = '198.51.100.9';
+  await quality.refresh(true);
+  assert.equal(await quality.lyricsOnline(), false);
+});

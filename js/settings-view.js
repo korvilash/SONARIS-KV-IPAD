@@ -124,12 +124,36 @@
       'También sirve cualquier URL https que devuelva tu IP en texto y permita CORS.'));
   }
 
+  function renderLyrics() {
+    var state = root.SonarisQuality.getState();
+    var section = card('Letras de internet');
+    choice(section, 'Siempre', 'Si tu servidor no tiene la letra sincronizada, se busca en LRCLIB. ' +
+      'Son unos pocos KB por canción y no frena la música.',
+      !state.lyricsWifi, function () { root.SonarisQuality.update({ lyricsWifi: false }); });
+    choice(section, 'Solo con Wi-Fi', 'Fuera de tu Wi-Fi se muestran solo las letras de tu servidor.',
+      state.lyricsWifi, function () { root.SonarisQuality.update({ lyricsWifi: true }); });
+    if (!state.lyricsWifi) return;
+    section.appendChild(node('p', 'settings-note',
+      'Safari no permite saber si estás en Wi-Fi: hay que marcar tu red una vez, estando conectado a ella.'));
+    section.appendChild(node('p', 'settings-status', state.network === 'trusted' ?
+      'Ahora estás en tu Wi-Fi: se busca en LRCLIB.' :
+      'Esta red no está marcada como tu Wi-Fi: solo tu servidor.'));
+    if (state.network === 'trusted') return;
+    button(section, 'Esta red es mi Wi-Fi', function () {
+      root.SonarisQuality.trustCurrentNetwork().then(function () {
+        root.SonarisShell.toast('Red guardada como tu Wi-Fi');
+      }).catch(function (error) { root.SonarisShell.toast(error.message); });
+    });
+  }
+
   function paint() {
     if (!host || !host.classList.contains('is-settings')) return;
     var scroll = root.pageYOffset;
     host.textContent = '';
     renderQuality();
     if (notice) host.firstChild.appendChild(node('p', 'settings-status', notice));
+
+    renderLyrics();
 
     var playback = card('Reproducción');
     button(playback, 'Temporizador de apagado', function () { root.SonarisShell.openTimer(); });
@@ -143,7 +167,7 @@
       'Instalada en la pantalla de inicio.' :
       'Para instalarla: en Safari toca Compartir y «Añadir a pantalla de inicio».'));
     button(app, 'Borrar letras guardadas', function () {
-      try { root.localStorage.removeItem('sonaris-kv-lyrics-v1'); } catch (error) { /* Opcional. */ }
+      try { root.localStorage.removeItem('sonaris-kv-lyrics-v2'); } catch (error) { /* Opcional. */ }
       root.SonarisShell.toast('Letras guardadas borradas');
     });
     button(app, 'Buscar actualización', function () { root.SonarisShell.checkUpdate(); });
@@ -156,7 +180,7 @@
     notice = '';
     if (!unsubscribe) unsubscribe = root.SonarisQuality.subscribe(function () { paint(); });
     paint();
-    root.SonarisQuality.refresh(false);
+    root.SonarisQuality.refresh(root.SonarisQuality.getState().lyricsWifi);
   }
 
   root.SonarisSettingsView = { render: render };
