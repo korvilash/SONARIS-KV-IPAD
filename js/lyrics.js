@@ -4,6 +4,11 @@
   // v3: se descartan las respuestas guardadas cuando mandaba la letra del servidor.
   var CACHE_KEY = 'sonaris-kv-lyrics-v3';
   var LRCLIB_TIMEOUT = 5000;
+  // Ruta del servidor propio que reenvía las búsquedas a Netease (ver la documentación).
+  var NETEASE_SEARCH = '/sonaris-letras/buscar';
+  var METING = 'https://api.injahow.cn/meting/';
+  // Sube al añadir una fuente: lo marcado como «sin letra» se vuelve a buscar.
+  var SOURCES = 2;
   var CACHE_LIMIT = 100;
   var CACHE_TTL = 30 * 24 * 60 * 60 * 1000;
   var NEGATIVE_CACHE_TTL = 24 * 60 * 60 * 1000;
@@ -238,6 +243,32 @@
     return chosen.result;
   }
 
+  // Netease, de último recurso: mismo título y artista principal y casi la misma
+  // duración. Primero las del mismo álbum.
+  function neteaseMatches(songs, track) {
+    var expected = Number(track.duration);
+    var title = bareTitle(track.title);
+    var artist = trackMainArtist(track);
+    return (Array.isArray(songs) ? songs : []).map(function (song) {
+      if (!song || !song.id || bareTitle(song.name) !== title) return null;
+      var first = (song.artists || song.ar || [])[0];
+      if (!first || mainArtist(first.name) !== artist) return null;
+      var album = (song.album || song.al || {}).name;
+      var sameAlbum = Boolean(track.album) && fold(album) === fold(track.album);
+      var difference = Math.abs(Number(song.duration || song.dt) / 1000 - expected);
+      if (expected > 0 ? !(difference <= 2) : !sameAlbum) return null;
+      return { id: String(song.id), score: (sameAlbum ? 0 : 10) + (difference || 0) };
+    }).filter(Boolean).sort(function (a, b) { return a.score - b.score; });
+  }
+
+  // Netease mete los autores como si fueran versos, y avisos cuando no hay letra.
+  function neteaseLrc(value) {
+    var text = String(value || '').split(/\r?\n/).filter(function (line) {
+      return !/^(\[[^\]]*\])*\s*(作词|作曲|编曲|制作人|混音|母带|录音|和声|监制|出品|发行)[^:：]*[:：]/.test(line);
+    }).join('\n');
+    return /纯音乐|暂无歌词/.test(text) ? '' : text;
+  }
+
   function createLyricsService(options) {
     options = options || {};
     var fetcher = options.fetch || root.fetch.bind(root);
@@ -260,7 +291,8 @@
       try {
         var saved = JSON.parse(storage.getItem(CACHE_KEY) || '{}');
         Object.keys(saved).forEach(function (key) {
-          if (saved[key] && saved[key].expires > Date.now()) memory[key] = saved[key];
+          if (saved[key] && saved[key].expires > Date.now() &&
+              (hasLyrics(saved[key].value) || saved[key].sources === SOURCES)) memory[key] = saved[key];
         });
       } catch (error) {
         memory = Object.create(null);
@@ -345,6 +377,38 @@
       });
     }
 
+    // El navegador no puede preguntar a Netease directamente: la búsqueda pasa por
+    // una ruta del servidor propio. Si ese servidor no la tiene, no hay Netease.
+    function getNeteaseLyrics(track, api) {
+      var origin = String((api && api.serverUrl) || '').match(/^https?:\/\/[^\/]+/i);
+      if (!origin || !track.title || !track.artist) return Promise.resolve(null);
+      var search = new URLSearchParams({ s: bareTitle(track.title) + ' ' + trackMainArtist(track), type: '1', limit: '10' });
+      return fetcher(origin[0] + NETEASE_SEARCH + '?' + search.toString()).then(function (response) {
+        if (response.status === 404) return null;
+        if (!response.ok) throw new Error('HTTP ' + response.status);
+        return response.text().then(function (body) {
+          try { return JSON.parse(body); } catch (error) { return null; }
+        });
+      }).then(function (data) {
+        var matches = neteaseMatches(data && data.result && data.result.songs, track).slice(0, 3);
+        // La primera coincidencia no siempre tiene letra.
+        function next(index) {
+          if (index >= matches.length) return null;
+          var url = METING + '?' + new URLSearchParams({ server: 'netease', type: 'lrc', id: matches[index].id }).toString();
+          return fetcher(url).then(function (response) {
+            if (!response.ok) throw new Error('HTTP ' + response.status);
+            return response.text();
+          }).then(function (body) {
+            var lrc = neteaseLrc(body);
+            var timed = parseLrc(lrc).filter(function (line) { return line.text; });
+            if (timed.length < 2 || !timingsFit(lrc, track.duration)) return next(index + 1);
+            return lyricsResult({ syncedLyrics: lrc }, 'Netease Cloud Music');
+          });
+        }
+        return next(0);
+      });
+    }
+
     // La letra del servidor viene dentro de los archivos y a veces es de otra canción,
     // así que manda LRCLIB. La del servidor se usa cuando LRCLIB no la tiene.
     function sameText(first, second) {
@@ -398,7 +462,9 @@
         return server.then(function (own) {
           return attempt(own ? inTime(search) : search, 'LRCLIB').then(function (online) {
             if (online && online.partial) failedSources.push('LRCLIB');
-            return finish(pick(own, online));
+            var result = pick(own, online);
+            if (hasLyrics(result)) return finish(result);
+            return attempt(getNeteaseLyrics(track, api), 'Netease Cloud Music').then(finish);
           });
         });
       });
@@ -428,6 +494,7 @@
           var hasFailures = value.unavailableSources && value.unavailableSources.length;
           memory[key] = {
             value: value,
+            sources: SOURCES,
             expires: Date.now() + (hasFailures ? FAILURE_CACHE_TTL :
               found ? CACHE_TTL : NEGATIVE_CACHE_TTL)
           };

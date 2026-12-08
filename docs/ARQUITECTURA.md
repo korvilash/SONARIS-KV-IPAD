@@ -6,7 +6,7 @@
 - Navidrome mediante la API Subsonic (token `md5(contraseña+sal)`).
 - `listen-server/` (Python + SQLite): escuchas, estadísticas, Wrapped, Social y Ritmo. Identifica al
   usuario por el token; el cliente nunca envía la contraseña.
-- Letras: LRCLIB → Navidrome (en Ajustes se puede limitar a la Wi-Fi marcada como de confianza). Una escucha cuenta al 50 % o a los 240 s. Las pistas de más de 20 min no se envían a Listen.
+- Letras: LRCLIB → Navidrome → Netease (en Ajustes se puede limitar a la Wi-Fi marcada como de confianza). Una escucha cuenta al 50 % o a los 240 s. Las pistas de más de 20 min no se envían a Listen.
 
 ## Esta PWA
 
@@ -79,3 +79,32 @@ registro propio de escuchas, Wrapped y su administración, y ajustes.
 | Botón «Probar MP3» | La escalera de fuentes lo hace automáticamente |
 | Sección «Canción actual» | Integrada en el reproductor a pantalla completa |
 | Contraseña cifrada recordada | El navegador no ofrece el cifrado del sistema; se sustituye por un token opcional |
+
+
+## Letras de Netease (opcional)
+
+El navegador no puede buscar en Netease directamente, así que las apps preguntan a
+`/sonaris-letras/buscar` en la raíz del servidor de Navidrome, solo cuando ni LRCLIB ni
+el archivo tienen letra. En nginx (la zona va en `http`; el resto, en `server`):
+
+```nginx
+limit_req_zone $binary_remote_addr zone=letras:1m rate=30r/m;
+
+location = /sonaris-letras/buscar {
+    limit_except GET { deny all; }
+    limit_req zone=letras burst=10 nodelay;
+    resolver 1.1.1.1 8.8.8.8 valid=300s ipv6=off;
+    set $netease music.163.com;
+    proxy_pass https://$netease/api/search/get$is_args$args;
+    proxy_ssl_server_name on;
+    proxy_pass_request_headers off;
+    proxy_pass_request_body off;
+    proxy_set_header Host music.163.com;
+    proxy_set_header User-Agent "Sonaris-KV";
+    proxy_hide_header Set-Cookie;
+    proxy_hide_header Access-Control-Allow-Origin;
+    add_header Access-Control-Allow-Origin "*" always;
+}
+```
+
+Sin esa ruta las apps funcionan igual, sin Netease.

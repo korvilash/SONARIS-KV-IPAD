@@ -371,3 +371,65 @@ test('a choice made without both answers is only remembered for a short while', 
   assert.equal(result.syncedLyrics, '[00:01.00]Good one');
   assert.deepEqual(result.unavailableSources, ['LRCLIB']);
 });
+
+const nowhere = { serverUrl: 'https://music.example.test/navidrome', getLyricsData: async () => ({}) };
+const song = (extra) => Object.assign({ id: 7, name: 'Imagine', artists: [{ name: 'John Lennon' }], album: { name: 'Imagine' }, duration: 183000 }, extra);
+const timed = '[00:00.00] 作词 : Alguien\n[00:01.00]First line\n[00:03.00]Second line';
+
+function withNetease(songs, lrc, asked, search) {
+  return Lyrics.create({
+    storage: null,
+    fetch: async (url) => {
+      asked.push(url);
+      if (url.includes('lrclib.net/api/get?')) return response(404, null);
+      if (url.includes('lrclib.net')) return response(200, []);
+      if (url.includes('/sonaris-letras/')) return search || response(200, null, JSON.stringify({ result: { songs } }));
+      return response(200, null, lrc);
+    }
+  });
+}
+
+test('Netease is the last resort, searched through the own server and cleaned of credits', async () => {
+  const asked = [];
+  const result = await withNetease([song()], timed, asked).get(track, nowhere);
+  assert.equal(result.source, 'Netease Cloud Music');
+  assert.equal(result.syncedLyrics, '[00:01.00]First line\n[00:03.00]Second line');
+  assert.match(asked[2], /^https:\/\/music\.example\.test\/sonaris-letras\/buscar\?s=imagine\+john\+lennon&type=1&limit=10$/);
+  assert.match(asked[3], /type=lrc&id=7$/);
+});
+
+test('Netease is not asked when the file already has lyrics', async () => {
+  const asked = [];
+  const result = await withNetease([song()], timed, asked).get(track,
+    { serverUrl: nowhere.serverUrl, getLyricsData: async () => ({ plainLyrics: 'Own words' }) });
+  assert.equal(result.source, 'Navidrome');
+  assert.equal(asked.length, 2);
+});
+
+test('Netease rejects another song, artist, version or length', async () => {
+  const asked = [];
+  const result = await withNetease([song({ name: 'Imagine (Live)' }), song({ artists: [{ name: 'Otra persona' }] }),
+    song({ duration: 200000 }), song({ name: 'Jealous Guy' })], timed, asked).get(track, nowhere);
+  assert.equal(result.syncedLyrics, '');
+  assert.equal(asked.length, 3);
+});
+
+test('a server without the Netease route is simply a song without lyrics', async () => {
+  const result = await withNetease([], '', [], response(404, null)).get(track, nowhere);
+  assert.deepEqual(result.unavailableSources || [], []);
+});
+
+test('an instrumental notice from Netease is not shown as lyrics', async () => {
+  const result = await withNetease([song()], '[00:00.00] 纯音乐，请欣赏\n[00:02.00] x', [], null).get(track, nowhere);
+  assert.equal(result.syncedLyrics, '');
+});
+
+test('saved lyrics survive but old «not found» answers are searched again', async () => {
+  const key = 'john lennon\nimagine\n183';
+  const empty = { syncedLyrics: '', plainLyrics: '', instrumental: false, source: '' };
+  let saved = JSON.stringify({ [key]: { value: empty, expires: Date.now() + 100000 } });
+  const storage = { getItem: () => saved, setItem: (name, value) => { saved = value; }, removeItem() {} };
+  let asked = 0;
+  await Lyrics.create({ storage, fetch: async () => { asked += 1; return response(404, null); } }).get(track, null);
+  assert.equal(asked, 2);
+});
