@@ -593,7 +593,8 @@
           preloadKey(track, currentSource()) !== key) return;
       settled = key;
       Preload.adopt(key, blob);
-      loadAudio(positionSeconds, !audio.paused || wantsPlaying);
+      // Solo si suena ahora: una llamada o quitar el Bluetooth pausan sin tocar wantsPlaying.
+      loadAudio(positionSeconds, !audio.paused);
     }).catch(function () {
       if (settling === task) settling = null;
     });

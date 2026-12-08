@@ -1136,3 +1136,13 @@ test('the complete copy does not start a paused song, and a cut one is ignored',
   await cut.settle();
   assert.equal(cut.loaded().length, 1);
 });
+
+test('a pause from the system during a conversion is not undone by the complete copy', async () => {
+  const { fixture, settle, loaded } = converting(200, wholeSize);
+  fixture.playTrack(jumpSong);
+  fixture.tick(3);
+  fixture.audio.pause();
+  await settle();
+  assert.equal(loaded().at(-1), 'blob:whole');
+  assert.equal(fixture.media.state(), 'PAUSED');
+});
