@@ -106,3 +106,10 @@ En un navegador de ordenador la app arranca (para desarrollar y probar); para ve
 herramientas de desarrollo con 820 × 1180 (vertical) o 1180 × 820 (horizontal).
 
 Al cambiar un `js/` o `css/`, sube su `?v=` en `index.html` y `sw.js` y el nombre de `CACHE` en `sw.js`.
+
+## Compartir un fragmento de letra
+En el reproductor, menú «⋯» › «Compartir fragmento de letra»: se eligen hasta 8 versos seguidos y se crea
+una tarjeta con la portada, la canción y el artista, en cuatro estilos y tres formatos (historia 9:16,
+publicación 4:5 y cuadrada). Usa la letra que ya está cargada en el reproductor.
+«Compartir» abre el menú de iPadOS, que ofrece las apps instaladas que admitan imágenes; para guardarla en
+Fotos se usa «Guardar imagen» en ese mismo menú. El menú requiere abrir la app por HTTPS.

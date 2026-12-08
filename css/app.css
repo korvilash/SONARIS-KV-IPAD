@@ -570,3 +570,45 @@ html[data-blocked] body > :not(.device-block):not(script) { display: none !impor
   50% { opacity: 0.65; transform: scale(0.94); }
 }
 @media (prefers-reduced-motion: reduce) { .boot-splash img { animation: none; } }
+
+/* ---- Compartir un fragmento de la letra */
+.lyric-share { position: fixed; z-index: 180; inset: 0; display: flex; justify-content: center; background: #0c0b0a; }
+.lyric-share-card { display: flex; width: 100%; max-width: 500px; height: 100dvh; flex-direction: column; gap: .6rem; padding: calc(var(--safe-top) + 6px) 18px calc(var(--safe-bottom) + 12px); }
+.lyric-share-heading { display: grid; grid-template-columns: 5.5rem 1fr 5.5rem; align-items: center; text-align: center; }
+.lyric-share-heading h2 { font-size: 1rem; }
+.lyric-share-link { justify-self: start; padding: 0; background: transparent; color: var(--accent-strong); }
+.lyric-share-lines { display: flex; min-height: 0; flex: 1; flex-direction: column; gap: 2px; overflow-y: auto; overscroll-behavior: contain; }
+.lyric-share-line { flex: 0 0 auto; height: auto; padding: .55rem .8rem; border: 0; border-radius: 10px; background: transparent; color: rgba(255, 255, 255, .55); font-size: 1.2rem; font-weight: 750; line-height: 1.35; text-align: left; white-space: normal; overflow-wrap: anywhere; }
+.lyric-share-line.is-selected { color: #111; background: var(--accent); }
+.lyric-share-status { min-height: 1.2em; color: var(--muted); font-size: .8rem; text-align: center; }
+.lyric-share-confirm { flex: 0 0 auto; }
+.lyric-share-preview { display: flex; min-height: 0; flex: 1; align-items: center; justify-content: center; overflow: hidden; container-type: size; }
+.lyric-share-image { max-width: 100cqw; max-height: 100cqh; border-radius: 14px; box-shadow: 0 18px 46px rgba(0, 0, 0, .6); -webkit-touch-callout: default; }
+.lyric-share-image:not([src]) { visibility: hidden; }
+.lyric-share-options { display: flex; justify-content: center; gap: .4rem; }
+.lyric-share-option { min-height: 44px; flex: 1; padding: 0 .3rem; font-size: .82rem; }
+.lyric-share-option[aria-pressed="true"] { color: #111; background: var(--accent); font-weight: 800; }
+.lyric-share-actions { display: flex; gap: .5rem; }
+.lyric-share-actions button { min-height: 50px; flex: 1; }
+.lyric-share button:disabled { opacity: .45; }
+@media (orientation: landscape) and (max-height: 500px) {
+  .lyric-share-card { max-width: 900px; }
+  .lyric-share-card:has(.lyric-share-preview) { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: auto auto auto 1fr auto; column-gap: 1rem; }
+  .lyric-share-card:has(.lyric-share-preview) > * { grid-column: 2; }
+  .lyric-share-card:has(.lyric-share-preview) .lyric-share-heading { grid-column: 1 / -1; }
+  .lyric-share-card .lyric-share-preview { grid-column: 1; grid-row: 2 / -1; }
+}
+/* En el iPad hay sitio: tarjeta más grande y, en horizontal, los controles al lado. */
+@media (min-width: 700px) and (min-height: 501px) {
+  .lyric-share-card { max-width: 680px; padding-right: 32px; padding-left: 32px; }
+  .lyric-share-line { font-size: 1.4rem; }
+}
+@media (min-width: 900px) and (orientation: landscape) {
+  .lyric-share-card:has(.lyric-share-preview) { display: grid; max-width: 1100px; grid-template-columns: 1fr 420px; grid-template-rows: auto 1fr auto auto auto auto 1fr; column-gap: 32px; }
+  .lyric-share-card:has(.lyric-share-preview) > * { grid-column: 2; }
+  .lyric-share-card:has(.lyric-share-preview) .lyric-share-heading { grid-column: 1 / -1; }
+  .lyric-share-card .lyric-share-preview { grid-column: 1; grid-row: 2 / -1; }
+  .lyric-share-card .lyric-share-styles { grid-row: 3; }
+  .lyric-share-card .lyric-share-formats { grid-row: 4; }
+  .lyric-share-card .lyric-share-status { grid-row: auto; }
+}

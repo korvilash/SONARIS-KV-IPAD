@@ -38,3 +38,9 @@ Corregido y probado solo con `node --test` (audio simulado). En el iPad instalad
 Instala la app (prueba vertical, horizontal, Split View y Slide Over), reproduce un álbum FLAC, bloquea el iPad y deja pasar tres canciones; cambia a AAC y
 repite; activa el temporizador de 15 minutos con la pantalla apagada; desactiva el Wi-Fi a mitad de una
 canción. Anota la versión de iPadOS en cada fallo.
+
+## Compartir fragmento de letra
+En WebKit emulando iPad Pro 11 (vertical y horizontal), con Navidrome y letra simulados: menú, selección, los estilos y formatos,
+caracteres especiales, letra sin sincronizar o ausente y que la música siga. El menú de compartir se
+sustituyó por un doble. Por probar en el iPad: que se abra el menú real, compartir en Instagram y
+WhatsApp, «Guardar imagen» y que la portada del servidor real salga en la tarjeta.
