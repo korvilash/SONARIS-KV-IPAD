@@ -72,3 +72,25 @@ test('file names are safe whatever the title', () => {
   assert.match(Share.fileName('¿Qué pasó? / a:b'), /^sonaris-Que-paso-a-b-\d+\.png$/);
   assert.match(Share.fileName('夜に駆ける'), /^sonaris-letra-\d+\.png$/);
 });
+
+test('the cover background is a smooth blur, without blocks', () => {
+  const width = 120, height = 40;
+  const pixels = new Uint8ClampedArray(width * height * 4);
+  for (let i = 0; i < width * height; i += 1) {
+    const value = i % width < width / 2 ? 0 : 240;
+    pixels.set([value, 90, value, 255], i * 4);
+  }
+  Share.blurPixels(pixels, width, height, 7);
+  const row = Array.from({ length: width }, (_, x) => pixels[(width * 20 + x) * 4]);
+  assert.deepEqual([row[0], row[width - 1]], [0, 240]);
+  row.slice(1).forEach((value, x) => assert.ok(value >= row[x] && value - row[x] <= 16, 'salto en ' + x));
+  assert.equal(pixels[(width * 20 + 60) * 4 + 1], 90);
+  assert.equal(pixels[3], 255);
+});
+
+// Un paréntesis sin cerrar anula en silencio las reglas que le siguen.
+test('the stylesheet has balanced brackets', () => {
+  const css = require('node:fs').readFileSync(require('node:path').join(__dirname, '../css/app.css'), 'utf8')
+    .replace(/\/\*[\s\S]*?\*\/|"[^"]*"|'[^']*'/g, '');
+  ['()', '{}', '[]'].forEach(([open, close]) => assert.equal(css.split(open).length, css.split(close).length, open + close));
+});

@@ -161,17 +161,52 @@
     return canvas;
   }
 
-  // Safari no tiene ctx.filter: se desenfoca reduciendo y volviendo a ampliar.
-  function blurred(context, image, width, height) {
-    var small = makeCanvas(18, 18);
-    small.getContext('2d').drawImage(image, 0, 0, 18, 18);
-    var medium = makeCanvas(90, 90);
-    var middle = medium.getContext('2d');
-    middle.imageSmoothingEnabled = true;
-    middle.drawImage(small, 0, 0, 90, 90);
-    var side = Math.max(width, height) * 1.15;
+  // Una pasada de media móvil sobre cada fila (o columna) de píxeles.
+  function boxPass(from, to, lines, length, step, stride, radius) {
+    var size = radius * 2 + 1;
+    for (var line = 0; line < lines; line += 1) {
+      var start = line * stride;
+      for (var channel = 0; channel < 4; channel += 1) {
+        var base = start + channel;
+        var sum = from[base] * (radius + 1);
+        for (var near = 1; near <= radius; near += 1) sum += from[base + Math.min(near, length - 1) * step];
+        for (var index = 0; index < length; index += 1) {
+          to[base + index * step] = sum / size;
+          sum += from[base + Math.min(index + radius + 1, length - 1) * step] -
+            from[base + Math.max(index - radius, 0) * step];
+        }
+      }
+    }
+  }
+
+  // Tres medias móviles seguidas se ven como un desenfoque gaussiano.
+  function blurPixels(pixels, width, height, radius) {
+    var other = new Uint8ClampedArray(pixels.length);
+    for (var pass = 0; pass < 3; pass += 1) {
+      boxPass(pixels, other, height, width, 4, width * 4, radius);
+      boxPass(other, pixels, width, height, width * 4, 4, radius);
+    }
+  }
+
+  // Safari no tiene ctx.filter: se desenfoca a un cuarto del tamaño y se amplía suavizado.
+  // El resultado se guarda para que cambiar de estilo no lo repita.
+  function blurred(context, images, width, height) {
+    var key = width + 'x' + height;
+    images.blurred = images.blurred || {};
+    var canvas = images.blurred[key];
+    if (!canvas) {
+      canvas = images.blurred[key] = makeCanvas(Math.round(width / 4), Math.round(height / 4));
+      var small = canvas.getContext('2d');
+      var side = Math.max(canvas.width, canvas.height) * 1.1;
+      small.imageSmoothingQuality = 'high';
+      small.drawImage(images.cover, (canvas.width - side) / 2, (canvas.height - side) / 2, side, side);
+      var data = small.getImageData(0, 0, canvas.width, canvas.height);
+      blurPixels(data.data, canvas.width, canvas.height, 7);
+      small.putImageData(data, 0, 0);
+    }
     context.imageSmoothingEnabled = true;
-    context.drawImage(medium, (width - side) / 2, (height - side) / 2, side, side);
+    context.imageSmoothingQuality = 'high';
+    context.drawImage(canvas, 0, 0, width, height);
   }
 
   // Color medio de la portada, dando más peso a los tonos vivos.
@@ -243,7 +278,7 @@
     context.fillStyle = '#0b0908';
     context.fillRect(0, 0, width, height);
     if (style === 'cover' && images.cover) {
-      blurred(context, images.cover, width, height);
+      blurred(context, images, width, height);
       var veil = context.createLinearGradient(0, 0, 0, height);
       veil.addColorStop(0, 'rgba(0, 0, 0, .5)');
       veil.addColorStop(0.55, 'rgba(0, 0, 0, .62)');
@@ -363,15 +398,6 @@
     return 'sonaris-' + (name || 'letra') + '-' + Date.now() + '.png';
   }
 
-  function toBase64(blob) {
-    return new Promise(function (resolve, reject) {
-      var reader = new root.FileReader();
-      reader.onload = function () { resolve(String(reader.result).split(',')[1]); };
-      reader.onerror = function () { reject(reader.error); };
-      reader.readAsDataURL(blob);
-    });
-  }
-
   function canShareFiles() {
     var navigator = root.navigator;
     if (!navigator || !navigator.share || !navigator.canShare || !root.File) return false;
@@ -473,13 +499,32 @@
     var shares = Boolean(android) || canShareFiles();
     var card = frame('Tu tarjeta', 'Versos', showLines);
     var preview = node('div', 'lyric-share-preview');
-    var image = node('img', 'lyric-share-image');
-    image.alt = 'Tarjeta con los versos elegidos';
+    // Codificar el PNG es lo lento (el WebView lo deja para los ratos libres): en Android la
+    // vista previa es el propio lienzo y el PNG se crea solo al compartir o guardar.
+    var image = node(android ? 'canvas' : 'img', 'lyric-share-image');
+    if (android) image.setAttribute('role', 'img');
+    image.setAttribute(android ? 'aria-label' : 'alt', 'Tarjeta con los versos elegidos');
     preview.appendChild(image);
     var status = node('p', 'lyric-share-status', 'Creando la imagen…');
     status.setAttribute('role', 'status');
     var generation = 0;
     var blob = null;
+    var painted = false;
+
+    // Se avisa antes porque crear el PNG ocupa un momento.
+    function encode(use, failure) {
+      if (!painted) return;
+      var request = generation;
+      status.textContent = 'Preparando la imagen…';
+      root.setTimeout(function () {
+        if (screen !== current || request !== generation) return;
+        try {
+          use(image.toDataURL('image/png').split(',')[1]);
+        } catch (error) {
+          status.textContent = failure;
+        }
+      }, 30);
+    }
 
     function group(items, key, label) {
       var row = node('div', 'lyric-share-options lyric-share-' + key + 's');
@@ -503,13 +548,14 @@
 
     // La imagen ya está creada al pulsar: Safari solo abre su menú en el propio toque.
     function share() {
-      if (!blob) return;
       if (android) {
-        toBase64(blob).then(function (data) { android.shareImage(data, name()); }).catch(function () {
-          status.textContent = 'No se pudo compartir la imagen.';
-        });
+        encode(function (data) {
+          android.shareImage(data, name());
+          status.textContent = '';
+        }, 'No se pudo compartir la imagen.');
         return;
       }
+      if (!blob) return;
       var file = new root.File([blob], name(), { type: 'image/png' });
       root.navigator.share({ files: [file] }).catch(function (error) {
         if (error && error.name === 'AbortError') return;
@@ -518,14 +564,14 @@
     }
 
     function save() {
-      if (!blob) return;
       if (android) {
-        toBase64(blob).then(function (data) {
+        encode(function (data) {
           status.textContent = android.saveImage(data, name()) ?
             'Guardada en Imágenes › Sonaris KV.' : 'No se pudo guardar la imagen.';
-        }).catch(function () { status.textContent = 'No se pudo guardar la imagen.'; });
+        }, 'No se pudo guardar la imagen.');
         return;
       }
+      if (!blob) return;
       // iOS no deja escribir en Fotos desde la web: se hace desde su propio menú.
       if (shares) {
         status.textContent = 'En el menú, toca «Guardar imagen» para dejarla en Fotos.';
@@ -550,33 +596,43 @@
     function render() {
       var request = ++generation;
       blob = null;
+      painted = false;
       shareButton.disabled = true;
       saveButton.disabled = true;
       status.textContent = 'Creando la imagen…';
       current.images.then(function (images) {
         if (screen !== current || request !== generation) return null;
-        var canvas = makeCanvas(1, 1);
+        var canvas = android ? image : makeCanvas(1, 1);
         paint(canvas, {
           lines: current.lines.slice(current.range.start, current.range.end + 1),
           title: current.title,
           artist: current.artist
         }, images, current.style, current.format);
+        if (android) {
+          ready(images);
+          return null;
+        }
         return toBlob(canvas).then(function (result) {
           if (screen !== current || request !== generation) return;
           blob = result;
           if (current.url) root.URL.revokeObjectURL(current.url);
           current.url = root.URL.createObjectURL(result);
           image.src = current.url;
-          shareButton.disabled = false;
-          saveButton.disabled = false;
-          var notes = images.cover ? [] : ['No se pudo usar la portada; la tarjeta va sin ella.'];
-          // Sin HTTPS, Safari no ofrece su menú de compartir.
-          if (!shares) notes.push('Sin menú de compartir (hace falta HTTPS): mantén pulsada la imagen para guardarla.');
-          status.textContent = notes.join(' ');
+          ready(images);
         });
       }).catch(function () {
         if (screen === current && request === generation) status.textContent = 'No se pudo crear la imagen.';
       });
+    }
+
+    function ready(images) {
+      painted = true;
+      shareButton.disabled = false;
+      saveButton.disabled = false;
+      var notes = images.cover ? [] : ['No se pudo usar la portada; la tarjeta va sin ella.'];
+      // Sin HTTPS, Safari no ofrece su menú de compartir.
+      if (!shares) notes.push('Sin menú de compartir (hace falta HTTPS): mantén pulsada la imagen para guardarla.');
+      status.textContent = notes.join(' ');
     }
 
     card.appendChild(preview);
@@ -618,6 +674,7 @@
     linesFrom: linesFrom,
     pick: pick,
     wrap: wrap,
+    blurPixels: blurPixels,
     fit: fit,
     paint: paint,
     fileName: fileName,
