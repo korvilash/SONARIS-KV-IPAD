@@ -1,8 +1,9 @@
 (function (root) {
   'use strict';
 
-  // v2: se descartan las respuestas guardadas con la búsqueda anterior.
-  var CACHE_KEY = 'sonaris-kv-lyrics-v2';
+  // v3: se descartan las respuestas guardadas cuando mandaba la letra del servidor.
+  var CACHE_KEY = 'sonaris-kv-lyrics-v3';
+  var LRCLIB_TIMEOUT = 5000;
   var CACHE_LIMIT = 100;
   var CACHE_TTL = 30 * 24 * 60 * 60 * 1000;
   var NEGATIVE_CACHE_TTL = 24 * 60 * 60 * 1000;
@@ -85,6 +86,21 @@
     var role = /\([^)]*\b(art direction|design|backing vocals|bass|drums|producer|mixing|mastering|engineer|guitar|keyboards|programming|photography)\b[^)]*\)/i;
     var roles = lines.filter(function (line) { return role.test(line); }).length;
     return roles >= 3 && roles >= lines.length * 0.3;
+  }
+
+  // Las palabras de una letra, para saber si dos textos son la misma.
+  function wordSet(value) {
+    var found = Object.create(null);
+    fold(String(value || '').replace(/\[[^\]]*\]/g, ' ')).split(' ').forEach(function (word) {
+      if (word.length > 2) found[word] = true;
+    });
+    return found;
+  }
+
+  function sameSet(a, b) {
+    var shared = Object.keys(a).filter(function (word) { return b[word]; }).length;
+    var smaller = Math.min(Object.keys(a).length, Object.keys(b).length);
+    return smaller > 0 && shared / smaller >= 0.6;
   }
 
   function parseLrc(value) {
@@ -171,29 +187,55 @@
     return hasLyrics(result) && timingsFit(result.syncedLyrics, track.duration) ? result : null;
   }
 
-  function verifiedLyrics(record, track) {
-    return matches(record, track) ? usable(record, track) : null;
-  }
-
-  // Segunda oportunidad: mismo título y artista principal, y casi la misma duración
-  // aunque cambien el álbum o los invitados. Primero las sincronizadas.
-  function closestLyrics(records, track) {
+  // Entradas admisibles: las que coinciden en todo, o con el mismo título y artista
+  // principal y casi la misma duración aunque cambien el álbum o los invitados.
+  function candidatesFor(records, track) {
     var expected = Number(track.duration);
     var title = bareTitle(track.title);
     var artist = trackMainArtist(track);
-    var best = null;
-    (Array.isArray(records) ? records : []).forEach(function (record) {
-      if (!record || !(record.syncedLyrics || record.plainLyrics)) return;
-      if (bareTitle(record.trackName || record.name) !== title || mainArtist(record.artistName) !== artist) return;
-      var difference = Math.abs(Number(record.duration) - expected);
-      if (expected > 0 ? !(difference <= 2.5) :
-          !track.album || fold(record.albumName) !== fold(track.album)) return;
+    var seen = Object.create(null);
+    var found = [];
+    records.forEach(function (record) {
+      if (!record || (record.id !== undefined && seen[record.id])) return;
+      if (record.id !== undefined) seen[record.id] = true;
+      var exact = matches(record, track);
+      var difference = expected > 0 ? Math.abs(Number(record.duration) - expected) : 0;
+      if (!exact) {
+        if (bareTitle(record.trackName || record.name) !== title || mainArtist(record.artistName) !== artist) return;
+        if (expected > 0 ? !(difference <= 2) : !track.album || fold(record.albumName) !== fold(track.album)) return;
+      }
       var result = usable(record, track);
       if (!result) return;
-      var score = (result.syncedLyrics ? 0 : 1000) + (expected > 0 ? difference : 0);
-      if (!best || score < best.score) best = { score: score, result: result };
+      found.push({ result: result, exact: exact, difference: difference || 0,
+        words: wordSet(result.syncedLyrics || result.plainLyrics) });
     });
-    return best && best.result;
+    return found;
+  }
+
+  // LRCLIB lo rellena cualquiera y a veces hay entradas con otra letra: gana la
+  // que repiten más entradas y, dentro de ella, la sincronizada que mejor encaje.
+  function bestLyrics(records, track) {
+    var candidates = candidatesFor(records, track);
+    function agree(a, b) {
+      return a === b || (a.result.instrumental && b.result.instrumental) || sameSet(a.words, b.words);
+    }
+    function score(c) {
+      return (c.result.syncedLyrics ? 0 : 1000) + (c.exact ? 0 : 100) + c.difference;
+    }
+    var winner = null;
+    candidates.forEach(function (candidate) {
+      candidate.votes = candidates.filter(function (other) { return agree(candidate, other); }).length;
+      if (!winner || candidate.votes > winner.votes ||
+          (candidate.votes === winner.votes && score(candidate) < score(winner))) winner = candidate;
+    });
+    if (!winner) return null;
+    var chosen = winner;
+    candidates.forEach(function (candidate) {
+      if (agree(winner, candidate) && score(candidate) < score(chosen)) chosen = candidate;
+    });
+    // Una sola entrada que no encaja del todo no basta para corregir tu archivo.
+    if (winner.votes < 2 && !chosen.exact) chosen.result.unconfirmed = true;
+    return chosen.result;
   }
 
   function createLyricsService(options) {
@@ -211,7 +253,10 @@
 
     function readPersistentCache() {
       if (!storage) return;
-      try { storage.removeItem('sonaris-kv-lyrics-v1'); } catch (error) { /* Opcional. */ }
+      try {
+        storage.removeItem('sonaris-kv-lyrics-v1');
+        storage.removeItem('sonaris-kv-lyrics-v2');
+      } catch (error) { /* Opcional. */ }
       try {
         var saved = JSON.parse(storage.getItem(CACHE_KEY) || '{}');
         Object.keys(saved).forEach(function (key) {
@@ -279,24 +324,57 @@
       var duration = Number(track.duration);
       if (duration > 0 && duration <= 3600) query.set('duration', String(Math.round(duration)));
       var clientHeader = { 'Lrclib-Client': 'Sonaris-KV/0.1.0 (https://github.com/korvilash/SONARIS-KV)' };
-      return fetchJson(LRCLIB + '/get?' + query.toString(), clientHeader).then(function (record) {
-        var exact = verifiedLyrics(record, track);
-        if (exact && exact.syncedLyrics) return exact;
-        return wait(250).then(function () {
-          var search = new URLSearchParams({ track_name: bareTitle(track.title), artist_name: trackMainArtist(track) });
-          return fetchJson(LRCLIB + '/search?' + search.toString(), clientHeader);
-        }).then(function (records) {
-          var close = closestLyrics(records, track);
-          return close && (close.syncedLyrics || !exact) ? close : exact;
-        }, function (error) {
-          if (exact) return exact;
-          throw error;
+      var search = new URLSearchParams({ track_name: bareTitle(track.title), artist_name: trackMainArtist(track) });
+      var failure = null;
+      function ask(url) {
+        return fetchJson(url, clientHeader).catch(function (error) {
+          failure = error;
+          return null;
         });
+      }
+      return Promise.all([
+        ask(LRCLIB + '/get?' + query.toString()),
+        ask(LRCLIB + '/search?' + search.toString())
+      ]).then(function (answers) {
+        var best = bestLyrics([].concat(answers[0] || [], answers[1] || []), track);
+        // Sin letra y con una consulta fallida no se puede decir que no exista.
+        if (!best && failure) throw failure;
+        // Elegida sin poder compararlo todo: se volverá a consultar pronto.
+        if (best && failure) best.partial = true;
+        return best;
+      });
+    }
+
+    // La letra del servidor viene dentro de los archivos y a veces es de otra canción,
+    // así que manda LRCLIB. La del servidor se usa cuando LRCLIB no la tiene.
+    function sameText(first, second) {
+      return sameSet(wordSet(first.syncedLyrics || first.plainLyrics), wordSet(second.syncedLyrics || second.plainLyrics));
+    }
+
+    function pick(own, online) {
+      if (online && online.unconfirmed && own && (own.syncedLyrics || own.plainLyrics) && !sameText(own, online)) {
+        return own;
+      }
+      if (online && online.syncedLyrics) return online;
+      if (online && online.plainLyrics) {
+        // Si el texto es el mismo, la del servidor aporta los tiempos.
+        return own && own.syncedLyrics && sameText(own, online) ? own : online;
+      }
+      if (own && (own.syncedLyrics || own.plainLyrics)) return own;
+      return online || own;
+    }
+
+    // Habiendo letra de respaldo, no se espera indefinidamente a LRCLIB.
+    function inTime(promise) {
+      return new Promise(function (resolve, reject) {
+        var timer = setTimeout(function () { reject(new Error('LRCLIB tarda demasiado')); },
+          options.timeout || LRCLIB_TIMEOUT);
+        promise.then(function (value) { clearTimeout(timer); resolve(value); },
+          function (error) { clearTimeout(timer); reject(error); });
       });
     }
 
     function resolve(track, api) {
-      var plainFallback = null;
       var failedSources = [];
       function attempt(promise, source) {
         return promise.catch(function () {
@@ -304,27 +382,24 @@
           return null;
         });
       }
-      function choose(value) {
-        if (!value) return null;
-        if (value.syncedLyrics || (value.instrumental && !plainFallback)) return value;
-        if (!plainFallback && value.plainLyrics) plainFallback = value;
-        return null;
+      function finish(result, skipped) {
+        if (result && !skipped && !failedSources.length) return result;
+        var value = result || { syncedLyrics: '', plainLyrics: '', instrumental: false, source: '' };
+        if (skipped) value.onlineSkipped = true;
+        value.unavailableSources = failedSources;
+        return value;
       }
-      function finish(value, skipped) {
-        var result = choose(value) || plainFallback;
-        if (result && !skipped) return result;
-        var empty = result || { syncedLyrics: '', plainLyrics: '', instrumental: false, source: '' };
-        if (skipped) empty.onlineSkipped = true;
-        empty.unavailableSources = failedSources;
-        return empty;
-      }
-      return attempt(getNavidromeLyrics(track, api), 'Navidrome').then(function (navidrome) {
-        var result = choose(navidrome);
-        if (result) return result;
-        // Con «solo con Wi-Fi», fuera de ella no se sale a internet.
-        return Promise.resolve(options.online ? options.online() : true).then(function (online) {
-          if (!online) return finish(null, true);
-          return attempt(getLrclibLyrics(track), 'LRCLIB').then(function (lrclib) { return finish(lrclib); });
+      var server = attempt(getNavidromeLyrics(track, api), 'Navidrome');
+      // Con «solo con Wi-Fi», fuera de ella no se sale a internet.
+      return Promise.resolve(options.online ? options.online() : true).then(function (allowed) {
+        if (!allowed) return server.then(function (own) { return finish(own, true); });
+        var search = getLrclibLyrics(track);
+        search.catch(function () { /* Se anota más abajo. */ });
+        return server.then(function (own) {
+          return attempt(own ? inTime(search) : search, 'LRCLIB').then(function (online) {
+            if (online && online.partial) failedSources.push('LRCLIB');
+            return finish(pick(own, online));
+          });
         });
       });
     }

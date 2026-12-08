@@ -30,13 +30,13 @@ test('LRC parser handles offsets and multiple timestamps and finds the active li
   assert.equal(Lyrics.activeLine(lines, 5), 1);
 });
 
-test('Navidrome synchronized lyrics take priority without contacting other providers', async () => {
+test('server lyrics are the fallback when LRCLIB does not have the song', async () => {
   const requests = [];
   const lyrics = Lyrics.create({
     storage: null,
     fetch: async (url) => {
       requests.push(url);
-      throw new Error('Should not query external providers');
+      return url.includes('/api/get?') ? response(404, null) : response(200, []);
     },
     wait: async () => {}
   });
@@ -48,7 +48,7 @@ test('Navidrome synchronized lyrics take priority without contacting other provi
   });
   assert.equal(result.source, 'Navidrome');
   assert.equal(result.syncedLyrics, '[00:01.00]From Navidrome');
-  assert.deepEqual(requests, []);
+  assert.equal(requests.length, 2);
 });
 
 test('LRCLIB exact match is used after a Navidrome miss', async () => {
@@ -72,7 +72,7 @@ test('LRCLIB exact match is used after a Navidrome miss', async () => {
   });
   assert.equal(result.source, 'LRCLIB');
   assert.equal(result.syncedLyrics, '[00:12.00]Imagine all the people');
-  assert.equal(requests.length, 1);
+  assert.equal(requests.length, 2);
   assert.match(requests[0], /\/api\/get\?/);
 });
 
@@ -99,7 +99,7 @@ test('synchronized lyrics outrank plain lyrics returned by Navidrome', async () 
   assert.equal(result.syncedLyrics, '[00:05.00]Timed version');
 });
 
-test('a different album is rejected by the exact lookup', async () => {
+test('a lone entry from another album does not replace the lyrics of the file', async () => {
   const wrongAlbum = Lyrics.create({
     storage: null,
     wait: async () => {},
@@ -117,7 +117,8 @@ test('a different album is rejected by the exact lookup', async () => {
       throw new Error('No matching lyrics should be fetched');
     }
   });
-  assert.equal((await wrongAlbum.get(track, null)).syncedLyrics, '');
+  const own = { getLyricsData: async () => ({ syncedLyrics: '[00:01.00]Words kept inside the file' }) };
+  assert.equal((await wrongAlbum.get(track, own)).source, 'Navidrome');
 });
 
 test('timed lyrics outside the track duration are rejected', async () => {
@@ -197,10 +198,10 @@ test('lyrics cache survives service recreation without repeating external reques
   const second = await secondService.get(track, null);
   assert.equal(first.plainLyrics, 'Cached words');
   assert.equal(second.plainLyrics, 'Cached words');
-  assert.equal(requestCount, 1);
+  assert.equal(requestCount, 2);
 });
 
-test('instrumental Navidrome metadata stops further lyric searches', async () => {
+test('instrumental metadata from the server is kept when LRCLIB has nothing', async () => {
   const requests = [];
   const lyrics = Lyrics.create({
     storage: null,
@@ -213,7 +214,6 @@ test('instrumental Navidrome metadata stops further lyric searches', async () =>
     getLyricsData: async () => ({ instrumental: true })
   });
   assert.equal(result.instrumental, true);
-  assert.deepEqual(requests, []);
 });
 
 test('provider failures are reported separately from genuine no-lyrics results', async () => {
@@ -296,4 +296,78 @@ test('without permission to go online only the server is used and nothing is rem
   assert.deepEqual([away.plainLyrics, away.onlineSkipped, asked.length], ['Server words', true, 0]);
   online = true;
   assert.equal((await lyrics.get(track, api)).syncedLyrics, '[00:01.00]Good one');
+});
+
+const wrongFile = { getLyricsData: async () => ({ syncedLyrics: '[00:01.00]Words from some other song entirely' }) };
+const lrclibSays = (extra) => Lyrics.create({
+  storage: null,
+  wait: async () => {},
+  fetch: async (url) => url.includes('/api/get?') ? response(200, record(Object.assign({ albumName: 'Imagine' }, extra))) :
+    response(200, [])
+});
+
+test('LRCLIB wins over the lyrics stored in the file', async () => {
+  const result = await lrclibSays().get(track, wrongFile);
+  assert.equal(result.source, 'LRCLIB');
+  assert.equal(result.syncedLyrics, '[00:01.00]Good one');
+});
+
+test('untimed LRCLIB text replaces a different file but keeps the timing of a matching one', async () => {
+  const online = { syncedLyrics: '', plainLyrics: 'Imagine there is no heaven\nIt is easy if you try' };
+  assert.equal((await lrclibSays(online).get(track, wrongFile)).source, 'LRCLIB');
+  const same = { getLyricsData: async () => ({ syncedLyrics: '[00:01.00]Imagine there is no heaven\n[00:05.00]It is easy if you try' }) };
+  assert.equal((await lrclibSays(online).get(track, same)).source, 'Navidrome');
+});
+
+test('an instrumental mark does not hide the lyrics of the file', async () => {
+  const result = await lrclibSays({ syncedLyrics: '', instrumental: true }).get(track, wrongFile);
+  assert.equal(result.source, 'Navidrome');
+});
+
+test('a silent LRCLIB gives way to the server lyrics', async () => {
+  const lyrics = Lyrics.create({ storage: null, wait: async () => {}, timeout: 20, fetch: () => new Promise(() => {}) });
+  const result = await lyrics.get(track, wrongFile);
+  assert.equal(result.source, 'Navidrome');
+  assert.deepEqual(result.unavailableSources, ['LRCLIB']);
+});
+
+const several = (records) => Lyrics.create({
+  storage: null,
+  fetch: async (url) => url.includes('/api/get?') ? response(200, records[0]) : response(200, records)
+});
+const wordsA = '[00:01.00]Imagine there is no heaven above us\n[00:05.00]Nothing to kill or die for';
+const wordsB = '[00:01.00]Completely unrelated verses about driving\n[00:05.00]Highway lights until the morning';
+
+test('when LRCLIB entries disagree the text repeated by most of them wins', async () => {
+  // La consulta exacta devuelve la minoritaria.
+  const result = await several([
+    record({ id: 1, albumName: 'Imagine', duration: 183, syncedLyrics: wordsB }),
+    record({ id: 2, syncedLyrics: wordsA }), record({ id: 3, syncedLyrics: wordsA }),
+    record({ id: 4, syncedLyrics: '', plainLyrics: 'Imagine there is no heaven above us\nNothing to kill or die for' })
+  ]).get(track, null);
+  assert.equal(result.syncedLyrics, wordsA);
+});
+
+test('a single loose entry does not replace the file, but two or an exact one do', async () => {
+  const own = { getLyricsData: async () => ({ syncedLyrics: wordsA }) };
+  const loose = record({ id: 1, syncedLyrics: wordsB });
+  assert.equal((await several([loose]).get(track, own)).source, 'Navidrome');
+  assert.equal((await several([loose]).get(track, null)).syncedLyrics, wordsB);
+  assert.equal((await several([loose, record({ id: 2, syncedLyrics: wordsB })]).get(track, own)).source, 'LRCLIB');
+  assert.equal((await several([record({ id: 3, albumName: 'Imagine', duration: 183, syncedLyrics: wordsB })])
+    .get(track, own)).source, 'LRCLIB');
+});
+
+test('an entry more than two seconds away is not accepted from another album', async () => {
+  const result = await several([record({ id: 1, duration: 185.4, albumName: 'Otro disco' })]).get(track, null);
+  assert.equal(result.syncedLyrics, '');
+});
+
+test('a choice made without both answers is only remembered for a short while', async () => {
+  const result = await Lyrics.create({
+    storage: null,
+    fetch: async (url) => url.includes('/api/get?') ? response(200, record({ albumName: 'Imagine' })) : response(429, null)
+  }).get(track, null);
+  assert.equal(result.syncedLyrics, '[00:01.00]Good one');
+  assert.deepEqual(result.unavailableSources, ['LRCLIB']);
 });
