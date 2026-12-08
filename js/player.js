@@ -1188,12 +1188,12 @@
     targetSeconds = Math.max(0, Number(targetSeconds) || 0);
     var duration = getDuration();
     if (duration) targetSeconds = Math.min(targetSeconds, Math.max(0, duration - 1));
-    if (loaded) {
-      seekMedia(targetSeconds);
-    } else {
-      positionSeconds = targetSeconds;
-      paintProgress(targetSeconds, duration);
-    }
+    if (loaded) seekMedia(targetSeconds);
+    // El punto pedido vale desde ya. El audio puede tardar en llegar, y un corte, una pausa o
+    // un cambio de calidad en ese hueco volvían al punto de antes.
+    positionSeconds = targetSeconds;
+    paintProgress(targetSeconds, duration);
+    updateActiveLyric(targetSeconds);
     if (Media) Media.setPosition(targetSeconds, duration, true);
   }
 

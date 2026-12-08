@@ -1019,3 +1019,38 @@ test('AirPlay does not start a paused song, and leaving it reloads nothing', () 
   assert.equal(fixture.sources(), before);
   assert.equal(fixture.element('airplay-open').classList.contains('is-active'), false);
 });
+
+// Tocar un verso: la posición pedida vale desde ya, aunque el audio aún no haya llegado.
+const jumpSong = { id: 'jump', title: 'J', duration: 300, suffix: 'flac' };
+
+test('a network cut right after jumping ahead does not go back to the old point (transcoded)', () => {
+  const fixture = createPlayer();
+  fixture.context.SonarisQuality.update({ mode: 'aac' });
+  fixture.playTrack(jumpSong);
+  fixture.tick(30);
+  fixture.player.seekToPosition(120);
+  fixture.media.fail(2);
+  fixture.advanceTimers(1000);
+  assert.equal(fixture.streamRequests.filter((item) => item.options).at(-1).options.timeOffset, 120);
+});
+
+test('a network cut right after jumping ahead does not go back to the old point (original file)', () => {
+  const fixture = createPlayer();
+  fixture.playTrack(jumpSong);
+  fixture.tick(30);
+  fixture.player.seekToPosition(120);
+  fixture.media.fail(2);
+  fixture.advanceTimers(1000);
+  assert.equal(fixture.player.getPlaybackState().positionSeconds, 120);
+});
+
+test('jumping while paused moves the position at once', () => {
+  const fixture = createPlayer();
+  fixture.context.SonarisQuality.update({ mode: 'aac' });
+  fixture.playTrack(jumpSong);
+  fixture.tick(30);
+  fixture.player.pause();
+  fixture.player.seekToPosition(120);
+  assert.equal(fixture.player.getPlaybackState().positionSeconds, 120);
+  assert.equal(fixture.element('full-elapsed').textContent, '2:00');
+});
