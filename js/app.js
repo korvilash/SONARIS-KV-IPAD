@@ -237,6 +237,10 @@
     status.dataset.state = /^Conectado/.test(text) ? 'connected' :
       /Conectando|Preparando/.test(text) ? 'connecting' : 'offline';
   }
+  function plural(count, one, many) {
+    return count + ' ' + (Number(count) === 1 ? one : many);
+  }
+
   function setMessage(text) {
     message.textContent = text || '';
     message.hidden = !text;
@@ -797,7 +801,7 @@
     name.textContent = artist.name || 'Artista sin nombre';
     var count = document.createElement('span');
     count.className = 'card-subtitle';
-    count.textContent = artist.albumCount ? artist.albumCount + ' álbumes' : 'Artista';
+    count.textContent = artist.albumCount ? plural(artist.albumCount, 'álbum', 'álbumes') : 'Artista';
     if (!image.hidden) button.appendChild(image);
     button.appendChild(name);
     button.appendChild(count);
@@ -1168,7 +1172,7 @@
       }
       renderDetail('PLAYLIST', playlist.coverArt || (tracks[0] && (tracks[0].coverArt || tracks[0].albumId)),
         (playlist.description || playlist.comment || '') + (playlist.description || playlist.comment ? ' · ' : '') +
-        tracks.length + ' canciones · ' + formatDuration(totalDuration), actions);
+        plural(tracks.length, 'canción', 'canciones') + ' · ' + formatDuration(totalDuration), actions);
     } else {
       var playAlbum = document.createElement('button');
       playAlbum.type = 'button';
@@ -1186,11 +1190,11 @@
         });
       }
       renderDetail('ÁLBUM', album.coverArt || album.id,
-        tracks.length + ' canciones · ' + formatDuration(totalDuration),
+        plural(tracks.length, 'canción', 'canciones') + ' · ' + formatDuration(totalDuration),
         [playAlbum, shufflePlayButton(tracks)].concat(album.id ? [albumFavoriteButton(album)] : []),
         albumArtist ? [albumArtist] : []);
     }
-    setMessage(tracks.length + ' canciones · ' + formatDuration(totalDuration));
+    setMessage(plural(tracks.length, 'canción', 'canciones') + ' · ' + formatDuration(totalDuration));
     tracks.forEach(function (track, index) {
       trackRow(track, album.artist, tracks, index, playlist, items, album.artistId);
     });
@@ -1281,7 +1285,7 @@
     title.textContent = artist.name || 'Artista';
     backButton.hidden = false;
     var albums = artist.album || [];
-    var description = albums.length + ' lanzamientos';
+    var description = plural(albums.length, 'lanzamiento', 'lanzamientos');
     renderDetail('ARTISTA', artist.coverArt, description, []);
     if (!albums.length) {
       setMessage('No se encontraron lanzamientos para este artista.');
@@ -1304,7 +1308,7 @@
     renderReleaseGroup('Álbumes', releases.albums);
     renderReleaseGroup('EP', releases.eps);
     renderReleaseGroup('Singles', releases.singles);
-    setMessage('Discografía · ' + albums.length + ' lanzamientos');
+    setMessage('Discografía · ' + plural(albums.length, 'lanzamiento', 'lanzamientos'));
     var firstAlbum = items.querySelector('.library-card');
     if (firstAlbum) firstAlbum.focus();
   }
@@ -1317,7 +1321,7 @@
       artistImage.classList.add('artist-detail-image');
     }
     var biography = info.biography || '';
-    var description = (artist.album || []).length + ' lanzamientos';
+    var description = plural((artist.album || []).length, 'lanzamiento', 'lanzamientos');
     if (biography) description += ' · ' + biography;
     detailHeader.querySelector('.detail-description').textContent = description;
   }
@@ -1375,7 +1379,7 @@
       shortcutName.textContent = playlist.name || 'Playlist sin nombre';
       var shortcutCount = document.createElement('span');
       shortcutCount.className = 'card-subtitle';
-      shortcutCount.textContent = (playlist.songCount || 0) + ' canciones';
+      shortcutCount.textContent = plural(playlist.songCount || 0, 'canción', 'canciones');
       shortcut.appendChild(shortcutCover);
       shortcut.appendChild(shortcutName);
       shortcut.appendChild(shortcutCount);
@@ -1397,7 +1401,7 @@
     name.textContent = playlist.name || 'Playlist sin nombre';
     var summary = document.createElement('span');
     summary.className = 'card-subtitle';
-    summary.textContent = (playlist.songCount || 0) + ' canciones' +
+    summary.textContent = plural(playlist.songCount || 0, 'canción', 'canciones') +
       (readOnly && playlist.owner ? ' · ' + playlist.owner : '');
     open.appendChild(image);
     open.appendChild(name);
@@ -1610,7 +1614,7 @@
       artist.textContent = album.artist || 'Artista no disponible';
       var detail = document.createElement('p');
       detail.className = 'home-feature-detail';
-      detail.textContent = album.songCount ? album.songCount + ' canciones' : 'De tu biblioteca';
+      detail.textContent = album.songCount ? plural(album.songCount, 'canción', 'canciones') : 'De tu biblioteca';
       var action = document.createElement('button');
       action.type = 'button';
       action.className = 'home-feature-action';
@@ -1945,7 +1949,7 @@
         name.textContent = genre.value;
         var count = document.createElement('span');
         count.className = 'discovery-genre-count';
-        count.textContent = (Number(genre.songCount) || 0) + ' canciones';
+        count.textContent = plural(Number(genre.songCount) || 0, 'canción', 'canciones');
         button.appendChild(name);
         button.appendChild(count);
         button.addEventListener('click', function () {
@@ -3138,7 +3142,7 @@
       loader = api.getAlbums().then(function (albums) {
         if (generation !== navigationGeneration) return;
         albums.forEach(function (album) { albumCard(album, items); });
-        setMessage(albums.length ? albums.length + ' álbumes en tu biblioteca' :
+        setMessage(albums.length ? plural(albums.length, 'álbum', 'álbumes') + ' en tu biblioteca' :
           'No se encontraron álbumes.');
       });
     } else if (section === 'artists') {
@@ -3330,7 +3334,7 @@
       remember('artist', artist);
     });
     var count = songs.length + albums.length + artists.length;
-    setMessage(count ? count + ' resultados' : 'No se encontraron resultados.');
+    setMessage(count ? plural(count, 'resultado', 'resultados') : 'No se encontraron resultados.');
   }
 
   function recentSearchRow(entry, list) {
@@ -3437,7 +3441,7 @@
       delete route.undo;
       renderSearch({ song: songs });
       title.textContent = 'Género: ' + genre;
-      setMessage(songs.length ? songs.length + ' canciones en este género.' :
+      setMessage(songs.length ? plural(songs.length, 'canción', 'canciones') + ' en este género.' :
         'No hay canciones disponibles para este género.');
       SonarisScrollMemory.enter('genre:' + genre);
     }).catch(function (error) {
