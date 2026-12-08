@@ -103,6 +103,11 @@
       held = ready[key] ? key : '';
       return held ? ready[key].url : null;
     },
+    // Copia completa de la que suena, descargada por el reproductor.
+    adopt: function (key, blob) {
+      if (active && active.key === key) abort();
+      if (!ready[key]) ready[key] = { url: root.URL.createObjectURL(blob), size: blob.size };
+    },
     // La copia local no sirvió.
     drop: function (key) {
       if (held === key) held = '';

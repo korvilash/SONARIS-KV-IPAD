@@ -1054,3 +1054,85 @@ test('jumping while paused moves the position at once', () => {
   assert.equal(fixture.player.getPlaybackState().positionSeconds, 120);
   assert.equal(fixture.element('full-elapsed').textContent, '2:00');
 });
+
+// Una conversión a medias manda la canción desde el principio: se sigue con la copia entera.
+function converting(status, size) {
+  const asked = [];
+  const adopted = {};
+  let finish;
+  const fixture = createPlayer(undefined, undefined, {
+    SonarisPreload: {
+      take: (key) => adopted[key] || null,
+      adopt: (key) => { adopted[key] = 'blob:whole'; },
+      drop() {}, sync() {}, hold() {}, clear() {}
+    },
+    fetch(url, options) {
+      asked.push(options && options.headers ? 'trozo' : 'entera');
+      const first = options && options.headers;
+      return Promise.resolve({
+        ok: true,
+        status: first ? status : 200,
+        headers: { get: () => 'audio/aac' },
+        blob: () => new Promise((resolve) => { finish = () => resolve({ size }); })
+      });
+    }
+  });
+  fixture.context.SonarisQuality.update({ mode: 'aac' });
+  const settle = async () => {
+    for (let i = 0; i < 6; i += 1) await Promise.resolve();
+    if (finish) finish();
+    for (let i = 0; i < 6; i += 1) await Promise.resolve();
+  };
+  const loaded = () => fixture.streamRequests.filter((item) => typeof item === 'string');
+  return { fixture, asked, settle, loaded };
+}
+const wholeSize = 300 * 256 * 125;
+
+test('a song still being converted continues from the complete copy at the same point', async () => {
+  const { fixture, asked, settle, loaded } = converting(200, wholeSize);
+  fixture.playTrack(jumpSong);
+  fixture.tick(7);
+  await settle();
+  assert.equal(loaded().at(-1), 'blob:whole');
+  fixture.media.metadata();
+  assert.equal(fixture.audio.currentTime, 7);
+  assert.equal(fixture.media.state(), 'PLAYING');
+  assert.deepEqual(asked, ['trozo']);
+});
+
+test('an already converted song is left alone', async () => {
+  const { fixture, asked, settle, loaded } = converting(206, 2);
+  fixture.playTrack(jumpSong);
+  await settle();
+  assert.equal(loaded().length, 1);
+  assert.deepEqual(asked, ['trozo']);
+});
+
+test('a jump that starts a new conversion also ends on the complete copy', async () => {
+  const { fixture, asked, settle, loaded } = converting(206, wholeSize);
+  fixture.playTrack(jumpSong);
+  await settle();
+  fixture.tick(10);
+  fixture.player.seekToPosition(120);
+  await settle();
+  await settle();
+  assert.equal(loaded().at(-1), 'blob:whole');
+  assert.deepEqual(asked, ['trozo', 'trozo', 'entera']);
+  fixture.media.metadata();
+  assert.equal(fixture.audio.currentTime, 120);
+});
+
+test('the complete copy does not start a paused song, and a cut one is ignored', async () => {
+  const paused = converting(200, wholeSize);
+  paused.fixture.playTrack(jumpSong);
+  paused.fixture.tick(5);
+  paused.fixture.player.pause();
+  await paused.settle();
+  assert.equal(paused.loaded().at(-1), 'blob:whole');
+  assert.equal(paused.fixture.media.state(), 'PAUSED');
+
+  const cut = converting(200, 1000);
+  cut.fixture.playTrack(jumpSong);
+  await cut.settle();
+  assert.equal(cut.loaded().length, 1);
+});

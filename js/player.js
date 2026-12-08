@@ -550,6 +550,55 @@
     return currentApi.streamUrl(trackId, params);
   }
 
+  // Mientras Navidrome convierte una canción dice que no admite saltos y la manda
+  // siempre desde el principio. Safari vuelve a pedir datos a media canción y pegaba
+  // ese principio donde iba: la música se reiniciaba mientras la barra y la letra
+  // seguían. Si al cargar aún se está convirtiendo, se descarga entera y se sigue
+  // con esa copia.
+  var settling = null;
+  var settled = '';
+
+  function stopSettling() {
+    if (settling && settling.controller) settling.controller.abort();
+    settling = null;
+  }
+
+  function wholeSong(response) {
+    var type = (response.headers && response.headers.get('content-type')) || '';
+    if (!response.ok || /json|xml|text/i.test(type)) throw new Error('Respuesta sin audio');
+    return response.blob();
+  }
+
+  function settleStream() {
+    var track = currentTrack;
+    var source = currentSource();
+    var key = preloadKey(track, source);
+    if (settling && settling.key !== key) stopSettling();
+    if (!Preload || !root.fetch || !source.transcoded || localKey || wireless() || settling || settled === key) return;
+    var task = { key: key, controller: root.AbortController ? new root.AbortController() : null };
+    var signal = task.controller ? task.controller.signal : undefined;
+    var url = streamAddress(track.id, source, 0);
+    settling = task;
+    root.fetch(url, { headers: { Range: 'bytes=0-1' }, signal: signal }).then(function (response) {
+      // Sin 206 la respuesta es la canción entera, según se va convirtiendo.
+      if (response.status !== 206) return wholeSong(response);
+      // Ya convertida: solo molesta si suena una conversión empezada a media canción.
+      return streamOffset ? root.fetch(url, { signal: signal }).then(wholeSong) : null;
+    }).then(function (blob) {
+      if (settling !== task) return;
+      settling = null;
+      // Una copia mucho más corta de lo esperado está cortada.
+      if (!blob || blob.size < estimatedBytes(track, source) * 0.4) return;
+      if (currentTrack !== track || !loaded || audio.ended || localKey || wireless() ||
+          preloadKey(track, currentSource()) !== key) return;
+      settled = key;
+      Preload.adopt(key, blob);
+      loadAudio(positionSeconds, !audio.paused || wantsPlaying);
+    }).catch(function () {
+      if (settling === task) settling = null;
+    });
+  }
+
   // startAt en segundos. Una transcodificación nueva no admite saltos por rangos,
   // así que se pide al servidor que empiece en ese punto (timeOffset).
   function loadAudio(startAt, autoplay) {
@@ -575,6 +624,7 @@
     clearResumeWatchdog();
     audio.preload = 'auto';
     audio.src = local || streamAddress(currentTrack.id, source, streamOffset);
+    settleStream();
     showSourceLabel();
     if (!autoplay) {
       audio.load();
@@ -837,6 +887,8 @@
     resumedFrom = 0;
     retryCount = 0;
     streamOffset = 0;
+    settled = '';
+    stopSettling();
     sourceList = Quality.sources(track, canPlayType);
     sourceIndex = 0;
     if (track.id && (!recentTracks.length || recentTracks[0].id !== track.id)) {
@@ -1328,6 +1380,7 @@
     currentApi = null;
     synchronizedPlayback = null;
     recentTracks = [];
+    stopSettling();
     if (Preload) Preload.clear();
     localKey = '';
     sourceList = [];
