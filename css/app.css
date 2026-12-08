@@ -551,3 +551,22 @@ html[data-blocked] body > :not(.device-block):not(script) { display: none !impor
   .full-side { display: flex; grid-column: 2; grid-row: 3; flex-direction: column; gap: .6rem; }
   .full-player[data-pane="art"] .full-side { grid-row: 2 / 4; justify-content: center; }
 }
+
+/* Pantalla de carga mientras se entra sola con la sesión recordada. */
+.boot-splash { display: none; }
+.is-restoring .boot-splash {
+  position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 10000;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  background: #000; color: #d0d0d0;
+}
+.is-restoring #app-shell { visibility: hidden; }
+.boot-splash img {
+  width: 168px; max-width: 40vw; height: auto;
+  animation: boot-pulse 1.6s ease-in-out infinite;
+}
+.boot-splash p { margin: 20px 0 0; font-size: 1rem; letter-spacing: 0.04em; }
+@keyframes boot-pulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.65; transform: scale(0.94); }
+}
+@media (prefers-reduced-motion: reduce) { .boot-splash img { animation: none; } }
