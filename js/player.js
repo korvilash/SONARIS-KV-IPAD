@@ -1332,10 +1332,17 @@
   // acelera o frena un poco (como mucho un 8 %, sin cambiar el tono) hasta alcanzarlo, y solo
   // salta si la diferencia es grande. La posición del anfitrión se extrapola con el reloj local,
   // así se sigue corrigiendo entre una actualización de Listen y la siguiente.
-  var SYNC_DEADBAND = 0.15;
-  var SYNC_SETTLED = 0.05;
-  var SYNC_RATE_MAX = 0.08;
-  var SYNC_GAIN = 0.5;
+  // La medición de la latencia tiene ruido (cientos de ms en datos móviles). Para no cambiar de
+  // velocidad por cada vibración: zona muerta amplia, velocidades fijas, un tiempo mínimo entre
+  // cambios y una referencia que filtra el ruido en vez de seguir cada muestra.
+  var SYNC_START = 0.3;
+  var SYNC_SETTLED = 0.08;
+  var SYNC_RATE_SMALL = 0.04;
+  var SYNC_RATE_BIG = 0.07;
+  var SYNC_RATE_MIN_MS = 2000;
+  var SYNC_SMOOTH = 0.5;
+  var SYNC_ADOPT = 0.6;
+  var lastRateChangeAt = 0;
   var SYNC_PAUSED_TOLERANCE = 0.3;
 
   // Un salto en una conversión reconecta el audio (AAC) y deja unos segundos sin sonido: ahí solo
@@ -1354,8 +1361,19 @@
   }
 
   function setSyncRate(rate) {
-    if (audio.playbackRate === rate) return;
+    if ((audio.playbackRate || 1) === rate) return;
+    lastRateChangeAt = Date.now();
     try { audio.playbackRate = rate; } catch (error) { /* Sin cambio de velocidad en este navegador. */ }
+  }
+
+  // Nueva medida de la posición del anfitrión. Si solo difiere un poco de lo esperado es ruido de la
+  // red: la referencia se acerca poco a poco. Si difiere mucho es un cambio real y se adopta entera.
+  function updateSyncRef(position, playing) {
+    if (syncRef && syncRef.playing && playing) {
+      var gap = position - hostPosition();
+      if (Math.abs(gap) <= SYNC_ADOPT) position = hostPosition() + gap * SYNC_SMOOTH;
+    }
+    syncRef = { position: position, at: Date.now(), playing: playing };
   }
 
   function endSync() {
@@ -1380,11 +1398,17 @@
       }
       return;
     }
-    if (size < (audio.playbackRate === 1 ? SYNC_DEADBAND : SYNC_SETTLED)) {
-      setSyncRate(1);
-      return;
+    var rate = audio.playbackRate || 1;
+    var wanted = 1;
+    if (rate === 1) {
+      if (size >= SYNC_START) wanted = 1 + (drift > 0 ? 1 : -1) * (size > 1 ? SYNC_RATE_BIG : SYNC_RATE_SMALL);
+    } else if (size > SYNC_SETTLED && (drift > 0) === (rate > 1)) {
+      // Sigue corrigiendo hasta quedar casi igualado.
+      wanted = 1 + (drift > 0 ? 1 : -1) * (size > 1 ? SYNC_RATE_BIG : SYNC_RATE_SMALL);
     }
-    setSyncRate(1 + Math.max(-SYNC_RATE_MAX, Math.min(SYNC_RATE_MAX, drift * SYNC_GAIN)));
+    // Volver a la velocidad normal es inmediato; empezar o cambiar de ritmo espera un poco.
+    if (wanted !== 1 && wanted !== rate && Date.now() - lastRateChangeAt < SYNC_RATE_MIN_MS) return;
+    setSyncRate(wanted);
   }
 
   function clampToTrack(target) {
@@ -1433,7 +1457,7 @@
     // Aquí la canción acabó un poco antes: play() la empezaría de nuevo. Se espera al anfitrión.
     if (loaded && audio.ended && shouldPlay && duration && targetPositionSeconds >= duration - 5) return;
     // Reconectando: el reintento ya pedirá el punto nuevo.
-    syncRef = { position: targetPositionSeconds, at: Date.now(), playing: Boolean(shouldPlay) };
+    updateSyncRef(targetPositionSeconds, Boolean(shouldPlay));
     if (retryTimer !== null) {
       positionSeconds = targetPositionSeconds;
       setPlayingState(Boolean(shouldPlay));

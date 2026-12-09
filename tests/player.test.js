@@ -1168,7 +1168,7 @@ test('pressing play after the last track ended starts a fresh scrobble session',
   assert.equal(fixture.player.getCurrentTrack().id, 'song-1');
 });
 
-test('a Ritmo guest catches up by speeding up a little and only jumps when far behind', () => {
+test('a Ritmo guest catches up by changing speed a little, and only jumps when far behind', () => {
   const fixture = createPlayer();
   const api = {
     streamUrl(id) { return 'https://music.example.test/rest/stream.view?id=' + id; },
@@ -1180,24 +1180,58 @@ test('a Ritmo guest catches up by speeding up a little and only jumps when far b
   if (fixture.media.metadata) fixture.media.metadata();
   fixture.media.at(20);
   const jumps = fixture.seekCalls.length;
-  // El anfitrión va 0,5 s por delante: acelera, no salta.
-  fixture.player.setSynchronizedPlayback(track, api, 20.5, true);
+  // El anfitrión va 0,8 s por delante de forma sostenida: acelera un poco, sin saltar.
+  fixture.player.setSynchronizedPlayback(track, api, 20.8, true);
   assert.equal(fixture.seekCalls.length, jumps);
   assert.ok(fixture.media.rate() > 1 && fixture.media.rate() <= 1.08, String(fixture.media.rate()));
-  // Alcanzado, vuelve a la velocidad normal.
-  fixture.media.at(20.5);
+  // Alcanzado, vuelve a la velocidad normal enseguida.
+  fixture.media.at(20.8);
   assert.equal(fixture.media.rate(), 1);
-  // Si va por detrás, frena.
-  fixture.player.setSynchronizedPlayback(track, api, 20.2, true);
+  // Si va por detrás, frena (pasado el tiempo mínimo entre cambios).
+  fixture.advanceClock(3000);
+  fixture.player.setSynchronizedPlayback(track, api, 19.9, true);
   assert.ok(fixture.media.rate() < 1 && fixture.media.rate() >= 0.92, String(fixture.media.rate()));
   // Mucha diferencia: salto de verdad, a la velocidad normal.
+  fixture.advanceClock(3000);
   fixture.player.setSynchronizedPlayback(track, api, 120, true);
   assert.equal(fixture.seekCalls.at(-1), 120);
   assert.equal(fixture.media.rate(), 1);
   // Al salir de la sala termina el seguimiento.
-  fixture.player.setSynchronizedPlayback(track, api, 120.5, true);
+  fixture.player.setSynchronizedPlayback(track, api, 120.8, true);
   fixture.player.setPlaybackLocked(false);
   assert.equal(fixture.media.rate(), 1);
+});
+
+test('network noise in the host position does not make a guest change speed all the time', () => {
+  const fixture = createPlayer();
+  const api = {
+    streamUrl(id) { return 'https://music.example.test/rest/stream.view?id=' + id; },
+    scrobble() { return Promise.resolve(); }
+  };
+  const track = { id: 'song-ritmo', title: 'Shared track', duration: 900 };
+  let seed = 11;
+  const random = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+  let elapsed = 0;
+  const host = () => 100 + elapsed;
+  fixture.player.setPlaybackLocked(true);
+  fixture.player.setSynchronizedPlayback(track, api, host(), true);
+  if (fixture.media.metadata) fixture.media.metadata();
+  let position = host();
+  fixture.media.at(position);
+  let changes = 0;
+  let last = 1;
+  const jumps = fixture.seekCalls.length;
+  for (let step = 1; step <= 480; step += 1) {
+    fixture.advanceClock(250);
+    elapsed += 0.25;
+    position += 0.25 * fixture.media.rate();
+    fixture.media.at(position);
+    // Cada 8 s llega la posición del anfitrión con ±0,4 s de ruido de red.
+    if (step % 32 === 0) fixture.player.setSynchronizedPlayback(track, api, host() + (random() * 2 - 1) * 0.4, true);
+    if (fixture.media.rate() !== last) { changes += 1; last = fixture.media.rate(); }
+  }
+  assert.ok(changes <= 2, 'rate changes: ' + changes);
+  assert.equal(fixture.seekCalls.length, jumps);
 });
 
 test('a Ritmo guest paused by the host is placed exactly, and resumes at the host position', () => {
