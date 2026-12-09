@@ -1351,7 +1351,10 @@
     var source = currentSource();
     return Boolean(source && source.transcoded && !(typeof localKey !== 'undefined' && localKey));
   }
-  function syncHard() { return syncExpensive() ? 3 : 1.2; }
+  // iOS estira el audio al cambiar la velocidad y se oye como cortes y temblor: aquí solo se
+  // corrige con saltos, y se tolera media diferencia pequeña antes que ensuciar el sonido.
+  var SYNC_USE_RATE = false;
+  function syncHard() { return syncExpensive() ? 3 : 1.5; }
   function syncCooldown() { return syncExpensive() ? 8000 : 3000; }
   var syncRef = null;
   var lastHardSeekAt = 0;
@@ -1396,6 +1399,10 @@
         trackHadSeek = true;
         seekMedia(clampToTrack(hostPosition()));
       }
+      return;
+    }
+    if (!SYNC_USE_RATE) {
+      setSyncRate(1);
       return;
     }
     var rate = audio.playbackRate || 1;
