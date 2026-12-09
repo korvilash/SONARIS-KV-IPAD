@@ -53,6 +53,7 @@ function createPlayer(lyricsService, localStorage, extra) {
     state() { return state; },
     at(seconds) { position = seconds; events.timeupdate(); },
     end() { position = audio.duration; events.ended(); },
+    rate() { return audio.playbackRate === undefined ? 1 : audio.playbackRate; },
     // Un <audio> real queda en pausa al terminar; play() dispara además el evento «play».
     finish() { position = audio.duration; state = 'PAUSED'; events.ended(); },
     playEvent() { if (events.play) events.play(); },
@@ -1165,4 +1166,75 @@ test('pressing play after the last track ended starts a fresh scrobble session',
   fixture.media.playEvent();
   assert.equal(fixture.streamRequests.length, opens + 1, 'the track is loaded again');
   assert.equal(fixture.player.getCurrentTrack().id, 'song-1');
+});
+
+test('a Ritmo guest catches up by speeding up a little and only jumps when far behind', () => {
+  const fixture = createPlayer();
+  const api = {
+    streamUrl(id) { return 'https://music.example.test/rest/stream.view?id=' + id; },
+    scrobble() { return Promise.resolve(); }
+  };
+  const track = { id: 'song-ritmo', title: 'Shared track', duration: 300 };
+  fixture.player.setPlaybackLocked(true);
+  fixture.player.setSynchronizedPlayback(track, api, 20, true);
+  if (fixture.media.metadata) fixture.media.metadata();
+  fixture.media.at(20);
+  const jumps = fixture.seekCalls.length;
+  // El anfitrión va 0,5 s por delante: acelera, no salta.
+  fixture.player.setSynchronizedPlayback(track, api, 20.5, true);
+  assert.equal(fixture.seekCalls.length, jumps);
+  assert.ok(fixture.media.rate() > 1 && fixture.media.rate() <= 1.08, String(fixture.media.rate()));
+  // Alcanzado, vuelve a la velocidad normal.
+  fixture.media.at(20.5);
+  assert.equal(fixture.media.rate(), 1);
+  // Si va por detrás, frena.
+  fixture.player.setSynchronizedPlayback(track, api, 20.2, true);
+  assert.ok(fixture.media.rate() < 1 && fixture.media.rate() >= 0.92, String(fixture.media.rate()));
+  // Mucha diferencia: salto de verdad, a la velocidad normal.
+  fixture.player.setSynchronizedPlayback(track, api, 120, true);
+  assert.equal(fixture.seekCalls.at(-1), 120);
+  assert.equal(fixture.media.rate(), 1);
+  // Al salir de la sala termina el seguimiento.
+  fixture.player.setSynchronizedPlayback(track, api, 120.5, true);
+  fixture.player.setPlaybackLocked(false);
+  assert.equal(fixture.media.rate(), 1);
+});
+
+test('a Ritmo guest paused by the host is placed exactly, and resumes at the host position', () => {
+  const fixture = createPlayer();
+  const api = {
+    streamUrl(id) { return 'https://music.example.test/rest/stream.view?id=' + id; },
+    scrobble() { return Promise.resolve(); }
+  };
+  const track = { id: 'song-ritmo', title: 'Shared track', duration: 300 };
+  fixture.player.setPlaybackLocked(true);
+  fixture.player.setSynchronizedPlayback(track, api, 20, true);
+  if (fixture.media.metadata) fixture.media.metadata();
+  fixture.media.at(23);
+  // El anfitrión pausó en 21: el invitado ya iba 2 s por delante, se coloca en el punto exacto.
+  fixture.player.setSynchronizedPlayback(track, api, 21, false);
+  assert.equal(fixture.media.state(), 'PAUSED');
+  assert.equal(fixture.seekCalls.at(-1), 21);
+  // Al reanudar el anfitrión, el invitado ya está donde toca antes de sonar.
+  fixture.player.setSynchronizedPlayback(track, api, 21.4, true);
+  assert.equal(fixture.seekCalls.at(-1), 21.4);
+  assert.equal(fixture.media.state(), 'PLAYING');
+});
+
+test('a guest on a converted stream does not jump again until the wait has passed', () => {
+  const fixture = guest('aac');
+  fixture.sync(75);
+  fixture.media.metadata();
+  fixture.media.at(75);
+  fixture.advanceClock(3000);
+  fixture.sync(200);
+  assert.equal(requestedParams(fixture).length, 2);
+  // Otro salto grande enseguida: se espera, porque cada salto reconecta el audio.
+  fixture.advanceClock(1000);
+  fixture.sync(260);
+  assert.equal(requestedParams(fixture).length, 2);
+  // Pasada la espera, sí.
+  fixture.advanceClock(9000);
+  fixture.sync(280);
+  assert.equal(requestedParams(fixture).length, 3);
 });

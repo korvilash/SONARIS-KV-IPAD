@@ -934,6 +934,8 @@
     // Sin sesión (aún no se ha reproducido nada o ya se desconectó) no hay de dónde pedir el audio.
     if (!track || !currentApi) return;
     prepareTrack(track, syncState);
+    syncRef = syncState ? { position: syncState.positionSeconds, at: syncState.createdAt || Date.now(), playing: syncState.isPlaying } : null;
+    setSyncRate(1);
     // Un invitado parado no descarga nada: se pedirá cuando toque reproducir.
     if (held && syncState) {
       loadToken += 1;
@@ -1298,6 +1300,7 @@
     // Entrar en una sala es pedir música: no hereda una parada anterior.
     if (locked && !playbackLocked) held = false;
     playbackLocked = Boolean(locked);
+    if (!playbackLocked) endSync();
     paintLocks();
   }
 
@@ -1321,6 +1324,70 @@
     if (!loaded || !reloading || !wantsPlaying) return false;
     var elapsed = (Date.now() - loadStartedAt) / 1000;
     return elapsed < 20 && Math.abs(target - loadStartAt - elapsed) <= 10;
+  }
+
+  // Seguimiento del anfitrión (Ritmo). En vez de saltar cada vez que hay diferencia, el invitado
+  // acelera o frena un poco (como mucho un 8 %, sin cambiar el tono) hasta alcanzarlo, y solo
+  // salta si la diferencia es grande. La posición del anfitrión se extrapola con el reloj local,
+  // así se sigue corrigiendo entre una actualización de Listen y la siguiente.
+  var SYNC_DEADBAND = 0.15;
+  var SYNC_SETTLED = 0.05;
+  var SYNC_RATE_MAX = 0.08;
+  var SYNC_GAIN = 0.5;
+  var SYNC_PAUSED_TOLERANCE = 0.3;
+
+  // Un salto en una conversión reconecta el audio (AAC) y deja unos segundos sin sonido: ahí solo
+  // se salta con mucha diferencia y se deja tiempo entre un salto y otro.
+  function syncExpensive() {
+    var source = currentSource();
+    return Boolean(source && source.transcoded && !(typeof localKey !== 'undefined' && localKey));
+  }
+  function syncHard() { return syncExpensive() ? 3 : 1.2; }
+  function syncCooldown() { return syncExpensive() ? 8000 : 3000; }
+  var syncRef = null;
+  var lastHardSeekAt = 0;
+
+  function hostPosition() {
+    return syncRef.position + (syncRef.playing ? (Date.now() - syncRef.at) / 1000 : 0);
+  }
+
+  function setSyncRate(rate) {
+    if (audio.playbackRate === rate) return;
+    try { audio.playbackRate = rate; } catch (error) { /* Sin cambio de velocidad en este navegador. */ }
+  }
+
+  function endSync() {
+    syncRef = null;
+    setSyncRate(1);
+  }
+
+  function followHost() {
+    if (!syncRef || !loaded || !currentTrack || retryTimer !== null || held) return;
+    if (!syncRef.playing || audio.paused) {
+      setSyncRate(1);
+      return;
+    }
+    var drift = hostPosition() - currentPosition();
+    var size = Math.abs(drift);
+    if (size > syncHard()) {
+      setSyncRate(1);
+      if (Date.now() - lastHardSeekAt > syncCooldown() && !loadingNear(hostPosition())) {
+        lastHardSeekAt = Date.now();
+        trackHadSeek = true;
+        seekMedia(clampToTrack(hostPosition()));
+      }
+      return;
+    }
+    if (size < (audio.playbackRate === 1 ? SYNC_DEADBAND : SYNC_SETTLED)) {
+      setSyncRate(1);
+      return;
+    }
+    setSyncRate(1 + Math.max(-SYNC_RATE_MAX, Math.min(SYNC_RATE_MAX, drift * SYNC_GAIN)));
+  }
+
+  function clampToTrack(target) {
+    var length = getDuration();
+    return length ? Math.min(target, Math.max(0, length - 1)) : target;
   }
 
   function setSynchronizedQueue(tracks) {
@@ -1364,18 +1431,35 @@
     // Aquí la canción acabó un poco antes: play() la empezaría de nuevo. Se espera al anfitrión.
     if (loaded && audio.ended && shouldPlay && duration && targetPositionSeconds >= duration - 5) return;
     // Reconectando: el reintento ya pedirá el punto nuevo.
-    if (retryTimer !== null) positionSeconds = targetPositionSeconds;
-    else if (Math.abs(positionSeconds - targetPositionSeconds) > 2 && !loadingNear(targetPositionSeconds)) {
+    syncRef = { position: targetPositionSeconds, at: Date.now(), playing: Boolean(shouldPlay) };
+    if (retryTimer !== null) {
+      positionSeconds = targetPositionSeconds;
+      setPlayingState(Boolean(shouldPlay));
+      return;
+    }
+    var wasPlaying = loaded && !audio.paused;
+    if (!shouldPlay) {
+      setSyncRate(1);
+      setPlayingState(false);
+    }
+    // Parado, o a punto de reanudar, el salto no se oye: se coloca en el punto exacto antes de sonar.
+    if ((!shouldPlay || !wasPlaying) &&
+        Math.abs(positionSeconds - targetPositionSeconds) > SYNC_PAUSED_TOLERANCE &&
+        !loadingNear(targetPositionSeconds)) {
       trackHadSeek = true;
-      var target = duration ? Math.min(targetPositionSeconds, Math.max(0, duration - 1)) : targetPositionSeconds;
+      var target = clampToTrack(targetPositionSeconds);
       if (!loaded || reloading) positionSeconds = target;
       if (loaded) seekMedia(target);
+      positionSeconds = target;
     }
-    setPlayingState(Boolean(shouldPlay));
+    if (shouldPlay) setPlayingState(true);
+    followHost();
   }
 
   function stop() {
     playbackGeneration += 1;
+    syncRef = null;
+    setSyncRate(1);
     loadToken += 1;
     if (retryTimer !== null) root.clearTimeout(retryTimer);
     retryTimer = null;
@@ -1486,6 +1570,7 @@
     var position = currentPosition();
     var duration = getDuration();
     updateProgress(position, duration);
+    followHost();
     // El límite de reanudaciones es por cortes seguidos, no por canción.
     if (resumeAttempts && position - resumedFrom > 30) resumeAttempts = 0;
     if (Media) Media.setPosition(position, duration);

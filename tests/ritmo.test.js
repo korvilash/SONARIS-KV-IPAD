@@ -115,28 +115,66 @@ test('a guest adds half the round trip to the host position', async () => {
   assert.equal(player.position, 12.3);
 });
 
-test('after correcting the position a guest does not jump again while the audio catches up', async () => {
-  let reply = view('guest', { currentTrack: { trackId: 't1' }, isPlaying: true, positionMs: 10000 });
-  const { service, player, clock } = create(() => Promise.resolve(reply));
+function createTimed(reply, player = createPlayer()) {
+  const calls = [];
+  const intervals = [];
+  const timeouts = [];
+  const clock = { value: 1000000 };
+  const service = Ritmo.create({
+    username: 'me',
+    player,
+    now: () => clock.value,
+    api: { serverUrl: 'https://music.example.test', getSong: (id) => Promise.resolve({ id }), getPlaylists: () => Promise.resolve([]) },
+    listen: {
+      isConfigured: () => true,
+      ritmo(change) {
+        calls.push(change || null);
+        if (!change) return Promise.resolve({ invites: [] });
+        return reply(change, clock);
+      }
+    },
+    setInterval: (callback) => { intervals.push(callback); return intervals.length; },
+    clearInterval() {},
+    setTimeout: (callback) => { timeouts.push(callback); return timeouts.length; },
+    clearTimeout() {}
+  });
+  return { service, calls, intervals, timeouts, player, clock };
+}
+
+test('a guest asks Listen to hold the request, chains the next one and discounts the held time', async () => {
+  const { service, calls, timeouts, player, clock } = createTimed((change, time) => {
+    time.value += change.hold ? 5400 : 200;
+    return Promise.resolve(view('guest', {
+      rev: 7, heldMs: change.hold ? 5000 : 0,
+      currentTrack: { trackId: 't1' }, isPlaying: true, positionMs: 10000, positionAgeMs: 100
+    }));
+  });
   await service.joinSession('a3f01c7d');
   await service.poll();
-  assert.equal(player.position, 10);
-  const jumps = [];
-  const original = player.setSynchronizedPlayback;
-  player.setSynchronizedPlayback = function (...args) { jumps.push(args[2]); return original.apply(this, args); };
-  // El audio se queda 4 s por detrás (p. ej. aún reconectando): dentro de la espera no se vuelve a saltar.
-  player.position = 10;
-  reply = view('guest', { currentTrack: { trackId: 't1' }, isPlaying: true, positionMs: 14000 });
-  clock.value += 3000;
+  const syncs = calls.filter((call) => call && call.action === 'sync');
+  assert.equal(syncs[0].since, undefined);
+  assert.deepEqual([syncs.at(-1).since, syncs.at(-1).hold], [7, 8]);
+  // 5400 ms de espera menos 5000 en el servidor: 400 ms de red, 200 de ida. Primera medida: 100 ms.
+  assert.ok(player.position > 10.1 + 0.1 && player.position < 10.5, String(player.position));
+  assert.ok(timeouts.length >= 1, 'the next wait is scheduled right away');
+});
+
+test('the host publishes at once when it pauses, instead of waiting for the next beat', async () => {
+  const player = createPlayer();
+  player.current = { id: 'now' };
+  player.queue = [player.current];
+  player.playing = true;
+  const { service, calls, intervals } = createTimed(() => Promise.resolve(view('host')), player);
+  await service.createSession('Sala');
   await service.poll();
-  assert.deepEqual(jumps, []);
-  // Pasada la espera, sí se corrige.
-  clock.value += 10000;
-  await service.poll();
-  assert.deepEqual(jumps, [14]);
-  // Una diferencia enorme se corrige enseguida.
-  reply = view('guest', { currentTrack: { trackId: 't1' }, isPlaying: true, positionMs: 60000 });
-  clock.value += 1000;
-  await service.poll();
-  assert.deepEqual(jumps, [14, 60]);
+  const before = calls.filter((call) => call && call.playback).length;
+  const watch = intervals.at(-1);
+  watch();
+  assert.equal(calls.filter((call) => call && call.playback).length, before, 'nothing changed: no new publish');
+  player.playing = false;
+  watch();
+  await new Promise((resolve) => setImmediate(resolve));
+  const published = calls.filter((call) => call && call.playback);
+  assert.equal(published.length, before + 1);
+  assert.equal(published.at(-1).playback.isPlaying, false);
 });
