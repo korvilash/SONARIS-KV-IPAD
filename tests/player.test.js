@@ -1238,3 +1238,19 @@ test('a guest on a converted stream does not jump again until the wait has passe
   fixture.sync(280);
   assert.equal(requestedParams(fixture).length, 3);
 });
+
+test('the play state listener reports pauses and resumes so lists can mark the playing song', () => {
+  const fixture = createPlayer();
+  const states = [];
+  const api = {
+    streamUrl(id) { return 'https://music.example.test/rest/stream.view?id=' + id; },
+    scrobble() { return Promise.resolve(); }
+  };
+  fixture.player.setPlayStateListener((playing) => states.push(playing));
+  fixture.player.play({ id: 'song-1', title: 'One', duration: 180 }, api);
+  states.length = 0;
+  fixture.player.toggle();
+  assert.equal(states.at(-1), false);
+  fixture.player.toggle();
+  assert.equal(states.at(-1), true);
+});

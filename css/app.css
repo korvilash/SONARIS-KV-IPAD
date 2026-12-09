@@ -612,3 +612,20 @@ img.lyric-share-image:not([src]), canvas.lyric-share-image:not([width]) { visibi
   .lyric-share-card .lyric-share-formats { grid-row: 4; }
   .lyric-share-card .lyric-share-status { grid-row: auto; }
 }
+
+/* ---- Canción sonando: se reconoce de un vistazo al volver a un álbum o a una playlist ---- */
+.playing-eq { display: inline-flex; width: 18px; height: 18px; align-items: flex-end; justify-content: center; gap: 3px; }
+.playing-eq i { display: block; width: 4px; height: 100%; border-radius: 2px; background: var(--accent); transform: scaleY(.3); transform-origin: bottom; animation: playing-eq 1s ease-in-out infinite; }
+.playing-eq i:nth-child(2) { animation-duration: .75s; animation-delay: -.4s; }
+.playing-eq i:nth-child(3) { animation-duration: 1.2s; animation-delay: -.7s; }
+@keyframes playing-eq { 0%, 100% { transform: scaleY(.3); } 50% { transform: scaleY(1); } }
+/* En pausa las barras quedan quietas: se ve cuál es, pero que no suena. */
+.track-row.is-paused .playing-eq i { animation: none; transform: scaleY(.45); opacity: .8; }
+@media (prefers-reduced-motion: reduce) { .playing-eq i { animation: none; transform: scaleY(.7); } }
+.track-row { position: relative; padding-left: 10px; }
+.track-row.is-playing { border-radius: 12px; background: linear-gradient(90deg, rgba(var(--tone), .3), rgba(var(--tone), .08) 85%); box-shadow: inset 0 0 0 1px rgba(var(--tone), .4); }
+.track-row.is-playing::before { position: absolute; top: 9px; bottom: 9px; left: 0; width: 4px; border-radius: 0 3px 3px 0; background: var(--accent); content: ""; }
+.track-row.is-playing .track-title-link { color: var(--accent); font-weight: 800; }
+/* No hay hueco para el indicador: las barras se ponen sobre la portada. */
+.track-row.is-playing .playing-indicator { position: absolute; top: 50%; left: 10px; z-index: 1; display: flex; width: 48px; height: 48px; align-items: center; justify-content: center; border-radius: 8px; background: rgba(0, 0, 0, .55); transform: translateY(-50%); pointer-events: none; }
+@media (min-width: 700px) { .track-row.is-playing .playing-indicator { width: 52px; height: 52px; } }

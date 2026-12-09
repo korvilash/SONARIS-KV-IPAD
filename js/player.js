@@ -46,6 +46,7 @@
   var positionSeconds = 0;
   var queueListener = null;
   var playbackListener = null;
+  var playStateListener = null;
   var lyricsListener = null;
   var contextHandler = null;
   var recentTracks = [];
@@ -122,6 +123,7 @@
       button.setAttribute('aria-label', isPlaying ? 'Pausar' : 'Reproducir');
       button.setAttribute('title', isPlaying ? 'Pausar' : 'Reproducir');
     });
+    if (playStateListener) playStateListener(Boolean(isPlaying));
   }
 
   function currentSource() { return sourceList[sourceIndex] || null; }
@@ -1734,6 +1736,8 @@
     setShuffle: setShuffle,
     cycleRepeat: cycleRepeat,
     setQueueListener: function (listener) { queueListener = listener; notifyQueue(); },
+    // Avisa al pausar o reanudar, para que la lista muestre si la canción marcada suena o está en pausa.
+    setPlayStateListener: function (listener) { playStateListener = listener; },
     setPlaybackListener: function (listener) { playbackListener = listener; notifyPlayback(); },
     setLyricsListener: function (listener) { lyricsListener = listener; notifyLyrics(); },
     getLyricsState: function () {
