@@ -187,6 +187,23 @@ test('a Listen token for a different Navidrome identity cannot be configured', a
   assert.equal(fixture.requests.some((request) => request.url.endsWith('/api/v1/scrobbles')), false);
 });
 
+test('switching Navidrome account stops using the previous account token', async () => {
+  let username = 'listener';
+  const fixture = createListen({
+    fetch() {
+      return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({
+        navidrome_server: 'https://music.example.test', navidrome_username: username
+      }) });
+    }
+  });
+  await fixture.listen.setIdentity('https://music.example.test', 'Listener');
+  await fixture.listen.configure('https://listen.example.test', 'first-token', false);
+  await fixture.listen.setIdentity(null, null);
+  await fixture.listen.setIdentity('https://music.example.test', 'other');
+  assert.equal(fixture.listen.isConfigured(), false);
+  assert.equal(fixture.listen.getStatus().error, '');
+});
+
 test('registration uses the active Navidrome identity and persists the issued token when requested', async () => {
   const fixture = createListen({
     fetch(url) {

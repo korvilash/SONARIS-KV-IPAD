@@ -22,12 +22,19 @@ function response(status, data, text) {
 test('LRC parser handles offsets and multiple timestamps and finds the active line', () => {
   const lines = Lyrics.parseLrc('[offset:1000]\n[00:01.00][00:03.5]First\n[00:05.00]Second');
   assert.deepEqual(lines, [
-    { time: 2, text: 'First' },
-    { time: 4.5, text: 'First' },
-    { time: 6, text: 'Second' }
+    { time: 0, text: 'First' },
+    { time: 2.5, text: 'First' },
+    { time: 4, text: 'Second' }
   ]);
-  assert.equal(Lyrics.activeLine(lines, 4), 0);
-  assert.equal(Lyrics.activeLine(lines, 5), 1);
+  assert.equal(Lyrics.activeLine(lines, 2), 0);
+  assert.equal(Lyrics.activeLine(lines, 4), 2);
+});
+
+test('titles that only look decorated keep all their words', () => {
+  assert.equal(Lyrics.bareTitle('10 ft. Tall'), '10 ft tall');
+  assert.equal(Lyrics.bareTitle('Love - Monotony'), 'love monotony');
+  assert.equal(Lyrics.bareTitle('Song ft. Someone'), 'song');
+  assert.equal(Lyrics.parseLrc('[00:10.00]x\n[offset:+1000]')[0].time, 9);
 });
 
 test('server lyrics are the fallback when LRCLIB does not have the song', async () => {

@@ -93,6 +93,28 @@ test('with an open queue the host accepts requests by itself and publishes the n
   assert.equal(calls.at(-1).action, 'leave');
 });
 
+test('an open queue gives up on a song Navidrome cannot provide', async () => {
+  let pending = [{ requestId: 'r1', trackId: 'gone', addedBy: 'bob' }];
+  const resolved = [];
+  const player = createPlayer();
+  const service = Ritmo.create({
+    username: 'me', player, setInterval: () => 1, clearInterval() {},
+    api: { serverUrl: 'https://music.example.test', getSong: () => Promise.reject(new Error('no')) },
+    listen: {
+      isConfigured: () => true,
+      ritmo(change) {
+        if (!change) return Promise.resolve({ invites: [] });
+        if (change.action === 'resolve') { resolved.push(change.accepted); pending = []; }
+        return Promise.resolve(view('host', { queueMode: 'open', requests: pending }));
+      }
+    }
+  });
+  await service.createSession('Sala');
+  for (let turn = 0; turn < 10; turn += 1) await service.poll();
+  assert.deepEqual(resolved, [false]);
+  await service.close();
+});
+
 test('deletes only its own playlists left by older versions', async () => {
   const { deleted } = create(() => Promise.resolve({}), createPlayer(), [
     { id: 'mine', name: '__sonaris_ritmo_v1_a3f01c7d__', owner: 'me' },

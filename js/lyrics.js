@@ -69,8 +69,10 @@
   function bareTitle(value) {
     return fold(String(value || '')
       .replace(/[(\[](feat|ft|featuring|with|con)\b[^)\]]*[)\]]/gi, '')
-      .replace(/\s*[(\[\-]\s*(\d{4}\s*)?(remaster(ed)?|mono|stereo|album version|single version|radio edit|bonus track)[^)\]]*[)\]]?/gi, '')
-      .replace(/\s+(feat|ft)\.? .*/i, ''));
+      .replace(/\s*[(\[\-]\s*(\d{4}\s*)?(remaster(ed|izado|izada)?|mono|stereo|album version|single version|radio edit|bonus track)\b[^)\]]*[)\]]?/gi, '')
+      .replace(/\s+feat\.? .*/i, '')
+      // «ft» tras un número son pies: «10 ft. Tall».
+      .replace(/([^\d\s])\s+ft\.? .*/i, '$1'));
   }
 
   function mainArtist(value) {
@@ -111,12 +113,13 @@
   function parseLrc(value) {
     var lines = [];
     var offset = 0;
-    String(value || '').split(/\r?\n/).forEach(function (line) {
-      var offsetMatch = line.match(/^\[offset:\s*(-?\d+)\s*\]$/i);
-      if (offsetMatch) {
-        offset = Number(offsetMatch[1]) / 1000;
-        return;
-      }
+    var rows = String(value || '').split(/\r?\n/);
+    // Vale para toda la letra, esté donde esté; en positivo, las líneas salen antes.
+    rows.forEach(function (line) {
+      var offsetMatch = line.match(/^\s*\[offset:\s*([+-]?\d+)\s*\]\s*$/i);
+      if (offsetMatch) offset = Number(offsetMatch[1]) / 1000;
+    });
+    rows.forEach(function (line) {
       var timestamps = [];
       var match;
       var timestampPattern = /\[(\d{1,3}):(\d{1,2})(?:[.:](\d{1,3}))?\]/g;
@@ -124,7 +127,7 @@
         var fraction = match[3] || '';
         var fractionValue = fraction ? Number(fraction) / Math.pow(10, fraction.length) : 0;
         timestamps.push(Math.max(0,
-          Number(match[1]) * 60 + Number(match[2]) + fractionValue + offset));
+          Number(match[1]) * 60 + Number(match[2]) + fractionValue - offset));
       }
       if (!timestamps.length) return;
       var text = line.replace(timestampPattern, '').trim();

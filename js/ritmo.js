@@ -16,6 +16,8 @@
   var JUMP_SECONDS = 0.8;
   var MAX_LATENCY_MS = 1500;
   var INVITE_POLL_MS = 15000;
+  // En cola abierta, intentos de obtener una canción pedida antes de descartarla.
+  var ACCEPT_ATTEMPTS = 5;
 
   function isInternalPlaylist(name) {
     return typeof name === 'string' && name.indexOf(OLD_PREFIX) === 0;
@@ -75,6 +77,8 @@
     var player = options.player;
     var username = options.username || (api && api.username) || '';
     var onChange = options.onChange || function () {};
+    var onNotice = options.onNotice || function () {};
+    var failedAccepts = Object.create(null);
     var setTimer = options.setInterval || function (callback, delay) {
       return root.setInterval(callback, delay);
     };
@@ -272,11 +276,23 @@
       });
     }
 
+    // Una canción que no se puede obtener no debe reintentarse para siempre ni frenar a las demás.
+    function acceptAutomatically(active, item) {
+      return accept(active, item).catch(function () {
+        failedAccepts[item.requestId] = (failedAccepts[item.requestId] || 0) + 1;
+        if (failedAccepts[item.requestId] < ACCEPT_ATTEMPTS || session !== active) return null;
+        delete failedAccepts[item.requestId];
+        return roomCall(active, 'resolve', { requestId: item.requestId, accepted: false }).then(function () {
+          onNotice('No se pudo añadir una canción pedida: no está disponible.');
+        });
+      });
+    }
+
     function hostTick(active) {
       return publish(active).then(function () {
         if (session !== active || room.queueMode !== 'open' || !room.requests.length) return null;
         return room.requests.slice().reduce(function (work, item) {
-          return work.then(function () { return session === active ? accept(active, item) : null; });
+          return work.then(function () { return session === active ? acceptAutomatically(active, item) : null; });
         }, Promise.resolve()).then(function () {
           return session === active ? publish(active) : null;
         });

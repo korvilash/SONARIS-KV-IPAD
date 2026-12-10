@@ -1275,3 +1275,15 @@ test('the play state listener reports pauses and resumes so lists can mark the p
   fixture.player.toggle();
   assert.equal(states.at(-1), true);
 });
+
+test('next on the last track stops the audio and removing a paused track keeps it paused', () => {
+  const fixture = createPlayer();
+  fixture.player.playQueue([{ id: 'a', duration: 200 }, { id: 'b', duration: 200 }], fixture.api, 0);
+  fixture.player.pause();
+  fixture.player.removeFromQueue(0);
+  assert.equal(fixture.player.getCurrentTrack().id, 'b');
+  assert.equal(fixture.player.getPlaybackState().isPlaying, false);
+  fixture.player.resume();
+  fixture.player.next();
+  assert.equal(fixture.player.getPlaybackState().isPlaying, false);
+});

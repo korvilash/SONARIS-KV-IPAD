@@ -71,6 +71,7 @@
   var loadStartAt = 0;
   var loadStartedAt = 0;
   var retryCount = 0;
+  var failedInARow = 0;
   var retryTimer = null;
   var stateListener = null;
   var lastStateAt = 0;
@@ -773,6 +774,19 @@
     if (currentTrack && wantsPlaying) loadAudio(positionSeconds, true);
   }
 
+  // Pasa a la siguiente; tras tres fallos seguidos se para, que no es cosa de una canción.
+  function skipBroken() {
+    var hasNext = queueIndex + 1 < queue.length || (repeat === 'all' && queue.length > 1);
+    if (playbackLocked || !wantsPlaying || !hasNext || failedInARow >= 3) return false;
+    failedInARow += 1;
+    var broken = currentTrack.title || 'Canción sin título';
+    queueIndex = (queueIndex + 1) % queue.length;
+    notifyQueue();
+    startTrack(queue[queueIndex]);
+    if (root.SonarisShell) root.SonarisShell.toast('No se pudo reproducir «' + broken + '»: se pasa a la siguiente');
+    return true;
+  }
+
   function handleAudioError() {
     if (!currentTrack || !loaded) return;
     var code = audio.error ? audio.error.code : 0;
@@ -796,7 +810,7 @@
       sourceIndex += 1;
       setMessage('Probando otro formato (' + currentSource().label + ')…');
       loadAudio(positionSeconds, wantsPlaying);
-    } else {
+    } else if (!skipBroken()) {
       showPlaybackError(new Error('Error de audio ' + code));
     }
   }
@@ -959,6 +973,7 @@
 
   // Quien pide música a mano anula un temporizador ya cumplido.
   function userIntent() {
+    failedInARow = 0;
     setHeld(false);
     if (sleepTimer) sleepTimer.userPlay();
   }
@@ -1018,7 +1033,7 @@
     } else if (repeat === 'all') {
       nextIndex = 0;
     } else {
-      setPlayButton(false);
+      pause();
       setMessage('Reproducción finalizada');
       return;
     }
@@ -1144,7 +1159,12 @@
         return;
       }
       queueIndex = Math.min(index, queue.length - 1);
-      startTrack(queue[queueIndex]);
+      if (loaded && (!audio.paused || wantsPlaying)) {
+        startTrack(queue[queueIndex]);
+      } else {
+        cue(queueIndex);
+        return;
+      }
     }
     notifyQueue();
   }
@@ -1646,6 +1666,7 @@
     if (!loaded) return;
     clearResumeWatchdog();
     retryCount = 0;
+    failedInARow = 0;
     if (sleepTimer && sleepTimer.check()) return;
     setPlayButton(true);
     if (Media) {

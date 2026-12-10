@@ -133,6 +133,7 @@
     var message = node('p', 'tool-message', 'Arrastra ≡ para mover cada canción.');
     message.setAttribute('role', 'status');
     var drag = null;
+    var pointer = null;
     var pointerY = 0;
     var frame = null;
 
@@ -163,8 +164,13 @@
       frame = root.requestAnimationFrame(scroll);
     }
 
+    // Solo cuenta el dedo que empezó el arrastre.
+    function release(event) {
+      if (event.pointerId === pointer) stop();
+    }
+
     function move(event) {
-      pointerY = event.clientY;
+      if (event.pointerId === pointer) pointerY = event.clientY;
     }
 
     function stop() {
@@ -174,8 +180,8 @@
       drag = null;
       root.cancelAnimationFrame(frame);
       document.removeEventListener('pointermove', move);
-      document.removeEventListener('pointerup', stop);
-      document.removeEventListener('pointercancel', stop);
+      document.removeEventListener('pointerup', release);
+      document.removeEventListener('pointercancel', release);
     }
 
     options.tracks.forEach(function (track, index) {
@@ -192,11 +198,12 @@
         if (drag) return;
         event.preventDefault();
         drag = row;
+        pointer = event.pointerId;
         pointerY = event.clientY;
         row.classList.add('is-dragging');
         document.addEventListener('pointermove', move);
-        document.addEventListener('pointerup', stop);
-        document.addEventListener('pointercancel', stop);
+        document.addEventListener('pointerup', release);
+        document.addEventListener('pointercancel', release);
         frame = root.requestAnimationFrame(scroll);
       });
       row.appendChild(handle);
@@ -213,13 +220,14 @@
         close();
         return;
       }
-      save.disabled = true;
+      // Mientras se guarda no se puede cerrar: el resultado se perdería de vista.
+      save.disabled = cancel.disabled = true;
       message.textContent = 'Guardando…';
       saveOrder(options.api, options.playlist.id, before, after).then(function () {
         close();
         options.onChanged();
       }).catch(function (error) {
-        save.disabled = false;
+        save.disabled = cancel.disabled = false;
         message.textContent = 'No se pudo guardar: ' + error.message;
       });
     });

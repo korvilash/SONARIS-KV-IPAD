@@ -110,7 +110,15 @@
     var parsed = new root.URL(String(server || ''));
     var serverKey = parsed.protocol.toLowerCase() + '//' + parsed.host.toLowerCase() +
       parsed.pathname.replace(/\/+$/, '');
-    return serverKey + '\n' + String(username || '').trim();
+    // Navidrome no distingue mayúsculas en el usuario.
+    return serverKey + '\n' + String(username || '').trim().toLowerCase();
+  }
+
+  // Las identidades guardadas por versiones anteriores conservan las mayúsculas.
+  function foldIdentity(value) {
+    var text = String(value || '');
+    var cut = text.indexOf('\n');
+    return cut < 0 ? text : text.slice(0, cut + 1) + text.slice(cut + 1).toLowerCase();
   }
 
   // Una cuenta puede aceptar varias URL del mismo Navidrome (add-url).
@@ -143,7 +151,7 @@
 
   function updateCounts(records) {
     var own = records.filter(function (record) {
-      return currentIdentity && record.identity === currentIdentity;
+      return currentIdentity && foldIdentity(record.identity) === currentIdentity;
     });
     rejectedCount = own.filter(function (record) { return record.rejected; }).length;
     pendingCount = own.length - rejectedCount;
@@ -258,12 +266,18 @@
     });
   }
 
+  function configKey(targetConfig) {
+    return targetConfig.endpoint + '\n' + targetConfig.token;
+  }
+
   function verifyIdentity(targetConfig) {
-    var key = identityKey(targetConfig.endpoint, targetConfig.token);
+    var key = configKey(targetConfig);
     if (verifiedConfigKey === key) return Promise.resolve();
     return apiRequest(targetConfig, '/api/v1/me').then(function (account) {
       if (currentIdentity && !matchesIdentity(account)) {
-        throw new Error('El token de Listen pertenece a otra identidad de Navidrome.');
+        var refused = new Error('El token de Listen pertenece a otra identidad de Navidrome.');
+        refused.otherIdentity = true;
+        throw refused;
       }
       verifiedConfigKey = key;
     });
@@ -289,7 +303,7 @@
       records.forEach(function (record) {
         chain = chain.then(function () {
           var targetConfig = config;
-          if (!targetConfig || record.rejected || record.identity !== currentIdentity) return;
+          if (!targetConfig || record.rejected || foldIdentity(record.identity) !== currentIdentity) return;
           return verifyIdentity(targetConfig).then(function () {
             return apiRequest(targetConfig, '/api/v1/scrobbles', record.event).then(function () {
               return removePending(record.event_id);
@@ -344,7 +358,7 @@
   function retryRejected() {
     return listPending().then(function (records) {
       return records.reduce(function (chain, record) {
-        if (!record.rejected || record.identity !== currentIdentity) return chain;
+        if (!record.rejected || foldIdentity(record.identity) !== currentIdentity) return chain;
         delete record.rejected;
         return chain.then(function () { return putPending(record); });
       }, Promise.resolve());
@@ -395,7 +409,7 @@
         }
       }
       config = nextConfig;
-      verifiedConfigKey = identityKey(config.endpoint, config.token);
+      verifiedConfigKey = configKey(config);
       errorMessage = '';
       emitStatus();
       return flush().then(retryRejected);
@@ -487,7 +501,7 @@
     } catch (error) {
       saved = null;
     }
-    if (!saved || saved.identity !== currentIdentity || !sessionProof) return null;
+    if (!saved || foldIdentity(saved.identity) !== currentIdentity || !sessionProof) return null;
     return login(saved.endpoint, saved.persist).then(function (result) {
       return result.status;
     }).catch(function (error) {
@@ -532,23 +546,37 @@
     currentIdentity = server && username ? identityKey(server, username) : null;
     verifiedConfigKey = null;
     var reconnecting = !config && currentIdentity && (reconnect() || discover());
-    if (reconnecting) {
-      reconnectPending = reconnecting;
-      return reconnecting.then(function (status) {
-        reconnectPending = null;
-        return status;
-      });
-    }
+    if (reconnecting) return trackReconnect(reconnecting);
     if (config && currentIdentity) {
-      return verifyIdentity(config).then(function () {
+      var previous = config;
+      return verifyIdentity(previous).then(function () {
         return flush();
       }).catch(function (error) {
+        if (error.otherIdentity && config === previous) return switchAccount();
         errorMessage = error.message || 'No se pudo validar la identidad de Sonaris Listen.';
         emitStatus();
         return getStatus();
       });
     }
     return flush();
+  }
+
+  function trackReconnect(reconnecting) {
+    reconnectPending = reconnecting;
+    return reconnecting.then(function (status) {
+      reconnectPending = null;
+      return status;
+    });
+  }
+
+  // El token es de otra cuenta de Navidrome: se deja de usar y se entra con la actual.
+  function switchAccount() {
+    config = null;
+    verifiedConfigKey = null;
+    errorMessage = '';
+    emitStatus();
+    var reconnecting = reconnect() || discover();
+    return reconnecting ? trackReconnect(reconnecting) : flush();
   }
 
   function submit(event) {
