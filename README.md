@@ -60,6 +60,10 @@ configuración `aac` y que `ffmpeg` esté instalado. Si no existe, Navidrome pue
 
 No necesita App Store ni cuenta de desarrollador de Apple.
 
+## Ordenar la cola
+
+Mantén pulsada la carátula o el nombre de una canción de la cola y súbela o bájala. La que suena no se mueve.
+
 ## Escuchar en la tele (AirPlay)
 
 En el reproductor, toca **AirPlay** y elige la tele o el altavoz. Solo se envía el audio: la pantalla del iPad no

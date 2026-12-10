@@ -629,3 +629,9 @@ img.lyric-share-image:not([src]), canvas.lyric-share-image:not([width]) { visibi
 /* No hay hueco para el indicador: las barras se ponen sobre la portada. */
 .track-row.is-playing .playing-indicator { position: absolute; top: 50%; left: 10px; z-index: 1; display: flex; width: 48px; height: 48px; align-items: center; justify-content: center; border-radius: 8px; background: rgba(0, 0, 0, .55); transform: translateY(-50%); pointer-events: none; }
 @media (min-width: 700px) { .track-row.is-playing .playing-indicator { width: 52px; height: 52px; } }
+
+/* Cola: mantener pulsada la carátula o el nombre para moverla. */
+.queue-row .queue-track-cover, .queue-row .queue-track-info { cursor: grab; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.queue-row.is-current .queue-track-cover, .queue-row.is-current .queue-track-info { cursor: default; }
+.queue-row.is-dragging { opacity: .85; outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 12px; }
+.queue-row.is-dragging .queue-track-cover, .queue-row.is-dragging .queue-track-info { cursor: grabbing; }

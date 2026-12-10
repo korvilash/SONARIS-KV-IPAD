@@ -3088,8 +3088,166 @@
     }
   }
 
+  // Mantener pulsada la carátula o el nombre de la cola permite subir o bajar la canción.
+  var QUEUE_GRIP = '.queue-track-cover, .queue-track-info';
+  var QUEUE_HOLD_MS = 350;
+  var QUEUE_SLACK = 8;
+  var queueDrag = null;
+  var queueDragEndedAt = 0;
+  var queueDragReady = false;
+
+  function queueRows(list) {
+    return Array.prototype.slice.call(list.querySelectorAll('.queue-row'));
+  }
+
+  function queueScroller(node) {
+    for (; node && node !== document.documentElement; node = node.parentElement) {
+      if (node.scrollHeight > node.clientHeight + 1 &&
+          /(auto|scroll)/.test(window.getComputedStyle(node).overflowY)) return node;
+    }
+    return document.documentElement;
+  }
+
+  // Se mueven las vecinas: la que está bajo el dedo nunca sale del documento.
+  function placeQueueRow() {
+    var row = queueDrag.row;
+    var list = queueDrag.list;
+    var y = queueDrag.y;
+    function middle(node) {
+      var box = node.getBoundingClientRect();
+      return box.top + box.height / 2;
+    }
+    var previous = row.previousElementSibling;
+    while (previous && !previous.classList.contains('is-current') && y < middle(previous)) {
+      list.insertBefore(previous, row.nextSibling);
+      previous = row.previousElementSibling;
+    }
+    var next = row.nextElementSibling;
+    while (next && y > middle(next)) {
+      list.insertBefore(next, row);
+      next = row.nextElementSibling;
+    }
+  }
+
+  // Cerca de los bordes la cola avanza sola.
+  function followQueueDrag() {
+    if (!queueDrag) return;
+    var scroller = queueDrag.scroller;
+    var page = scroller === document.documentElement;
+    var box = page ? { top: 0, bottom: window.innerHeight } : scroller.getBoundingClientRect();
+    if (queueDrag.y < box.top + 56) scroller.scrollTop -= 8;
+    else if (queueDrag.y > box.bottom - 56) scroller.scrollTop += 8;
+    placeQueueRow();
+    queueDrag.frame = window.requestAnimationFrame(followQueueDrag);
+  }
+
+  function liftQueueRow() {
+    if (!queueDrag || queueDrag.active) return;
+    queueDrag.active = true;
+    queueDrag.row.classList.add('is-dragging');
+    queueDrag.scroller = queueScroller(queueDrag.list);
+    queueDrag.frame = window.requestAnimationFrame(followQueueDrag);
+  }
+
+  function endQueueDrag(save) {
+    var drag = queueDrag;
+    if (!drag) return;
+    if (drag.active) placeQueueRow();
+    queueDrag = null;
+    window.clearTimeout(drag.timer);
+    window.cancelAnimationFrame(drag.frame);
+    document.removeEventListener('pointermove', moveQueueDrag);
+    document.removeEventListener('pointerup', dropQueueDrag);
+    document.removeEventListener('pointercancel', cancelQueueDrag);
+    document.removeEventListener('keydown', escapeQueueDrag, true);
+    if (!drag.active) return;
+    queueDragEndedAt = Date.now();
+    drag.row.classList.remove('is-dragging');
+    var from = Number(drag.row.getAttribute('data-index'));
+    var to = drag.first + queueRows(drag.list).indexOf(drag.row);
+    if (save && from !== to) {
+      SonarisKVPlayer.moveInQueue(from, to);
+      return;
+    }
+    queueRows(drag.list).sort(function (a, b) {
+      return a.getAttribute('data-index') - b.getAttribute('data-index');
+    }).forEach(function (row) { drag.list.appendChild(row); });
+  }
+
+  function moveQueueDrag(event) {
+    if (!queueDrag || event.pointerId !== queueDrag.pointer) return;
+    if (queueDrag.mouse && event.buttons === 0) {
+      endQueueDrag(true);
+      return;
+    }
+    queueDrag.y = event.clientY;
+    if (queueDrag.active) return;
+    if (Math.abs(event.clientX - queueDrag.startX) <= QUEUE_SLACK &&
+        Math.abs(event.clientY - queueDrag.startY) <= QUEUE_SLACK) return;
+    // Con el ratón, arrastrar basta; con el dedo, moverse antes de tiempo es desplazar la lista.
+    if (queueDrag.mouse) liftQueueRow();
+    else endQueueDrag(false);
+  }
+
+  function dropQueueDrag(event) {
+    if (queueDrag && event.pointerId === queueDrag.pointer) endQueueDrag(true);
+  }
+
+  function cancelQueueDrag(event) {
+    if (queueDrag && event.pointerId === queueDrag.pointer) endQueueDrag(false);
+  }
+
+  function escapeQueueDrag(event) {
+    if (event.key !== 'Escape' || !queueDrag || !queueDrag.active) return;
+    event.preventDefault();
+    event.stopPropagation();
+    endQueueDrag(false);
+  }
+
+  function watchQueueDrag(list) {
+    if (queueDragReady) return;
+    queueDragReady = true;
+    function grip(target) {
+      return target && target.closest ? target.closest(QUEUE_GRIP) : null;
+    }
+    list.addEventListener('pointerdown', function (event) {
+      if (queueDrag || event.button !== 0 || !grip(event.target) || SonarisKVPlayer.isPlaybackLocked()) return;
+      var row = grip(event.target).closest('.queue-row');
+      if (!row || row.classList.contains('is-current')) return;
+      var mouse = event.pointerType === 'mouse';
+      if (mouse) event.preventDefault();
+      queueDrag = {
+        list: list, row: row, pointer: event.pointerId, mouse: mouse, active: false,
+        first: Number(queueRows(list)[0].getAttribute('data-index')),
+        startX: event.clientX, startY: event.clientY, y: event.clientY
+      };
+      queueDrag.timer = window.setTimeout(liftQueueRow, QUEUE_HOLD_MS);
+      document.addEventListener('pointermove', moveQueueDrag);
+      document.addEventListener('pointerup', dropQueueDrag);
+      document.addEventListener('pointercancel', cancelQueueDrag);
+      document.addEventListener('keydown', escapeQueueDrag, true);
+    });
+    // Con la canción levantada, el dedo la mueve a ella y no a la lista.
+    list.addEventListener('touchmove', function (event) {
+      if (queueDrag && queueDrag.active) event.preventDefault();
+    }, { passive: false });
+    list.addEventListener('contextmenu', function (event) {
+      if (grip(event.target)) event.preventDefault();
+    });
+    // Al soltar no debe contar como un toque, que saltaría a esa canción.
+    // En «window» para llegar antes que quien escucha los toques en el documento.
+    window.addEventListener('click', function (event) {
+      if (Date.now() - queueDragEndedAt > 400 || !list.contains(event.target) || !grip(event.target)) return;
+      event.preventDefault();
+      event.stopPropagation();
+    }, true);
+  }
+
   function renderQueue(tracks, currentIndex) {
     var queueItems = document.getElementById('queue-items');
+    // Si la cola cambia a media maniobra, se suelta.
+    endQueueDrag(false);
+    watchQueueDrag(queueItems);
     queueItems.textContent = '';
     // La cola empieza en la canción que suena; las anteriores siguen disponibles con "anterior".
     var first = Math.max(0, currentIndex);
@@ -3097,8 +3255,10 @@
       if (index < first) return;
       var row = document.createElement('div');
       row.className = 'queue-row' + (index === currentIndex ? ' is-current' : '');
+      row.setAttribute('data-index', String(index));
       var cover = document.createElement('img');
       cover.className = 'queue-track-cover';
+      cover.draggable = false;
       cover.alt = '';
       cover.setAttribute('aria-hidden', 'true');
       setCover(cover, track.coverArt || track.albumId, 72);
