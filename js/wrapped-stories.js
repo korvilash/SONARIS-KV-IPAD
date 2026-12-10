@@ -4,6 +4,8 @@
   'use strict';
 
   var VOLUME = 30;
+  // Dónde empieza cada canción: así nunca suena el silencio de la entrada.
+  var SONG_START = 0.25;
   var HOLD_MS = 250;
   var PLAYLIST = 'Sonaris Wrapped ';
   var CHEST_STATES = {
@@ -137,7 +139,7 @@
   var creating = {};
 
   // options: { data, userName, extraSongs(), albumSong(album), artistSong(artist, skip), coverUrl(kind, item),
-  //   covers(), logoUrl, streamUrl(id), createAudio(), pausePlayer(), sleepDeadline(), createPlaylist(name, ids), onClose() }
+  //   covers(), logoUrl, streamUrl(id), startUrl(id, fraction), createAudio(), pausePlayer(), sleepDeadline(), createPlaylist(name, ids), onClose() }
   function open(options) {
     var data = options.data;
     var logoUrl = options.logoUrl || 'assets/sonaris-logo.png';
@@ -238,7 +240,31 @@
         audio.pause();
         return;
       }
+      // Si la música llega convertida no se puede adelantar: la app pide al
+      // servidor que empiece ya en ese punto (options.startUrl).
+      var later = options.startUrl ? options.startUrl(id, SONG_START) : null;
+      var point = 0;
+      audio.loop = Boolean(later);
+      audio.onloadedmetadata = later ? null : function () {
+        if (!isFinite(audio.duration) || audio.duration <= 0) return;
+        point = audio.duration * SONG_START;
+        audio.currentTime = point;
+      };
+      // Al repetirse vuelve al mismo punto, no al silencio del principio.
+      audio.onended = later ? null : function () {
+        audio.currentTime = point;
+        start();
+      };
       audio.src = options.streamUrl(id);
+      start();
+      if (later) later.then(function (url) {
+        if (closed || asleep() || playing !== id || !url) return;
+        audio.src = url;
+        start();
+      }).catch(function () { /* Suena desde el principio. */ });
+    }
+
+    function start() {
       var started = audio.play();
       if (started && started.catch) started.catch(function () { /* Sin música se ve igual. */ });
     }
@@ -257,7 +283,6 @@
 
     if (audio) {
       audio.volume = VOLUME / 100; // iOS lo ignora
-      audio.loop = true;
       audio.ontimeupdate = function () { if (asleep()) audio.pause(); };
       if (options.extraSongs) {
         options.extraSongs().then(function (ids) {
@@ -1420,6 +1445,8 @@
       root.removeEventListener('pointercancel', release);
       if (audio) {
         audio.ontimeupdate = null;
+        audio.onloadedmetadata = null;
+        audio.onended = null;
         audio.pause();
         audio.removeAttribute('src');
       }

@@ -92,6 +92,15 @@
       return api.streamUrl(id, quality.effective === 'aac' || quality.opusAac ?
         { format: 'aac', maxBitRate: quality.bitrate } : { format: 'raw' });
     },
+    startUrl: function (id, fraction) {
+      // El original se adelanta solo; el AAC hay que pedirlo ya empezado.
+      if (SonarisQuality.effective() !== 'aac') return null;
+      return api.getSong(id).then(function (song) {
+        var offset = Math.floor((song && song.duration || 0) * fraction);
+        return offset ? api.streamUrl(id, { format: 'aac', maxBitRate: SonarisQuality.getState().bitrate,
+          timeOffset: offset }) : null;
+      });
+    },
     createAudio: function () { return window.SonarisShell ? window.SonarisShell.storiesAudio() : new window.Audio(); },
     pausePlayer: function () { return pauseForStories(); },
     sleepDeadline: function () {

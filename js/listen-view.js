@@ -593,6 +593,7 @@
         if (change.action === 'create') wrappedYear = change.year;
         else if (change.action === 'finish') wrappedYear = change.year + 1;
         else if (change.action === 'delete') wrappedYear = null;
+        else if (change.action === 'hide') wrappedYear = change.year - 1;
         else wrappedYear = change.year;
         return loadWrapped(navigation());
       }).catch(function (error) {
@@ -697,6 +698,7 @@
             userName: options.userName && options.userName(),
             artwork: options.artwork,
             streamUrl: options.streamUrl,
+            startUrl: options.startUrl,
             logoUrl: 'icons/icon-192.png',
             createAudio: options.createAudio,
             pausePlayer: options.pausePlayer,
