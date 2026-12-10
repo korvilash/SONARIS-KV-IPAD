@@ -697,6 +697,7 @@
             userName: options.userName && options.userName(),
             artwork: options.artwork,
             streamUrl: options.streamUrl,
+            logoUrl: 'icons/icon-192.png',
             createAudio: options.createAudio,
             pausePlayer: options.pausePlayer,
             sleepDeadline: options.sleepDeadline

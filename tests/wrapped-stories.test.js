@@ -51,8 +51,8 @@ test('every musical status explains itself with its numbers', () => {
   });
 });
 
-test('the shared image shows only the winners it knows', () => {
-  const entries = Card.entries({ artist: { name: 'N' }, song: { title: 'T', artist: 'A' }, album: undefined });
-  assert.deepEqual(entries.map((entry) => [entry.kind, entry.name, entry.detail]),
-    [['artists', 'N', ''], ['tracks', 'T', 'A']]);
+test('the shared summary holds the top five artists and songs, and nothing else', () => {
+  const entries = Card.entries({ artists: named(8), songs: songs(2) });
+  assert.deepEqual(entries.map((entry) => [entry.kind, entry.rank, entry.name]), [['artists', 1, 'N0'], ['artists', 2, 'N1'],
+    ['artists', 3, 'N2'], ['artists', 4, 'N3'], ['artists', 5, 'N4'], ['tracks', 1, 'T0'], ['tracks', 2, 'T1']]);
 });

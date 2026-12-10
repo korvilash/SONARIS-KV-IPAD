@@ -1,9 +1,12 @@
-// La imagen para compartir el año: formato vertical (1080×1920) o cuadrado (1080×1080).
+// Las imágenes para compartir: el resumen del año (vertical 1080×1920 o cuadrado
+// 1080×1080) y una vertical por cada historia.
 (function (root) {
   'use strict';
 
   var FONT = '"Arial Black", "Roboto", Arial, sans-serif';
   var SIZES = { vertical: [1080, 1920], square: [1080, 1080] };
+  var ACCENT = '#d7ff5f';
+  var SOFT = '#cfc6e6';
 
   function number(value) {
     return String(Math.round(value)).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
@@ -18,19 +21,6 @@
       image.onload = function () { resolve(image); };
       image.onerror = function () { resolve(null); };
       image.src = url;
-    });
-  }
-
-  // Los tres puestos que se enseñan, con lo que haya de cada uno.
-  function entries(numbers) {
-    return [
-      { label: 'ARTISTA N.º 1', kind: 'artists', item: numbers.artist },
-      { label: 'CANCIÓN N.º 1', kind: 'tracks', item: numbers.song },
-      { label: 'ÁLBUM N.º 1', kind: 'albums', item: numbers.album }
-    ].filter(function (entry) { return entry.item; }).map(function (entry) {
-      entry.name = entry.kind === 'tracks' ? entry.item.title : entry.item.name;
-      entry.detail = entry.kind === 'artists' ? '' : entry.item.artist || '';
-      return entry;
     });
   }
 
@@ -53,17 +43,54 @@
     context.fillText(fit(context, text, width), x, y);
   }
 
+  // Reparte un texto largo en líneas; la última se recorta si no cabe.
+  function wrap(context, text, size, width, most) {
+    context.font = '900 ' + size + 'px ' + FONT;
+    var words = String(text).split(/\s+/);
+    var lines = [];
+    var line = '';
+    words.forEach(function (word) {
+      var next = line ? line + ' ' + word : word;
+      if (!line || context.measureText(next).width <= width) line = next;
+      else {
+        lines.push(line);
+        line = word;
+      }
+    });
+    if (line) lines.push(line);
+    if (lines.length > most) lines = lines.slice(0, most - 1).concat(lines.slice(most - 1).join(' '));
+    return lines;
+  }
+
+  function box(context, x, y, width, height, radius) {
+    context.beginPath();
+    context.moveTo(x + radius, y);
+    context.arcTo(x + width, y, x + width, y + height, radius);
+    context.arcTo(x + width, y + height, x, y + height, radius);
+    context.arcTo(x, y + height, x, y, radius);
+    context.arcTo(x, y, x + width, y, radius);
+    context.closePath();
+  }
+
+  // La imagen llena el hueco sin deformarse.
+  function photo(context, image, x, y, width, height) {
+    var scale = Math.max(width / image.width, height / image.height);
+    var wide = width / scale;
+    var tall = height / scale;
+    context.drawImage(image, (image.width - wide) / 2, (image.height - tall) / 2, wide, tall, x, y, width, height);
+  }
+
   function cover(context, image, x, y, size, round) {
     context.save();
-    context.beginPath();
-    if (round) context.arc(x + size / 2, y + size / 2, size / 2, 0, Math.PI * 2);
-    else context.rect(x, y, size, size);
+    if (round) {
+      context.beginPath();
+      context.arc(x + size / 2, y + size / 2, size / 2, 0, Math.PI * 2);
+    } else box(context, x, y, size, size, size * 0.06);
     context.fillStyle = 'rgba(255,255,255,0.12)';
     context.fill();
     if (image) {
       context.clip();
-      var side = Math.min(image.width, image.height);
-      context.drawImage(image, (image.width - side) / 2, (image.height - side) / 2, side, side, x, y, size, size);
+      photo(context, image, x, y, size, size);
     }
     context.restore();
   }
@@ -89,16 +116,49 @@
     }
   }
 
-  function wave(context, x, y, width, height) {
-    var bars = 36;
-    for (var bar = 0; bar < bars; bar += 1) {
-      var tall = height * (25 + (bar * 53 % 76)) / 100;
-      context.fillStyle = bar % 3 ? '#d7ff5f' : '#ff5c7a';
-      context.fillRect(x + bar * width / bars, y - tall, width / bars * 0.55, tall);
-    }
+  // El logo de Sonaris y su rótulo.
+  function brand(context, logo, year, x, y, size) {
+    if (logo) cover(context, logo, x, y, size, false);
+    var left = logo ? x + size + 28 : x;
+    write(context, 'SONARIS KV', left, y + size * 0.48, Math.round(size * 0.38), '#ffffff', 600);
+    write(context, 'WRAPPED ' + year, left, y + size * 0.86, Math.round(size * 0.25), ACCENT, 600);
   }
 
-  function paint(canvas, numbers, images, shape) {
+  // ---------- El resumen del año ----------
+
+  // `numbers`: { year, artists: [], songs: [], minutes, genre }.
+  function entries(numbers) {
+    return (numbers.artists || []).slice(0, 5).map(function (item, position) {
+      return { kind: 'artists', item: item, rank: position + 1, name: item.name, detail: '' };
+    }).concat((numbers.songs || []).slice(0, 5).map(function (item, position) {
+      return { kind: 'tracks', item: item, rank: position + 1, name: item.title, detail: item.artist || '' };
+    }));
+  }
+
+  function chart(context, title, list, images, x, y, width, row, thumbs) {
+    write(context, title, x, y, 34, ACCENT, width);
+    list.forEach(function (entry, position) {
+      var top = y + 30 + position * row;
+      var side = row - 18;
+      var left = x;
+      write(context, String(entry.rank), left, top + side * 0.66, thumbs ? 46 : 36, '#ff8fa3', 60);
+      left += thumbs ? 62 : 48;
+      if (thumbs) {
+        cover(context, images[position], left, top, side, entry.kind === 'artists');
+        left += side + 26;
+      }
+      var room = x + width - left;
+      write(context, entry.name, left, top + side * (entry.detail ? 0.46 : 0.66), thumbs ? 42 : 34, '#ffffff', room);
+      if (entry.detail) write(context, entry.detail, left, top + side * 0.86, thumbs ? 28 : 24, SOFT, room);
+    });
+  }
+
+  function figure(context, value, label, x, y, size, width) {
+    write(context, label, x, y, 34, ACCENT, width);
+    write(context, value, x, y + size * 1.06, size, '#ffffff', width);
+  }
+
+  function paint(canvas, numbers, images, shape, logo) {
     var size = SIZES[shape] || SIZES.vertical;
     var square = shape === 'square';
     canvas.width = size[0];
@@ -106,40 +166,216 @@
     var context = canvas.getContext('2d');
     background(context, size[0], size[1]);
     var list = entries(numbers);
-    write(context, 'SONARIS KV', 70, square ? 100 : 130, 40, '#d7ff5f', 500);
-    write(context, 'WRAPPED', 1010, square ? 100 : 130, 40, '#ffffff', 400, 'right');
-    write(context, String(numbers.year), 70, square ? 250 : 380, square ? 150 : 240, '#ffffff', 940);
-    if (numbers.userName) {
-      write(context, 'El año de ' + numbers.userName, 74, square ? 305 : 450, 38, '#cfc6e6', 930);
+    var artists = list.filter(function (entry) { return entry.kind === 'artists'; });
+    var songs = list.filter(function (entry) { return entry.kind === 'tracks'; });
+    var songImages = images.slice(artists.length);
+    brand(context, logo, numbers.year, 70, 60, square ? 110 : 140);
+    if (square) {
+      chart(context, 'TOP ARTISTAS', artists, images, 70, 290, 440, 108, false);
+      chart(context, 'TOP CANCIONES', songs, songImages, 570, 290, 440, 108, false);
+    } else {
+      chart(context, 'TOP ARTISTAS', artists, images, 70, 300, 940, 108, true);
+      chart(context, 'TOP CANCIONES', songs, songImages, 70, 950, 940, 108, true);
     }
-    var y = square ? 355 : 530;
-    var side = square ? 150 : 260;
-    var gap = square ? 22 : 56;
-    list.forEach(function (entry, position) {
-      cover(context, images[position], 70, y, side, entry.kind === 'artists');
-      var x = 70 + side + 40;
-      var width = 1010 - x;
-      write(context, entry.label, x, y + side * 0.28, square ? 26 : 32, '#ff8fa3', width);
-      write(context, entry.name, x, y + side * (square ? 0.62 : 0.56), square ? 46 : 58, '#ffffff', width);
-      if (entry.detail) write(context, entry.detail, x, y + side * (square ? 0.88 : 0.76), square ? 28 : 36, '#cfc6e6', width);
-      y += side + gap;
-    });
-    var base = square ? 990 : 1700;
-    write(context, number(numbers.minutes), 70, base, square ? 100 : 170, '#d7ff5f', 700);
-    write(context, 'minutos escuchados', 74, base + (square ? 46 : 70), square ? 30 : 42, '#ffffff', 700);
-    if (square) wave(context, 700, base + 46, 310, 120);
-    else wave(context, 70, 1870, 940, 70);
+    var base = square ? 920 : 1660;
+    var big = square ? 90 : 130;
+    figure(context, number(numbers.minutes), 'MINUTOS ESCUCHADOS', 70, base, big, 440);
+    if (numbers.genre) figure(context, numbers.genre, 'GÉNERO TOP', 570, base, square ? 64 : 84, 440);
+  }
+
+  function resolveImages(list, urlOf) {
+    return Promise.all(list.map(function (entry) {
+      if (!entry || !entry.item) return null;
+      return Promise.resolve(urlOf(entry.kind, entry.item)).then(loadImage, function () { return null; });
+    }));
   }
 
   // `urlOf(tipo, puesto)` devuelve la dirección de la portada o nada.
-  function render(numbers, urlOf, shape) {
-    return Promise.all(entries(numbers).map(function (entry) {
-      return Promise.resolve(urlOf(entry.kind, entry.item)).then(loadImage, function () { return null; });
-    })).then(function (images) {
+  function render(numbers, urlOf, shape, logoUrl) {
+    return Promise.all([resolveImages(entries(numbers), urlOf), loadImage(logoUrl)]).then(function (loaded) {
       var canvas = root.document.createElement('canvas');
-      paint(canvas, numbers, images, shape);
+      paint(canvas, numbers, loaded[0], shape, loaded[1]);
       return canvas;
     });
+  }
+
+  // ---------- Una historia ----------
+
+  // `spec`: { year, kicker, rank, hero, title, subtitle, pill, note, image: {kind, item},
+  //   covers: [{kind, item}], rows: [{rank, name, detail, kind, item}], chips: [], icon, card: {item, rank} }
+  function wanted(spec) {
+    var list = [spec.image || null, spec.card ? { kind: 'artists', item: spec.card.item } : null];
+    return list.concat(spec.covers || [], spec.rows || []);
+  }
+
+  function artistCard(context, spec, image, y) {
+    var width = 700;
+    var height = 1000;
+    var x = (1080 - width) / 2;
+    var gold = spec.card.rank === 1;
+    var strip = 170;
+    context.save();
+    box(context, x, y, width, height, 90);
+    context.clip();
+    context.fillStyle = '#1b1040';
+    context.fillRect(x, y, width, height);
+    if (image) photo(context, image, x, y, width - strip, height);
+    var shade = context.createLinearGradient(0, y + height * 0.55, 0, y + height);
+    shade.addColorStop(0, 'rgba(10,5,24,0)');
+    shade.addColorStop(1, 'rgba(10,5,24,0.96)');
+    context.fillStyle = shade;
+    context.fillRect(x, y, width - strip, height);
+    context.fillStyle = gold ? '#e9b53a' : '#7c5cff';
+    context.fillRect(x + width - strip, y, strip, height);
+    context.restore();
+    box(context, x, y, width, height, 90);
+    context.strokeStyle = gold ? '#ffd666' : '#e9e4ff';
+    context.lineWidth = 12;
+    context.stroke();
+    write(context, '#' + spec.card.rank, x + 50, y + 140, 110, '#ffffff', 300);
+    wrap(context, String(spec.card.item.name).toUpperCase(), 70, width - strip - 80, 3)
+      .forEach(function (line, position, lines) {
+        write(context, line, x + 40, y + height - 60 - (lines.length - 1 - position) * 76, 70, '#ffffff',
+          width - strip - 70);
+      });
+    context.save();
+    context.translate(x + width - strip / 2, y + height / 2);
+    context.rotate(Math.PI / 2);
+    write(context, 'SONARIS  WRAPPED', -135, 20, 58, '#120b1c', 620, 'center');
+    write(context, 'ARTISTA N.º ' + spec.card.rank, 335, 10, 30, '#120b1c', 230, 'center');
+    context.restore();
+  }
+
+  // Cada pieza dice cuánto ocupa y cómo se dibuja; juntas se centran en la hoja.
+  function pieces(context, spec, images, icon) {
+    var found = [];
+    var middle = 540;
+    function piece(height, draw) { found.push({ height: height, draw: draw }); }
+    function paragraph(text, size, color, most, gap) {
+      var lines = wrap(context, text, size, 940, most);
+      piece(lines.length * size * 1.18 + gap, function (y) {
+        lines.forEach(function (line, position) {
+          write(context, line, middle, y + size + position * size * 1.18, size, color, 940, 'center');
+        });
+      });
+    }
+    var single = images[0];
+    var rest = images.slice(2);
+    if (spec.kicker) paragraph(String(spec.kicker).toUpperCase(), 44, ACCENT, 3, 36);
+    if (icon) {
+      piece(470, function (y) {
+        context.beginPath();
+        context.arc(middle, y + 210, 210, 0, Math.PI * 2);
+        context.fillStyle = 'rgba(255,255,255,0.14)';
+        context.fill();
+        context.drawImage(icon, middle - 150, y + 60, 300, 300);
+      });
+    }
+    if (spec.image) piece(660, function (y) { cover(context, single, middle - 310, y, 620, false); });
+    if (spec.card) piece(1040, function (y) { artistCard(context, spec, images[1], y); });
+    if (spec.covers) {
+      piece(440, function (y) {
+        var count = spec.covers.length;
+        var side = 360;
+        var step = count > 1 ? Math.min(side, (940 - side) / (count - 1)) : 0;
+        var left = middle - (side + step * (count - 1)) / 2;
+        for (var position = count - 1; position >= 0; position -= 1) {
+          cover(context, rest[position], left + position * step, y + 20, side, false);
+        }
+      });
+    }
+    if (spec.rank) paragraph(spec.rank, 130, ACCENT, 1, 0);
+    if (spec.hero) {
+      piece(380, function (y) { write(context, spec.hero, middle, y + 320, 340, '#ffffff', 940, 'center'); });
+    }
+    if (spec.title) paragraph(spec.title, 84, '#ffffff', 3, 16);
+    if (spec.subtitle) paragraph(spec.subtitle, 44, SOFT, 4, 24);
+    if (spec.pill) {
+      piece(130, function (y) {
+        context.font = '900 46px ' + FONT;
+        var width = Math.min(940, context.measureText(spec.pill).width + 110);
+        box(context, middle - width / 2, y + 10, width, 100, 50);
+        context.fillStyle = ACCENT;
+        context.fill();
+        write(context, spec.pill, middle, y + 76, 46, '#120b1c', width - 60, 'center');
+      });
+    }
+    if (spec.rows) {
+      var offset = (spec.covers || []).length;
+      spec.rows.forEach(function (row, position) {
+        piece(142, function (y) {
+          var left = 70;
+          if (row.rank) {
+            write(context, String(row.rank), left, y + 80, 52, '#ff8fa3', 70);
+            left += 80;
+          }
+          if (row.item) {
+            cover(context, rest[offset + position], left, y + 6, 112, row.kind === 'artists');
+            left += 142;
+          }
+          write(context, row.name, left, y + (row.detail ? 58 : 80), 46, '#ffffff', 1010 - left);
+          if (row.detail) write(context, row.detail, left, y + 104, 32, SOFT, 1010 - left);
+        });
+      });
+    }
+    if (spec.chips) {
+      context.font = '900 46px ' + FONT;
+      var lines = [{ width: 0, chips: [] }];
+      spec.chips.forEach(function (chip) {
+        var width = Math.min(940, context.measureText(chip).width + 70);
+        var line = lines[lines.length - 1];
+        if (line.chips.length && line.width + width + 20 > 940) lines.push(line = { width: 0, chips: [] });
+        line.width += width + (line.chips.length ? 20 : 0);
+        line.chips.push({ text: chip, width: width });
+      });
+      piece(lines.length * 110 + 20, function (y) {
+        lines.forEach(function (line, row) {
+          var left = middle - line.width / 2;
+          line.chips.forEach(function (chip, position) {
+            box(context, left, y + 20 + row * 110, chip.width, 90, 45);
+            context.fillStyle = (position + row) % 2 ? 'rgba(255,255,255,0.16)' : '#ffffff';
+            context.fill();
+            write(context, chip.text, left + chip.width / 2, y + 80 + row * 110, 46,
+              (position + row) % 2 ? '#ffffff' : '#120b1c', chip.width - 40, 'center');
+            left += chip.width + 20;
+          });
+        });
+      });
+    }
+    if (spec.note) paragraph(spec.note, 32, SOFT, 3, 0);
+    return found;
+  }
+
+  function paintStory(canvas, spec, images, logo, icon) {
+    canvas.width = SIZES.vertical[0];
+    canvas.height = SIZES.vertical[1];
+    var context = canvas.getContext('2d');
+    background(context, 1080, 1920);
+    brand(context, logo, spec.year, 70, 60, 110);
+    var list = pieces(context, spec, images, icon);
+    var total = list.reduce(function (sum, piece) { return sum + piece.height; }, 0);
+    var top = 220;
+    var room = 1920 - top - 60;
+    // Si no cabe, todo encoge a la vez.
+    var scale = Math.min(1, room / total);
+    context.save();
+    context.translate(540 * (1 - scale), top + (room - total * scale) / 2);
+    context.scale(scale, scale);
+    var y = 0;
+    list.forEach(function (piece) {
+      piece.draw(y);
+      y += piece.height;
+    });
+    context.restore();
+  }
+
+  function renderStory(spec, urlOf, logoUrl, iconUrl) {
+    return Promise.all([resolveImages(wanted(spec), urlOf), loadImage(logoUrl), loadImage(iconUrl)])
+      .then(function (loaded) {
+        var canvas = root.document.createElement('canvas');
+        paintStory(canvas, spec, loaded[0], loaded[1], loaded[2]);
+        return canvas;
+      });
   }
 
   function bridge() {
@@ -195,7 +431,7 @@
     return Promise.resolve();
   }
 
-  root.SonarisWrappedCard = { entries: entries, paint: paint, render: render, canShare: canShare, share: share,
-    download: download };
+  root.SonarisWrappedCard = { entries: entries, paint: paint, render: render, paintStory: paintStory,
+    renderStory: renderStory, canShare: canShare, share: share, download: download };
   if (typeof module !== 'undefined' && module.exports) module.exports = root.SonarisWrappedCard;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
