@@ -98,11 +98,8 @@
       return SonarisKVPlayer.sleepTimer ? SonarisKVPlayer.sleepTimer.getState().deadline : 0;
     },
     userName: function () { return api ? api.username : ''; },
-    trackDetails: function (tracks) { return wrappedTrackDetails(tracks); },
     resolveTracks: function (tracks) { return resolveExternalTracks(tracks); },
-    createPlaylist: function (name, ids) {
-      return api.createPlaylist(name, ids, 'Creada desde Sonaris Wrapped');
-    },
+    createPlaylist: function (name, ids) { return createWrappedPlaylist(name, ids); },
     extraSongs: function () {
       return api.getRandomSongs().then(function (songs) { return songs.map(function (song) { return song.id; }); });
     },
@@ -110,10 +107,23 @@
     artistSong: function (artist, skip) { return wrappedArtistSong(artist, skip); },
     coverUrl: function (kind, item) {
       return rankingMatch(kind, item).then(function (match) {
-        return match && match.coverArt ? api.coverUrl(match.coverArt, 600) : null;
+        if (match && match.coverArt) return api.coverUrl(match.coverArt, 600);
+        // Un artista sin portada propia puede traer su foto.
+        return (kind === 'artists' && match && match.artistImageUrl) || null;
       });
     }
   });
+  // Si la playlist del año ya está en la biblioteca no se crea otra.
+  function createWrappedPlaylist(name, ids) {
+    var me = String(api.username || '').toLowerCase();
+    return api.getPlaylists().then(function (playlists) {
+      var mine = playlists.some(function (playlist) {
+        return playlist.name === name && String(playlist.owner || me).toLowerCase() === me;
+      });
+      if (mine) return { existing: true };
+      return api.createPlaylist(name, ids, 'Creada desde Sonaris Wrapped').then(function () { return { existing: false }; });
+    });
+  }
   // Las historias del Wrapped traen su música: se pausa la cola y se devuelve
   // cómo retomarla. false = no se puede tocar el audio (invitado de Ritmo).
   function pauseForStories() {
@@ -135,17 +145,6 @@
         })[0];
         if (song) track.track_id = song.id;
       }).catch(function () { /* Sin ID solo falta la música de esa historia. */ });
-    }));
-  }
-  // Género y año de las canciones más escuchadas, según Navidrome.
-  function wrappedTrackDetails(tracks) {
-    return Promise.all((tracks || []).slice(0, 10).map(function (track) {
-      return api.search(track.title + ' ' + track.artist).then(function (found) {
-        var song = found.song.filter(function (entry) { return entry.id === track.track_id; })[0] || {};
-        return { genre: song.genre || '', year: Number(song.year) || 0, listen_count: track.listen_count };
-      }).catch(function () {
-        return { genre: '', year: 0, listen_count: track.listen_count };
-      });
     }));
   }
   // Portada de un puesto de Listen, buscada por nombre en Navidrome.

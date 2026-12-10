@@ -244,7 +244,7 @@
     var target = touch.target;
     var start = touch;
     touch = null;
-    if (!target.closest || target.closest('input, select, textarea, .sheet, .overlay-panel, .stories, .lyric-share')) return;
+    if (!target.closest || target.closest('input, select, textarea, .sheet, .overlay-panel, .wx, .lyric-share')) return;
     var horizontal = Math.abs(dx) > 70 && Math.abs(dx) > Math.abs(dy) * 1.6;
     if (!fullPlayer.hidden) {
       // Deslizar hacia abajo cierra, salvo dentro de la letra o la cola.

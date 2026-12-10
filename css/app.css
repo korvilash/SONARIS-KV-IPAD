@@ -294,9 +294,6 @@ body::before {
 .wrapped-wall { grid-template-columns: repeat(4, minmax(0, 1fr)) !important; }
 .wrapped-admin-actions, .wrapped-year-picker { display: flex; flex-wrap: wrap; gap: .5rem; }
 .wrapped-admin-actions button { flex: 1 1 45%; }
-.stories { padding: 0 !important; background: #000 !important; }
-.stories-frame { width: 100% !important; max-width: 500px; height: 100dvh !important; border-radius: 0 !important; padding-top: var(--safe-top); padding-bottom: var(--safe-bottom); }
-.stories .stories-control { width: 44px; min-width: 44px; height: 44px; min-height: 44px; }
 
 /* ---- Ajustes ---- */
 .settings-card { display: flex; flex-direction: column; gap: .5rem; }
@@ -519,8 +516,6 @@ html[data-blocked] body > :not(.device-block):not(script) { display: none !impor
   .app-toast { right: var(--gutter); left: calc(var(--rail) + var(--gutter)); max-width: 520px; }
 
   /* Wrapped: la historia es una tarjeta vertical centrada */
-  .stories { padding: 16px !important; }
-  .stories-frame { width: min(480px, 100%, calc((100dvh - 32px) * 9 / 16)) !important; height: min(calc(100dvh - 32px), 860px) !important; max-width: none; border-radius: 24px !important; }
 
   /* Reproductor a pantalla completa en vertical: columna centrada */
   .full-player { max-width: none; padding: calc(var(--safe-top) + 10px) max(40px, calc((100vw - 640px) / 2)) calc(var(--safe-bottom) + 20px); gap: .75rem; }

@@ -633,17 +633,11 @@
 
     function showWrapped(generation, requestGeneration, state, edition) {
       title.textContent = 'Wrapped ' + edition.year;
-      var before = state.editions[state.editions.indexOf(edition) - 1];
       var next = state.editions[state.editions.length - 1];
       clearItems();
       loaderMessage('Calculando tu Wrapped con el historial guardado…');
-      return Promise.all([
-        SonarisListen.getWrapped(edition.year),
-        before && before.unlocked ? SonarisListen.getWrapped(before.year) : Promise.resolve(null)
-      ]).then(function (results) {
+      return SonarisListen.getWrapped(edition.year).then(function (wrapped) {
         if (!isCurrent(generation, requestGeneration)) return;
-        var wrapped = results[0];
-        var previous = results[1];
         // Se completa en segundo plano y se espera antes de abrir las historias.
         var resolved = options.resolveTracks ?
           options.resolveTracks((wrapped.top_tracks || []).concat(wrapped.first_listen || [])) :
@@ -691,16 +685,15 @@
         hero.appendChild(facts);
         var play = listenNode('button', 'primary-button wrapped-play', 'Desvelar mi Wrapped');
         play.type = 'button';
-        function openStories(details) {
+        function openStories() {
           root.SonarisWrappedStories.open({
-            data: Object.assign({}, wrapped, { details: details }),
+            data: wrapped,
             createPlaylist: options.createPlaylist,
             covers: options.covers,
             extraSongs: options.extraSongs,
             albumSong: options.albumSong,
             artistSong: options.artistSong,
             coverUrl: options.coverUrl,
-            previous: previous,
             userName: options.userName && options.userName(),
             artwork: options.artwork,
             streamUrl: options.streamUrl,
@@ -710,15 +703,13 @@
           });
         }
         play.addEventListener('click', function () {
-          if (!options.trackDetails && !options.resolveTracks) return openStories([]);
+          if (!options.resolveTracks) return openStories();
           play.disabled = true;
           play.textContent = 'Preparando tu año…';
-          resolved.then(function () {
-            return options.trackDetails ? options.trackDetails(wrapped.top_tracks) : [];
-          }).catch(function () { return []; }).then(function (details) {
+          resolved.catch(function () { /* Faltará la música de alguna. */ }).then(function () {
             play.disabled = false;
             play.textContent = 'Desvelar mi Wrapped';
-            if (isCurrent(generation, requestGeneration)) openStories(details);
+            if (isCurrent(generation, requestGeneration)) openStories();
           });
         });
         hero.appendChild(play);

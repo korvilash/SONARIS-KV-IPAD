@@ -1,104 +1,58 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const Stories = require('../js/wrapped-stories.js');
+const Card = require('../js/wrapped-card.js');
 
-const monthly = Array.from({ length: 12 }, (_, index) => ({
-  month: index + 1, listen_count: index === 2 ? 9 : 1, listened_seconds: 60
-}));
-const artist = (name) => ({ name, listen_count: 3 });
+const songs = (count) => Array.from({ length: count }, (_, i) => ({ track_id: 's' + i, title: 'T' + i, artist: 'A', listen_count: 30 - i }));
+const named = (count) => Array.from({ length: count }, (_, i) => ({ name: 'N' + i, artist: 'A', listen_count: 30 - i }));
+const full = {
+  year: 2026, listen_count: 400, listened_seconds: 90000, first_listen: { track_id: 'primera', title: 'Primera', artist: 'B', started_at: '2026-01-01T10:00:00Z' }, unique: { tracks: 90 },
+  music_age: { age: 7, artists: [], coverage: 1 }, genres: { count: 1, coverage: 1, items: [{ name: 'Pop', listen_count: 4 }] },
+  status: { key: 'fiel', metrics: { top_artists_share: 0.8 } },
+  top_tracks: songs(25), top_albums: named(25), top_artists: named(10)
+};
 
-test('stories follow the order of a year recap and skip what has no data', () => {
-  const slides = Stories.buildSlides({
-    year: 2026, listen_count: 20, listened_seconds: 1200, monthly,
-    first_listen: { title: 'Primera', artist: 'A', started_at: '2026-01-01T00:10:00Z' },
-    top_artists: [artist('A'), artist('B')],
-    top_albums: [{ name: 'Álbum', artist: 'A', listen_count: 2 }],
-    top_tracks: []
-  }, { listen_count: 10 }, new Date('2026-01-10T12:00:00Z'));
-  assert.deepEqual(slides.map((slide) => slide.type), [
-    'intro', 'first', 'plays', 'time', 'quiz', 'winner', 'winner', 'top', 'top', 'evolution', 'month', 'summary'
-  ]);
-  assert.equal(slides[2].average, 2);
-  assert.equal(slides[2].change, 100);
-  assert.equal(slides[10].month.month, 3);
+test('the seventeen stories follow the order of the recap', () => {
+  const slides = Stories.buildSlides(full);
+  assert.deepEqual(slides.map((slide) => slide.type), ['intro', 'first', 'minutes', 'age', 'genres', 'status', 'songs',
+    'third', 'second', 'winner', 'topsongs', 'playlist', 'crate', 'topalbums', 'artists', 'farewell', 'summary']);
+  assert.deepEqual(slides.filter((slide) => slide.place).map((slide) => slide.song.title), ['T2', 'T1', 'T0']);
+  assert.deepEqual([slides[10].items.length, slides[12].items.length, slides[13].items.length, slides[14].items.length],
+    [20, 3, 20, 5]);
 });
 
-test('songs are revealed as a countdown before the full list', () => {
-  const songs = ['Uno', 'Dos', 'Tres', 'Cuatro'].map((title) => ({ title, artist: 'A', listen_count: 1 }));
-  const slides = Stories.buildSlides({
-    year: 2026, listen_count: 4, listened_seconds: 60, monthly, top_artists: [], top_albums: [], top_tracks: songs
-  }, null, new Date('2026-02-01T00:00:00Z'));
-  assert.deepEqual(slides.filter((slide) => slide.type === 'countdown').map((slide) => [slide.place, slide.song.title]),
-    [[3, 'Tres'], [2, 'Dos'], [1, 'Uno']]);
-  assert.equal(slides.find((slide) => slide.type === 'topsongs').items.length, 4);
-  assert.ok(!slides.some((slide) => slide.type === 'quiz'));
+test('with very few listens only what exists is shown', () => {
+  const slides = Stories.buildSlides({ year: 2026, listen_count: 1, listened_seconds: 90, top_tracks: songs(1),
+    top_albums: named(1), top_artists: named(1), genres: null, music_age: null, status: { key: 'estreno', metrics: {} } });
+  assert.deepEqual(slides.map((slide) => slide.type),
+    ['intro', 'minutes', 'status', 'winner', 'topsongs', 'playlist', 'crate', 'topalbums', 'artists', 'farewell', 'summary']);
 });
 
 test('a year without listens shows a single story', () => {
-  assert.deepEqual(Stories.buildSlides({ year: 2025, listen_count: 0, monthly: [] }, null, new Date()),
-    [{ type: 'empty' }]);
+  assert.deepEqual(Stories.buildSlides({ year: 2025, listen_count: 0 }), [{ type: 'empty' }]);
 });
 
-test('each story gets its own song and the countdown keeps its own', () => {
-  const top = ['a', 'b', 'c', 'd'].map((id) => ({ track_id: id }));
-  const slides = [
-    { type: 'intro' }, { type: 'plays' }, { type: 'countdown', song: top[0] },
-    { type: 'winner', subject: { key: 'albums' } }, { type: 'time' }
-  ];
-  assert.deepEqual(Stories.soundtrack(slides, { top_tracks: top }, ['a', 'x', 'y']), ['d', 'x', 'a', null, 'y']);
-});
-
-test('every story can be turned into an image', () => {
-  const Card = require('../js/wrapped-card.js');
-  const song = { title: 'Uno', artist: 'A', listen_count: 1 };
-  const card = Card.describe({ type: 'countdown', place: 1, song }, { year: 2026 }, [], 'Ana');
-  assert.deepEqual([card.title, card.big, card.images.length], ['Mi canción número 1', 'Uno', 1]);
-  assert.equal(Card.describe({ type: 'intro' }, { year: 2026 }, [], 'Ana').title, 'El año de Ana');
-});
-
-test('the summary image lists five artists and five songs, each with a picture', () => {
-  const Card = require('../js/wrapped-card.js');
-  const items = Array.from({ length: 7 }, (_, i) => ({ name: 'N' + i, title: 'T' + i, artist: 'A', listen_count: 1 }));
-  const card = Card.describe({ type: 'summary' },
-    { year: 2026, listen_count: 7, listened_seconds: 600, top_artists: items, top_tracks: items }, [], '');
-  assert.deepEqual(card.sections.map((section) => section.names.length), [5, 5]);
-  assert.deepEqual(card.images.map((image) => image.kind), [...Array(5).fill('artists'), ...Array(5).fill('tracks')]);
-});
-
-
-test('the sleep timer silences the stories and the queue does not come back', () => {
-  const element = () => ({
-    style: {}, classList: { toggle() {}, add() {}, remove() {} }, children: [], textContent: '',
-    appendChild(child) { this.children.push(child); return child; },
-    setAttribute() {}, removeAttribute() {}, addEventListener() {}, focus() {}, remove() {},
-    querySelector: () => null, getBoundingClientRect: () => ({ left: 0, width: 100 })
+test('the podium keeps its own songs and the other stories do not spoil them', () => {
+  const slides = Stories.buildSlides(full);
+  const music = Stories.soundtrack(slides, full, ['extra']);
+  const podium = ['s0', 's1', 's2'];
+  slides.forEach((slide, i) => {
+    if (slide.place) assert.equal(music[i], podium[slide.place - 1]);
+    else if (!['farewell', 'summary'].includes(slide.type)) assert.ok(!podium.includes(music[i]), slide.type);
   });
-  const saved = ['document', 'Audio', 'setInterval', 'clearInterval', 'setTimeout', 'addEventListener',
-    'removeEventListener'].map((name) => [name, global[name]]);
-  const realNow = Date.now;
-  let now = 1000;
-  let resumed = 0;
-  const audio = { paused: false, pause() { this.paused = true; }, play() { this.paused = false; },
-    removeAttribute() {} };
-  Object.assign(global, {
-    document: { createElement: element, getElementById: () => null, body: element(), activeElement: null },
-    Audio: function () { return audio; }, setInterval: () => 1, clearInterval() {}, setTimeout: () => 1,
-    addEventListener() {}, removeEventListener() {}
+});
+
+test('every musical status explains itself with its numbers', () => {
+  const metrics = { top_artists_share: 0.8, repeat_share: 0.6, new_artists_share: 0.5, genres: 12, tracks: 340,
+    days_share: 0.9, minutes_per_day: 120 };
+  Object.keys(Stories.states).forEach((key) => {
+    const text = Stories.reason({ key, metrics });
+    assert.ok(text && !text.includes('NaN') && !text.includes('undefined'), key);
   });
-  Date.now = () => now;
-  try {
-    const stories = require('../js/wrapped-stories.js').open({
-      data: { year: 2027 }, streamUrl: () => 'stream', createAudio: () => audio,
-      sleepDeadline: () => 5000, pausePlayer: () => () => { resumed += 1; }
-    });
-    now = 6000;
-    audio.paused = false;
-    audio.ontimeupdate();
-    assert.equal(audio.paused, true);
-    stories.close();
-    assert.equal(resumed, 0);
-  } finally {
-    Date.now = realNow;
-    saved.forEach(([name, value]) => { global[name] = value; });
-  }
+});
+
+test('the shared image shows only the winners it knows', () => {
+  const entries = Card.entries({ artist: { name: 'N' }, song: { title: 'T', artist: 'A' }, album: undefined });
+  assert.deepEqual(entries.map((entry) => [entry.kind, entry.name, entry.detail]),
+    [['artists', 'N', ''], ['tracks', 'T', 'A']]);
 });

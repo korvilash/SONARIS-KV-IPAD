@@ -1,119 +1,12 @@
-// Imagen descargable de cada historia del Wrapped (1080×1920).
+// La imagen para compartir el año: formato vertical (1080×1920) o cuadrado (1080×1080).
 (function (root) {
   'use strict';
 
-  var COLORS = [
-    ['#160a2e', '#ff4fa3'], ['#0b1c14', '#a6e22e'], ['#240d08', '#ff7a45'],
-    ['#07112e', '#3dd6c4'], ['#260a1d', '#ff7ac8'], ['#08080a', '#1ed760']
-  ];
+  var FONT = '"Arial Black", "Roboto", Arial, sans-serif';
+  var SIZES = { vertical: [1080, 1920], square: [1080, 1080] };
 
-  function count(value, one, many) { return value + ' ' + (value === 1 ? one : many); }
-
-  function plays(item) { return count(item.listen_count, 'escucha', 'escuchas'); }
-
-  function entry(kind, item) { return { kind: kind, item: item }; }
-
-  // Qué enseña la imagen de cada historia: título, cifra o nombre, líneas y portadas.
-  function describe(slide, data, months, userName) {
-    var card = { title: 'Mi ' + data.year, big: '', lines: [], images: [] };
-    function numbered(items, name) {
-      return items.slice(0, 5).map(function (item, position) { return (position + 1) + '  ' + name(item); });
-    }
-    function titleOf(item) { return item.title || item.name; }
-    if (slide.type === 'first') {
-      card.title = 'Mi primera canción de ' + data.year;
-      card.big = slide.song.title;
-      card.lines = [slide.song.artist];
-      card.images = [entry('tracks', slide.song)];
-    } else if (slide.type === 'plays') {
-      card.title = 'Le di al play';
-      card.big = String(data.listen_count);
-      card.lines = ['veces en ' + data.year];
-    } else if (slide.type === 'time') {
-      card.title = 'Mi tiempo con la música';
-      card.big = String(slide.minutes);
-      card.lines = ['minutos escuchados'];
-    } else if (slide.type === 'bestday') {
-      card.title = 'El día que no paré';
-      card.big = slide.day.date.slice(8, 10) + ' ' + months[Number(slide.day.date.slice(5, 7)) - 1];
-      card.lines = [plays(slide.day)];
-    } else if (slide.type === 'streak') {
-      card.title = 'Mi racha más larga';
-      card.big = String(data.longest_streak);
-      card.lines = [data.longest_streak === 1 ? 'día con música' : 'días seguidos con música'];
-    } else if (slide.type === 'clock') {
-      card.title = 'Mi reloj musical';
-      card.lines = slide.parts.map(function (part) { return part.label + '  ' + Math.round(part.share * 100) + ' %'; });
-    } else if (slide.type === 'quiz') {
-      card.title = slide.subject.question;
-      // Orden alfabético para no delatar la respuesta.
-      card.lines = slide.items.map(titleOf).sort(function (a, b) { return a.localeCompare(b); });
-    } else if (slide.type === 'winner') {
-      card.title = slide.subject.winner;
-      card.big = titleOf(slide.item);
-      card.lines = (slide.subject.key === 'artists' || !slide.item.artist ? [] : [slide.item.artist]).concat(plays(slide.item));
-      card.images = [entry(slide.subject.key, slide.item)];
-    } else if (slide.type === 'countdown') {
-      card.title = 'Mi canción número ' + slide.place;
-      card.big = slide.song.title;
-      card.lines = [slide.song.artist, plays(slide.song)];
-      card.images = [entry('tracks', slide.song)];
-    } else if (slide.type === 'topsongs' || slide.type === 'top') {
-      var kind = slide.type === 'top' ? slide.subject.key : 'tracks';
-      card.title = slide.type === 'top' ? slide.subject.top : 'Mis canciones';
-      card.lines = numbered(slide.items, titleOf);
-      card.images = slide.items.slice(0, 3).map(function (item) { return entry(kind, item); });
-    } else if (slide.type === 'songstory') {
-      card.title = 'La historia de mi canción';
-      card.big = slide.song.title;
-      card.lines = [slide.song.artist, plays(slide.song)];
-      card.images = [entry('tracks', slide.song)];
-    } else if (slide.type === 'genres') {
-      card.title = 'Mis géneros';
-      card.lines = numbered(slide.genres, function (genre) { return genre.name; });
-    } else if (slide.type === 'age') {
-      card.title = 'Mi edad musical';
-      card.big = String(slide.age.age);
-      card.lines = ['Mi música es, de media, de ' + slide.age.year];
-    } else if (slide.type === 'discovery') {
-      card.title = 'Mi mundo musical';
-      card.lines = [data.unique.artists + ' artistas', data.unique.albums + ' álbumes',
-        data.unique.tracks + ' canciones'];
-    } else if (slide.type === 'lie') {
-      card.title = 'Dos verdades y una mentira';
-      card.lines = slide.statements.map(function (statement) { return statement.text; });
-    } else if (slide.type === 'evolution') {
-      card.title = 'Así fue mi año';
-      card.lines = slide.months.filter(function (month) { return month.listen_count; })
-        .map(function (month) { return months[month.month - 1] + '  ' + month.listen_count; });
-    } else if (slide.type === 'month') {
-      card.title = 'Mi mes más musical';
-      card.big = months[slide.month.month - 1];
-      card.lines = [plays(slide.month)];
-    } else if (slide.type === 'phases') {
-      card.title = 'Mis etapas';
-      card.lines = slide.months.map(function (month) {
-        return months[month.month - 1].slice(0, 3) + '  ' + month.name;
-      });
-    } else if (slide.type === 'personality') {
-      card.title = 'Mi personalidad musical';
-      card.big = slide.personality.emoji + ' ' + slide.personality.name;
-      card.lines = [slide.personality.why];
-    } else if (slide.type === 'summary') {
-      card.title = 'Mi ' + data.year + ' en Sonaris';
-      card.sections = [['Top artistas', 'artists', data.top_artists], ['Top canciones', 'tracks', data.top_tracks]]
-        .map(function (group) {
-          return { title: group[0], kind: group[1], names: numbered(group[2] || [], titleOf) };
-        });
-      card.lines = [Math.floor(data.listened_seconds / 60) + ' minutos · ' + plays(data)];
-      card.images = (data.top_artists || []).slice(0, 5).map(function (item) { return entry('artists', item); })
-        .concat((data.top_tracks || []).slice(0, 5).map(function (item) { return entry('tracks', item); }));
-    } else {
-      card.title = userName ? 'El año de ' + userName : 'Mi año en música';
-      card.big = String(data.year);
-      card.images = (data.top_albums || []).slice(0, 3).map(function (item) { return entry('albums', item); });
-    }
-    return card;
+  function number(value) {
+    return String(Math.round(value)).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
   }
 
   // Solo se dibujan portadas que el servidor permite leer (CORS); si no, se omiten.
@@ -128,116 +21,143 @@
     });
   }
 
-  // Dos listas con una imagen por puesto; los artistas, en círculo.
-  function paintSections(context, card, images, accent) {
-    var next = 0;
-    var y = 250;
-    card.sections.forEach(function (section) {
-      context.textAlign = 'left';
-      context.font = '900 46px "Arial Black", Arial, sans-serif';
-      context.fillStyle = accent;
-      context.fillText(section.title, 90, y + 46);
-      y += 70;
-      section.names.forEach(function (name) {
-        var image = images[next];
-        next += 1;
-        context.save();
-        context.beginPath();
-        if (section.kind === 'artists') context.arc(150, y + 60, 60, 0, Math.PI * 2);
-        else context.rect(90, y, 120, 120);
-        context.fillStyle = 'rgba(255, 255, 255, 0.16)';
-        context.fill();
-        if (image) {
-          context.clip();
-          context.drawImage(image, 90, y, 120, 120);
-        }
-        context.restore();
-        context.font = '900 42px "Arial Black", Arial, sans-serif';
-        context.fillStyle = '#ffffff';
-        context.fillText(name, 245, y + 76, 750);
-        y += 132;
+  // Los tres puestos que se enseñan, con lo que haya de cada uno.
+  function entries(numbers) {
+    return [
+      { label: 'ARTISTA N.º 1', kind: 'artists', item: numbers.artist },
+      { label: 'CANCIÓN N.º 1', kind: 'tracks', item: numbers.song },
+      { label: 'ÁLBUM N.º 1', kind: 'albums', item: numbers.album }
+    ].filter(function (entry) { return entry.item; }).map(function (entry) {
+      entry.name = entry.kind === 'tracks' ? entry.item.title : entry.item.name;
+      entry.detail = entry.kind === 'artists' ? '' : entry.item.artist || '';
+      return entry;
+    });
+  }
+
+  function fit(context, text, width) {
+    var value = String(text);
+    if (context.measureText(value).width <= width) return value;
+    while (value.length > 1 && context.measureText(value + '…').width > width) value = value.slice(0, -1);
+    return value + '…';
+  }
+
+  function write(context, text, x, y, size, color, width, align) {
+    // Un nombre largo se encoge antes de cortarse.
+    var points = size + 1;
+    do {
+      points -= 1;
+      context.font = '900 ' + points + 'px ' + FONT;
+    } while (points > size * 0.7 && context.measureText(String(text)).width > width);
+    context.fillStyle = color;
+    context.textAlign = align || 'left';
+    context.fillText(fit(context, text, width), x, y);
+  }
+
+  function cover(context, image, x, y, size, round) {
+    context.save();
+    context.beginPath();
+    if (round) context.arc(x + size / 2, y + size / 2, size / 2, 0, Math.PI * 2);
+    else context.rect(x, y, size, size);
+    context.fillStyle = 'rgba(255,255,255,0.12)';
+    context.fill();
+    if (image) {
+      context.clip();
+      var side = Math.min(image.width, image.height);
+      context.drawImage(image, (image.width - side) / 2, (image.height - side) / 2, side, side, x, y, size, size);
+    }
+    context.restore();
+  }
+
+  function background(context, width, height) {
+    context.fillStyle = '#0b0714';
+    context.fillRect(0, 0, width, height);
+    [[width, 0, '255,92,122'], [0, height, '124,92,255'], [width * 0.9, height * 0.75, '64,224,190']]
+      .forEach(function (glow) {
+        var fill = context.createRadialGradient(glow[0], glow[1], 0, glow[0], glow[1], width * 0.85);
+        fill.addColorStop(0, 'rgba(' + glow[2] + ',0.55)');
+        fill.addColorStop(1, 'rgba(' + glow[2] + ',0)');
+        context.fillStyle = fill;
+        context.fillRect(0, 0, width, height);
       });
-      y += 20;
-    });
-    context.textAlign = 'center';
-    context.font = '900 40px "Arial Black", Arial, sans-serif';
-    context.fillStyle = '#ffffff';
-    context.fillText(card.lines[0], 540, 1790, 960);
-  }
-
-  function paint(canvas, card, images, theme) {
-    var colors = COLORS[theme % COLORS.length];
-    canvas.width = 1080;
-    canvas.height = 1920;
-    var context = canvas.getContext('2d');
-    context.fillStyle = colors[0];
-    context.fillRect(0, 0, 1080, 1920);
-    context.globalAlpha = 0.35;
-    context.fillStyle = colors[1];
-    [[1010, 130, 300], [40, 1830, 260]].forEach(function (circle) {
+    // Las ondas de sonar, la firma de Sonaris.
+    context.strokeStyle = 'rgba(255,255,255,0.09)';
+    context.lineWidth = 3;
+    for (var ring = 1; ring < 9; ring += 1) {
       context.beginPath();
-      context.arc(circle[0], circle[1], circle[2], 0, Math.PI * 2);
-      context.fill();
-    });
-    context.globalAlpha = 1;
-    context.textAlign = 'center';
-
-    var y = 190;
-    function write(text, size, color, gap) {
-      context.font = '900 ' + size + 'px "Arial Black", Arial, sans-serif';
-      context.fillStyle = color;
-      y += size;
-      context.fillText(text, 540, y, 960);
-      y += gap;
+      context.arc(width, 0, ring * 110, 0, Math.PI * 2);
+      context.stroke();
     }
-
-    write(card.title, 62, colors[1], 60);
-    if (card.sections) {
-      paintSections(context, card, images, colors[1]);
-    } else {
-      var shown = images.filter(Boolean);
-      if (shown.length) {
-        var size = shown.length === 1 ? 640 : 300;
-        var left = 540 - (shown.length * size + (shown.length - 1) * 30) / 2;
-        shown.forEach(function (image, position) {
-          context.drawImage(image, left + position * (size + 30), y, size, size);
-        });
-        y += size + 60;
-      }
-      if (card.big) write(card.big, card.big.length > 8 ? 92 : 220, '#ffffff', 40);
-      var step = card.lines.length > 8 ? 36 : 50;
-      card.lines.forEach(function (line) { write(line, step, '#ffffff', step * 0.55); });
-    }
-    context.textAlign = 'center';
-    context.font = '900 38px "Arial Black", Arial, sans-serif';
-    context.fillStyle = colors[1];
-    context.fillText('SONARIS WRAPPED', 540, 1860);
   }
 
-  // coverUrl(kind, item) devuelve una promesa con la dirección de la portada.
-  function download(card, theme, coverUrl, filename) {
-    return Promise.all(card.images.map(function (image) {
-      if (!coverUrl) return null;
-      return coverUrl(image.kind, image.item).then(loadImage).catch(function () { return null; });
+  function wave(context, x, y, width, height) {
+    var bars = 36;
+    for (var bar = 0; bar < bars; bar += 1) {
+      var tall = height * (25 + (bar * 53 % 76)) / 100;
+      context.fillStyle = bar % 3 ? '#d7ff5f' : '#ff5c7a';
+      context.fillRect(x + bar * width / bars, y - tall, width / bars * 0.55, tall);
+    }
+  }
+
+  function paint(canvas, numbers, images, shape) {
+    var size = SIZES[shape] || SIZES.vertical;
+    var square = shape === 'square';
+    canvas.width = size[0];
+    canvas.height = size[1];
+    var context = canvas.getContext('2d');
+    background(context, size[0], size[1]);
+    var list = entries(numbers);
+    write(context, 'SONARIS KV', 70, square ? 100 : 130, 40, '#d7ff5f', 500);
+    write(context, 'WRAPPED', 1010, square ? 100 : 130, 40, '#ffffff', 400, 'right');
+    write(context, String(numbers.year), 70, square ? 250 : 380, square ? 150 : 240, '#ffffff', 940);
+    if (numbers.userName) {
+      write(context, 'El año de ' + numbers.userName, 74, square ? 305 : 450, 38, '#cfc6e6', 930);
+    }
+    var y = square ? 355 : 530;
+    var side = square ? 150 : 260;
+    var gap = square ? 22 : 56;
+    list.forEach(function (entry, position) {
+      cover(context, images[position], 70, y, side, entry.kind === 'artists');
+      var x = 70 + side + 40;
+      var width = 1010 - x;
+      write(context, entry.label, x, y + side * 0.28, square ? 26 : 32, '#ff8fa3', width);
+      write(context, entry.name, x, y + side * (square ? 0.62 : 0.56), square ? 46 : 58, '#ffffff', width);
+      if (entry.detail) write(context, entry.detail, x, y + side * (square ? 0.88 : 0.76), square ? 28 : 36, '#cfc6e6', width);
+      y += side + gap;
+    });
+    var base = square ? 990 : 1700;
+    write(context, number(numbers.minutes), 70, base, square ? 100 : 170, '#d7ff5f', 700);
+    write(context, 'minutos escuchados', 74, base + (square ? 46 : 70), square ? 30 : 42, '#ffffff', 700);
+    if (square) wave(context, 700, base + 46, 310, 120);
+    else wave(context, 70, 1870, 940, 70);
+  }
+
+  // `urlOf(tipo, puesto)` devuelve la dirección de la portada o nada.
+  function render(numbers, urlOf, shape) {
+    return Promise.all(entries(numbers).map(function (entry) {
+      return Promise.resolve(urlOf(entry.kind, entry.item)).then(loadImage, function () { return null; });
     })).then(function (images) {
-      var canvas = document.createElement('canvas');
-      paint(canvas, card, images, theme);
-      if (canShareFiles() && canvas.toBlob) {
-        return new Promise(function (resolve) { canvas.toBlob(resolve, 'image/png'); }).then(function (blob) {
-          var file = new root.File([blob], filename, { type: 'image/png' });
-          return root.navigator.share({ files: [file] }).catch(function () { /* Cancelado. */ });
-        });
-      }
-      var link = document.createElement('a');
-      link.href = canvas.toDataURL('image/png');
-      link.download = filename;
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
+      var canvas = root.document.createElement('canvas');
+      paint(canvas, numbers, images, shape);
+      return canvas;
     });
   }
 
-  function canShareFiles() {
+  function bridge() {
+    return root.SonarisAndroid && root.SonarisAndroid.bridge;
+  }
+
+  function toFile(canvas, filename) {
+    return new Promise(function (resolve, reject) {
+      canvas.toBlob(function (blob) {
+        if (blob) resolve(new root.File([blob], filename, { type: 'image/png' }));
+        else reject(new Error('Sin imagen'));
+      }, 'image/png');
+    });
+  }
+
+  // El menú de compartir del dispositivo, solo si admite imágenes.
+  function canShare() {
+    if (bridge()) return true;
     var navigator = root.navigator;
     if (!navigator || !navigator.share || !navigator.canShare || !root.File) return false;
     try {
@@ -247,6 +167,35 @@
     }
   }
 
-  root.SonarisWrappedCard = { describe: describe, paint: paint, download: download };
+  function share(canvas, filename) {
+    var android = bridge();
+    if (android) {
+      android.shareImage(canvas.toDataURL('image/png').split(',')[1], filename);
+      return Promise.resolve();
+    }
+    return toFile(canvas, filename).then(function (file) {
+      return root.navigator.share({ files: [file] }).catch(function (error) {
+        if (error && error.name !== 'AbortError') throw error;
+      });
+    });
+  }
+
+  function download(canvas, filename) {
+    var android = bridge();
+    if (android && android.saveImage) {
+      return android.saveImage(canvas.toDataURL('image/png').split(',')[1], filename)
+        ? Promise.resolve() : Promise.reject(new Error('No se pudo guardar'));
+    }
+    var link = root.document.createElement('a');
+    link.download = filename;
+    link.href = canvas.toDataURL('image/png');
+    root.document.body.appendChild(link);
+    link.click();
+    link.remove();
+    return Promise.resolve();
+  }
+
+  root.SonarisWrappedCard = { entries: entries, paint: paint, render: render, canShare: canShare, share: share,
+    download: download };
   if (typeof module !== 'undefined' && module.exports) module.exports = root.SonarisWrappedCard;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
