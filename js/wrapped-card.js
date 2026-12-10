@@ -16,11 +16,18 @@
   function loadImage(url) {
     return new Promise(function (resolve) {
       if (!url) return resolve(null);
-      var image = new root.Image();
-      image.crossOrigin = 'anonymous';
-      image.onload = function () { resolve(image); };
-      image.onerror = function () { resolve(null); };
-      image.src = url;
+      function attempt(source, retry) {
+        var image = new root.Image();
+        image.crossOrigin = 'anonymous';
+        image.onload = function () { resolve(image); };
+        image.onerror = function () {
+          // Safari puede devolver de caché la copia sin permiso de lectura: se pide otra.
+          if (retry && /^https?:/.test(source)) attempt(source + (source.indexOf('?') < 0 ? '?' : '&') + 'wx=1', false);
+          else resolve(null);
+        };
+        image.src = source;
+      }
+      attempt(String(url), true);
     });
   }
 
@@ -205,44 +212,55 @@
   //   covers: [{kind, item}], rows: [{rank, name, detail, kind, item}], chips: [], icon, card: {item, rank} }
   function wanted(spec) {
     var list = [spec.image || null, spec.card ? { kind: 'artists', item: spec.card.item } : null];
-    return list.concat(spec.covers || [], spec.rows || []);
+    return list.concat(spec.covers || [], spec.rows || [], (spec.cards || []).map(function (card) {
+      return { kind: 'artists', item: card.item };
+    }));
   }
 
-  function artistCard(context, spec, image, y) {
+  // El cromo se dibuja a 700×1000 y se escala al hueco.
+  function artistCard(context, card, image, left, top, size) {
     var width = 700;
     var height = 1000;
-    var x = (1080 - width) / 2;
-    var gold = spec.card.rank === 1;
+    var gold = card.rank === 1;
     var strip = 170;
     context.save();
-    box(context, x, y, width, height, 90);
+    context.translate(left, top);
+    context.scale(size / width, size / width);
+    context.save();
+    box(context, 0, 0, width, height, 90);
     context.clip();
     context.fillStyle = '#1b1040';
-    context.fillRect(x, y, width, height);
-    if (image) photo(context, image, x, y, width - strip, height);
-    var shade = context.createLinearGradient(0, y + height * 0.55, 0, y + height);
+    context.fillRect(0, 0, width, height);
+    if (image) photo(context, image, 0, 0, width - strip, height);
+    var shade = context.createLinearGradient(0, height * 0.55, 0, height);
     shade.addColorStop(0, 'rgba(10,5,24,0)');
     shade.addColorStop(1, 'rgba(10,5,24,0.96)');
     context.fillStyle = shade;
-    context.fillRect(x, y, width - strip, height);
+    context.fillRect(0, 0, width - strip, height);
     context.fillStyle = gold ? '#e9b53a' : '#7c5cff';
-    context.fillRect(x + width - strip, y, strip, height);
+    context.fillRect(width - strip, 0, strip, height);
     context.restore();
-    box(context, x, y, width, height, 90);
+    box(context, 0, 0, width, height, 90);
     context.strokeStyle = gold ? '#ffd666' : '#e9e4ff';
-    context.lineWidth = 12;
+    context.lineWidth = 14;
     context.stroke();
-    write(context, '#' + spec.card.rank, x + 50, y + 140, 110, '#ffffff', 300);
-    wrap(context, String(spec.card.item.name).toUpperCase(), 70, width - strip - 80, 3)
-      .forEach(function (line, position, lines) {
-        write(context, line, x + 40, y + height - 60 - (lines.length - 1 - position) * 76, 70, '#ffffff',
-          width - strip - 70);
-      });
-    context.save();
-    context.translate(x + width - strip / 2, y + height / 2);
+    write(context, '#' + card.rank, 50, 140, 110, '#ffffff', 300);
+    // La palabra más larga tiene que caber entera.
+    var title = String(card.item.name).toUpperCase();
+    var room = width - strip - 70;
+    var points = 70;
+    context.font = '900 ' + points + 'px ' + FONT;
+    while (points > 36 && title.split(/\s+/).some(function (word) { return context.measureText(word).width > room; })) {
+      points -= 2;
+      context.font = '900 ' + points + 'px ' + FONT;
+    }
+    wrap(context, title, points, room, 3).forEach(function (line, position, lines) {
+      write(context, line, 40, height - 60 - (lines.length - 1 - position) * (points + 6), points, '#ffffff', room);
+    });
+    context.translate(width - strip / 2, height / 2);
     context.rotate(Math.PI / 2);
     write(context, 'SONARIS  WRAPPED', -135, 20, 58, '#120b1c', 620, 'center');
-    write(context, 'ARTISTA N.º ' + spec.card.rank, 335, 10, 30, '#120b1c', 230, 'center');
+    write(context, 'ARTISTA N.º ' + card.rank, 335, 10, 30, '#120b1c', 230, 'center');
     context.restore();
   }
 
@@ -264,15 +282,41 @@
     if (spec.kicker) paragraph(String(spec.kicker).toUpperCase(), 44, ACCENT, 3, 36);
     if (icon) {
       piece(470, function (y) {
+        var colors = spec.colors || ['#7c5cff', '#241552'];
+        var ring = context.createLinearGradient(middle - 210, y, middle + 210, y + 420);
+        ring.addColorStop(0, '#ffe9a3');
+        ring.addColorStop(0.5, colors[0]);
+        ring.addColorStop(1, '#ffd666');
         context.beginPath();
         context.arc(middle, y + 210, 210, 0, Math.PI * 2);
-        context.fillStyle = 'rgba(255,255,255,0.14)';
+        context.fillStyle = ring;
+        context.fill();
+        var disc = context.createRadialGradient(middle - 60, y + 140, 0, middle, y + 210, 190);
+        disc.addColorStop(0, colors[0]);
+        disc.addColorStop(1, colors[1]);
+        context.beginPath();
+        context.arc(middle, y + 210, 182, 0, Math.PI * 2);
+        context.fillStyle = disc;
         context.fill();
         context.drawImage(icon, middle - 150, y + 60, 300, 300);
       });
     }
     if (spec.image) piece(660, function (y) { cover(context, single, middle - 310, y, 620, false); });
-    if (spec.card) piece(1040, function (y) { artistCard(context, spec, images[1], y); });
+    if (spec.card) piece(1040, function (y) { artistCard(context, spec.card, images[1], 190, y, 700); });
+    if (spec.cards) {
+      // La número uno arriba y en grande; las otras, de dos en dos.
+      var first = 2 + (spec.covers || []).length + (spec.rows || []).length;
+      var rows = Math.ceil((spec.cards.length - 1) / 2);
+      piece(620 + rows * 400, function (y) {
+        spec.cards.forEach(function (card, position) {
+          var image = images[first + position];
+          if (!position) return artistCard(context, card, image, middle - 200, y + 10, 400);
+          var alone = position % 2 === 1 && position === spec.cards.length - 1;
+          var x = alone ? middle - 130 : middle - 285 + ((position - 1) % 2) * 310;
+          artistCard(context, card, image, x, y + 610 + Math.floor((position - 1) / 2) * 400, 260);
+        });
+      });
+    }
     if (spec.covers) {
       piece(440, function (y) {
         var count = spec.covers.length;

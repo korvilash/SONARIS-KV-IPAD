@@ -7,14 +7,14 @@
   var HOLD_MS = 250;
   var PLAYLIST = 'Sonaris Wrapped ';
   var CHEST_STATES = {
-    fiel: { name: 'Alma Fiel', icon: 'heart' },
-    bucle: { name: 'En Bucle', icon: 'loop' },
-    explorador: { name: 'Explorador Sonoro', icon: 'compass' },
-    eclectico: { name: 'Camaleón', icon: 'prism' },
-    coleccionista: { name: 'Coleccionista', icon: 'records' },
-    incansable: { name: 'Incansable', icon: 'bolt' },
-    equilibrio: { name: 'Equilibrista', icon: 'balance' },
-    estreno: { name: 'Recién Llegado', icon: 'sprout' }
+    fiel: { name: 'Alma Fiel', icon: 'heart', motto: 'Los tuyos, siempre.', colors: ['#ff6b8f', '#a4245c'] },
+    bucle: { name: 'En Bucle', icon: 'loop', motto: 'Una vez más.', colors: ['#b98bff', '#4b2bb0'] },
+    explorador: { name: 'Explorador Sonoro', icon: 'compass', motto: 'Siempre más allá.', colors: ['#4fe0b8', '#0f6a72'] },
+    eclectico: { name: 'Camaleón', icon: 'prism', motto: 'De todo, y bien.', colors: ['#8ce05a', '#1d7a52'] },
+    coleccionista: { name: 'Coleccionista', icon: 'records', motto: 'Casi ni una repetida.', colors: ['#6fb6ff', '#2346a8'] },
+    incansable: { name: 'Incansable', icon: 'bolt', motto: 'Sin botón de pausa.', colors: ['#ffb347', '#b8461a'] },
+    equilibrio: { name: 'Equilibrista', icon: 'balance', motto: 'En su justa medida.', colors: ['#5fd0e8', '#3a4fb0'] },
+    estreno: { name: 'Recién Llegado', icon: 'sprout', motto: 'Esto acaba de empezar.', colors: ['#c4ee62', '#3c8a3a'] }
   };
   // Dibujos propios sobre una rejilla de 100×100.
   var ICONS = {
@@ -243,12 +243,15 @@
       if (started && started.catch) started.catch(function () { /* Sin música se ve igual. */ });
     }
 
+    var asked = 0;
     function playLookup(finder, item) {
       if (!finder) return;
       var at = index;
+      var mine = ++asked;
       var skip = (data.top_tracks || []).slice(0, 3).map(function (track) { return track.track_id; });
       finder(item, skip).then(function (id) {
-        if (!closed && at === index && id) play(id);
+        // Solo manda la última petición.
+        if (!closed && at === index && mine === asked && id) play(id);
       }).catch(function () { /* Sigue la música anterior. */ });
     }
 
@@ -377,9 +380,20 @@
       return wave;
     }
 
+    // Los efectos cubren toda la pantalla, cabecera incluida.
+    function effect(className) {
+      return add(frame, 'div', className + ' wx-fx');
+    }
+
+    function clearEffects() {
+      Array.prototype.slice.call(frame.children).forEach(function (item) {
+        if ((' ' + item.className + ' ').indexOf(' wx-fx ') >= 0) item.remove();
+      });
+    }
+
     function confetti(amount) {
       if (still) return;
-      var rain = add(stage, 'div', 'wx-confetti');
+      var rain = effect('wx-confetti');
       rain.setAttribute('aria-hidden', 'true');
       for (var piece = 0; piece < amount; piece += 1) {
         var bit = add(rain, 'span', 'is-' + (piece % 4));
@@ -407,6 +421,7 @@
     function showList(title, kind, items) {
       panel = true;
       share(null);
+      clearEffects();
       stage.textContent = '';
       var page = add(stage, 'div', 'wx-page is-list');
       add(page, 'p', 'wx-kicker', 'Ordenado por escuchas');
@@ -508,7 +523,7 @@
 
     // 1: sala a oscuras, 3-2-1, destello y la portada a toda pantalla.
     function winner(page, slide) {
-      stage.classList.add('is-cinema');
+      frame.classList.add('is-cinema');
       text(page, 'wx-kicker', 'Y la que no pudiste soltar…', 0);
       var count = add(page, 'p', 'wx-countdown', '');
       play('');
@@ -522,12 +537,11 @@
       });
       sequence(page, 'Descubrir tu número 1', steps, { at: 4500, run: function () {
         page.textContent = '';
-        stage.classList.remove('is-cinema');
-        var scene = add(stage, 'div', 'wx-scene');
+        frame.classList.remove('is-cinema');
+        var scene = effect('wx-scene');
         scene.setAttribute('aria-hidden', 'true');
         scene.appendChild(picture('tracks', slide.song));
-        stage.insertBefore(scene, page);
-        if (!still) add(stage, 'div', 'wx-flash');
+        if (!still) effect('wx-flash');
         urlOf('tracks', slide.song).then(tint);
         text(page, 'wx-kicker', 'Tu canción número 1 de ' + data.year, 0);
         var crown = add(page, 'div', 'wx-champion');
@@ -606,8 +620,14 @@
         sleeve.element.classList.toggle('is-moved', sleeve.moved);
       }
 
+      var heard = null;
+      // Suena el disco que está delante: al entrar, el tercero.
       function describe() {
         var front = sleeves.slice().reverse().filter(function (sleeve) { return !sleeve.moved; })[0] || sleeves[0];
+        if (front !== heard) {
+          heard = front;
+          playLookup(options.albumSong, front.album);
+        }
         caption.textContent = '';
         add(caption, 'p', 'wx-place is-small', '#' + (front.rank + 1));
         add(caption, 'h2', 'wx-title is-medium', front.album.name);
@@ -624,7 +644,6 @@
         sleeve.y = Math.max(-box.clientHeight * 0.25, Math.min(box.clientHeight * 0.25, sleeve.y));
         place(sleeve);
         describe();
-        if (sleeve.moved) playLookup(options.albumSong, slide.items[Math.max(0, sleeve.rank - 1)]);
       }
 
       sleeves.forEach(function (sleeve) {
@@ -692,6 +711,27 @@
       return card;
     }
 
+    // El sobre: tira superior que se rompe, cuerpo metálico y la luz que sale al abrirlo.
+    function buildPack(page, total) {
+      var button = add(page, 'button', 'wx-pack' + (total === 1 ? ' is-gold' : ''));
+      button.type = 'button';
+      button.setAttribute('aria-label', 'Abrir el sobre de tus artistas');
+      add(button, 'span', 'wx-pack-beam');
+      var body = add(button, 'span', 'wx-pack-body');
+      var logo = add(body, 'img', 'wx-pack-logo');
+      logo.alt = '';
+      logo.draggable = false;
+      logo.src = logoUrl;
+      add(body, 'b', '', 'SONARIS');
+      add(body, 'span', 'wx-pack-band', 'WRAPPED ' + data.year);
+      add(body, 'span', 'wx-pack-title', total === 1 ? 'N.º 1' : 'TOP ' + total);
+      add(body, 'em', '', total === 1 ? 'TU ARTISTA' : 'TUS ARTISTAS');
+      add(body, 'span', 'wx-pack-stars', '★ ★ ★ ★ ★');
+      add(body, 'span', 'wx-pack-shine');
+      add(button, 'span', 'wx-pack-top');
+      return button;
+    }
+
     // Un solo sobre: del 5.º al 1.º, pasando cada carta con el dedo. El primero tiene su ceremonia.
     function artistsStory(page, slide) {
       var total = slide.items.length;
@@ -701,6 +741,7 @@
       function clear() {
         busy = false;
         share(null);
+        clearEffects();
         page.textContent = '';
         frame.classList.remove('is-gold');
       }
@@ -709,22 +750,16 @@
         clear();
         position = total - 1;
         text(page, 'wx-kicker', 'Tus artistas del año', 0);
-        var pack = add(page, 'button', 'wx-pack' + (total === 1 ? ' is-gold' : ''));
-        pack.type = 'button';
-        pack.setAttribute('aria-label', 'Abrir el sobre de tus artistas');
-        add(pack, 'span', 'wx-pack-tear');
-        add(pack, 'b', '', 'SONARIS');
-        add(pack, 'span', 'wx-pack-title', total === 1 ? 'N.º 1' : 'TOP ' + total);
-        add(pack, 'em', '', 'CROMOS DE ARTISTA');
+        var envelope = buildPack(page, total);
         add(page, 'p', 'wx-hint', total === 1 ? 'Toca el sobre para abrirlo'
           : total + ' cartas dentro. Toca el sobre para abrirlo');
-        pack.addEventListener('click', function (event) {
+        envelope.addEventListener('click', function (event) {
           event.stopPropagation();
           if (busy) return;
           busy = true;
-          pack.classList.add('is-opening');
+          envelope.classList.add('is-opening');
           if (still) return reveal();
-          later(reveal, total === 1 ? 2200 : 800);
+          later(reveal, total === 1 ? 2200 : 1350);
         });
       }
 
@@ -738,12 +773,12 @@
         var deck = add(page, 'div', 'wx-deck');
         if (gold) {
           add(deck, 'span', 'wx-rays');
-          if (!still) add(stage, 'div', 'wx-flash');
+          if (!still) effect('wx-flash');
           confetti(70);
         }
         // Debajo espera la siguiente, boca abajo.
         if (position) deck.appendChild(cardBack(rank - 1)).classList.add('is-next');
-        var holder = add(deck, 'div', 'wx-card-holder' + (gold ? ' is-gold' : ''));
+        var holder = add(deck, 'div', 'wx-card-holder' + (gold ? ' is-gold' : position === total - 1 ? ' is-fresh' : ''));
         holder.appendChild(artistCard(artist, rank));
         var button = action(page, position ? 'Siguiente carta' : 'Ver mi colección', function () {
           if (position) pass(holder, -1);
@@ -819,7 +854,9 @@
           album.appendChild(rise(artistCard(artist, rank + 1), rank + 1));
         });
         action(page, 'Abrir de nuevo', sealed);
-        share({ kicker: 'Mis artistas de ' + data.year, rows: rankedRows('artists', slide.items) });
+        share({ kicker: 'Mis artistas de ' + data.year, cards: slide.items.map(function (artist, rank) {
+          return { item: artist, rank: rank + 1 };
+        }) });
       }
 
       sealed();
@@ -872,6 +909,116 @@
           status.textContent = 'No se pudo crear la playlist.';
         });
       }, 'is-main');
+    }
+
+    // ---------- Cofre y estado musical ----------
+
+    // Dibujo propio: tapa cerrada y abierta, tesoro, cuerpo de madera, herrajes y cerradura.
+    function chestArt() {
+      var coins = '';
+      for (var i = 0; i < 16; i += 1) {
+        coins += '<ellipse cx="' + (44 + i * 9) + '" cy="' + (86 - (i * 7 % 3) * 5 - (i > 3 && i < 12 ? 5 : 0)) +
+          '" rx="9" ry="5.5" fill="url(#wxGold)" stroke="#8a5a08" stroke-width="1"/>';
+      }
+      var rivets = '';
+      [[46, 108], [46, 126], [46, 146], [174, 108], [174, 126], [174, 146]].forEach(function (at) {
+        rivets += '<circle cx="' + at[0] + '" cy="' + at[1] + '" r="2.6" fill="#fff3c4"/>';
+      });
+      var strap = function (x) {
+        return '<rect x="' + x + '" y="90" width="14" height="70" fill="url(#wxGold)" stroke="#8a5a08" stroke-width="1.5"/>';
+      };
+      return '<svg viewBox="0 0 220 170" aria-hidden="true"><defs>' +
+        '<linearGradient id="wxWood" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#9b4a63"/>' +
+        '<stop offset="1" stop-color="#3a1438"/></linearGradient>' +
+        '<linearGradient id="wxGold" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff0b0"/>' +
+        '<stop offset=".5" stop-color="#eab23a"/><stop offset="1" stop-color="#a86d0c"/></linearGradient>' +
+        '<radialGradient id="wxGlow"><stop offset="0" stop-color="#fffbe6"/><stop offset=".55" stop-color="#ffd666" stop-opacity=".8"/>' +
+        '<stop offset="1" stop-color="#ffd666" stop-opacity="0"/></radialGradient></defs>' +
+        '<g class="wx-lid-open"><path d="M32 90 24 30Q26 8 54 8H166Q194 8 196 30L188 90Z" fill="url(#wxWood)" stroke="url(#wxGold)" stroke-width="6"/>' +
+        '<path d="M44 88 38 34Q40 20 60 20H160Q180 20 182 34L176 88Z" fill="#5c0f33"/>' +
+        '<path d="M70 24 66 86M110 22V86M150 24l4 62" stroke="#7d1a47" stroke-width="3" fill="none"/></g>' +
+        '<g class="wx-treasure"><ellipse cx="110" cy="84" rx="92" ry="34" fill="url(#wxGlow)"/>' + coins +
+        '<path d="M70 70l9-11 9 11-9 13z" fill="#6ef0ff" stroke="#fff" stroke-width="1.5"/>' +
+        '<path d="M134 66l10-12 10 12-10 14z" fill="#ff7ab6" stroke="#fff" stroke-width="1.5"/>' +
+        '<path d="M104 64l7-9 7 9-7 10z" fill="#b6ff6e" stroke="#fff" stroke-width="1.2"/></g>' +
+        '<path d="M30 90H190V146Q190 160 176 160H44Q30 160 30 146Z" fill="url(#wxWood)" stroke="url(#wxGold)" stroke-width="5"/>' +
+        '<path d="M34 117H186M34 139H186" stroke="#2a0d2b" stroke-width="2" opacity=".7"/>' +
+        '<rect x="28" y="87" width="164" height="10" rx="4" fill="url(#wxGold)" stroke="#8a5a08" stroke-width="1.5"/>' +
+        strap(39) + strap(167) + rivets +
+        '<g class="wx-lid"><path d="M30 90V70Q30 34 70 34H150Q190 34 190 70V90Z" fill="url(#wxWood)" stroke="url(#wxGold)" stroke-width="5"/>' +
+        '<path d="M36 70H184M48 52H172" stroke="#2a0d2b" stroke-width="2" opacity=".6"/>' +
+        '<path d="M39 90V56q4-12 14-17V90zM167 90V39q10 5 14 17V90z" fill="url(#wxGold)" stroke="#8a5a08" stroke-width="1.5"/>' +
+        '<rect x="28" y="80" width="164" height="11" rx="4" fill="url(#wxGold)" stroke="#8a5a08" stroke-width="1.5"/></g>' +
+        '<path class="wx-seam" d="M32 91H188" stroke="#fff6cf" stroke-width="4" stroke-linecap="round"/>' +
+        '<g class="wx-lock"><rect x="94" y="80" width="32" height="36" rx="8" fill="url(#wxGold)" stroke="#8a5a08" stroke-width="2"/>' +
+        '<circle cx="110" cy="94" r="5.5" fill="#3a1438"/><path d="M107 96h6l2 12h-10z" fill="#3a1438"/></g></svg>';
+    }
+
+    // Tres cifras que respaldan el estado: la que lo define y dos de contexto.
+    function stats(status) {
+      var m = status.metrics;
+      var percent = function (value) { return Math.round((value || 0) * 100) + ' %'; };
+      var main = {
+        fiel: ['top_artists_share', percent(m.top_artists_share), 'en tus 5 favoritos'],
+        bucle: ['repeat_share', percent(m.repeat_share), 'repetidas'],
+        explorador: ['new_artists_share', percent(m.new_artists_share), 'artistas nuevos'],
+        eclectico: ['genres', number(m.genres || 0), 'géneros'],
+        coleccionista: ['repeat_share', percent(1 - m.repeat_share), 'sin repetir'],
+        incansable: ['days_share', percent(m.days_share), 'de los días']
+      }[status.key];
+      var rest = [['tracks', 'canciones'], ['artists', 'artistas'], ['minutes_per_day', 'min al día'], ['genres', 'géneros']]
+        .filter(function (pair) { return m[pair[0]] > 0 && !(main && main[0] === pair[0]); })
+        .map(function (pair) { return [number(m[pair[0]]), pair[1]]; });
+      return (main ? [[main[1], main[2]]] : []).concat(rest).slice(0, 3);
+    }
+
+    function statusStory(page, slide) {
+      var status = slide.status;
+      var state = CHEST_STATES[status.key];
+      var kicker = text(page, 'wx-kicker', 'Tu estado musical está aquí dentro', 0);
+      var chest = add(page, 'div', 'wx-chest');
+      chest.setAttribute('aria-hidden', 'true');
+      add(chest, 'span', 'wx-chest-aura');
+      add(chest, 'span', 'wx-chest-rays');
+      var art = add(chest, 'span', 'wx-chest-art');
+      art.innerHTML = chestArt();
+      for (var spark = 0; spark < 14; spark += 1) {
+        var mote = add(chest, 'span', 'wx-spark');
+        var angle = spark * 2.4;
+        mote.style.setProperty('--x', (Math.cos(angle) * (24 + spark * 7 % 20)).toFixed(1));
+        mote.style.setProperty('--y', (-Math.abs(Math.sin(angle)) * (22 + spark * 11 % 26) - 6).toFixed(1));
+        mote.style.animationDelay = (spark % 7) * 0.13 + 's';
+      }
+      var phase = function (name) { return function () { chest.classList.add(name); }; };
+      sequence(page, 'Abrir el cofre', [[600, phase('is-shaking')], [1900, phase('is-unlocked')],
+        [2500, function () {
+          chest.classList.remove('is-shaking');
+          chest.classList.add('is-open');
+          if (!still) effect('wx-flash is-soft');
+        }]], { at: 4300, run: function () {
+        chest.classList.remove('is-shaking');
+        ['is-open', 'is-unlocked', 'is-gone'].forEach(function (name) { chest.classList.add(name); });
+        kicker.textContent = 'Tu estado musical';
+        var relic = node('div', 'wx-relic is-' + status.key);
+        page.insertBefore(relic, chest);
+        add(relic, 'span', 'wx-relic-shine');
+        add(relic, 'p', 'wx-relic-seal', '★ RELIQUIA SONARIS ★');
+        var medal = add(relic, 'div', 'wx-medal');
+        add(medal, 'span', 'wx-medal-ring');
+        medal.appendChild(icon(state.icon));
+        add(relic, 'h2', 'wx-title', state.name);
+        add(relic, 'p', 'wx-relic-motto', state.motto);
+        add(relic, 'p', 'wx-artist', reason(status));
+        var figures = add(relic, 'div', 'wx-stats');
+        stats(status).forEach(function (figure, position) {
+          var tile = rise(add(figures, 'p', ''), 4 + position);
+          add(tile, 'strong', '', figure[0]);
+          add(tile, 'span', '', figure[1]);
+        });
+        confetti(40);
+        share({ kicker: 'Mi estado musical', icon: state.icon, colors: state.colors, title: state.name,
+          subtitle: reason(status), chips: stats(status).map(function (figure) { return figure.join(' '); }) });
+      } });
     }
 
     // ---------- Compartir ----------
@@ -1107,28 +1254,7 @@
             ' % de tus escuchas, las que tienen género en tu biblioteca', 12);
         }
       },
-      status: function (page, slide) {
-        var state = CHEST_STATES[slide.status.key];
-        var kicker = text(page, 'wx-kicker', 'Tu estado musical está aquí dentro', 0);
-        var chest = add(page, 'div', 'wx-chest');
-        chest.setAttribute('aria-hidden', 'true');
-        add(chest, 'span', 'wx-chest-light');
-        add(chest, 'span', 'wx-chest-lid');
-        add(chest, 'span', 'wx-chest-body');
-        add(chest, 'span', 'wx-chest-lock');
-        var phase = function (name) { return function () { chest.classList.add(name); }; };
-        sequence(page, 'Abrir el cofre', [[900, phase('is-shaking')], [2200, phase('is-unlocked')],
-          [3000, phase('is-open')]], { at: 4200, run: function () {
-          chest.classList.add('is-open', 'is-unlocked', 'is-gone');
-          kicker.textContent = 'Tu estado musical';
-          var prize = add(page, 'div', 'wx-prize is-' + slide.status.key);
-          rise(prize.appendChild(icon(state.icon)), 0);
-          rise(add(prize, 'h2', 'wx-title', state.name), 1);
-          rise(add(prize, 'p', 'wx-artist', reason(slide.status)), 3);
-          confetti(36);
-          share({ kicker: 'Mi estado musical', icon: state.icon, title: state.name, subtitle: reason(slide.status) });
-        } });
-      },
+      status: statusStory,
       songs: function (page, slide) {
         text(page, 'wx-kicker', 'Por tus oídos han pasado', 0);
         countUp(giant(page, slide.tracks), slide.tracks, 2800);
@@ -1208,6 +1334,7 @@
       timers = [];
       panel = false;
       share(null);
+      clearEffects();
       stage.textContent = '';
       stage.className = 'wx-stage';
       frame.className = 'wx-frame';
