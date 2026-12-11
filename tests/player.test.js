@@ -1287,3 +1287,28 @@ test('next on the last track stops the audio and removing a paused track keeps i
   fixture.player.next();
   assert.equal(fixture.player.getPlaybackState().isPlaying, false);
 });
+
+test('a converted song with a wrong Safari duration is sought on the server', () => {
+  const fixture = createPlayer();
+  fixture.audio.canPlayType = () => 'probably';
+  // Safari anuncia 5:25 para una canción de 3:34 y dice que puede saltar a todo ello.
+  fixture.audio.duration = 325;
+  fixture.audio.seekable = { length: 1, start: () => 0, end: () => 325 };
+  fixture.playTrack({ id: 'o', title: 'O', duration: 214, suffix: 'opus' });
+  fixture.player.seekToPosition(200);
+  assert.deepEqual(requestedParams(fixture),
+    [{ format: 'aac', maxBitRate: 256 }, { format: 'aac', maxBitRate: 256, timeOffset: 200 }]);
+});
+
+test('a converted song that runs past its length moves on to the next one', () => {
+  const fixture = createPlayer();
+  fixture.audio.canPlayType = () => 'probably';
+  fixture.audio.duration = 325;
+  const first = { id: 'a', title: 'A', duration: 214, suffix: 'opus' };
+  const second = { id: 'b', title: 'B', duration: 200, suffix: 'opus' };
+  fixture.player.playQueue([first, second], fixture.api, 0);
+  fixture.tick(216);
+  assert.equal(fixture.player.getCurrentTrack().id, 'a');
+  fixture.tick(218);
+  assert.equal(fixture.player.getCurrentTrack().id, 'b');
+});

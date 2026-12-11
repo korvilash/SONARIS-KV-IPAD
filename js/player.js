@@ -494,6 +494,21 @@
   var localKey = ''; // Copia precargada que está sonando.
   var preloadAt = 0;
 
+  // Safari calcula a ojo la duración del AAC que convierte Navidrome (5:25 en una canción
+  // de 3:34) y al saltar con currentTime cae en otro punto: el contador se pasaba del final.
+  function clockOff() {
+    var source = currentSource();
+    return Boolean(source && source.transcoded && trackDuration() && isFinite(audio.duration) &&
+      audio.duration > 0 && Math.abs(audio.duration + streamOffset - trackDuration()) > 3);
+  }
+
+  // La copia local no se puede pedir desde un segundo concreto: se suelta si hay red.
+  function dropUnseekableLocal() {
+    if (!localKey || !clockOff() || (root.navigator && root.navigator.onLine === false)) return false;
+    dropLocal();
+    return true;
+  }
+
   function preloadKey(track, source) {
     return track.id + '|' + JSON.stringify(source.params);
   }
@@ -708,13 +723,14 @@
   // Salta dentro de lo descargado o vuelve a pedir la canción desde ese segundo.
   function seekMedia(target) {
     var source = currentSource();
+    dropUnseekableLocal();
     if (!source || !source.transcoded || localKey) {
       if (audio.duration) audio.currentTime = Math.max(0, target);
       else pendingSeek = Math.max(0, target);
       return;
     }
     var relative = target - streamOffset;
-    var ranges = audio.seekable;
+    var ranges = clockOff() ? null : audio.seekable;
     for (var index = 0; ranges && index < ranges.length; index += 1) {
       if (relative >= ranges.start(index) && relative <= ranges.end(index) &&
           isFinite(ranges.end(index))) {
@@ -1610,6 +1626,10 @@
 
   audio.addEventListener('loadedmetadata', function () {
     if (!loaded || !pendingSeek) return;
+    if (dropUnseekableLocal()) {
+      loadAudio(pendingSeek, wantsPlaying);
+      return;
+    }
     audio.currentTime = pendingSeek;
     pendingSeek = 0;
   });
@@ -1629,6 +1649,13 @@
     if (Media) Media.setPosition(position, duration);
     emitState();
     if (audio.paused || !duration) return;
+    var source = currentSource();
+    // Ya pasada la duración de Navidrome y Safari no avisa del final: se sigue con la cola.
+    if (!playbackLocked && source && source.transcoded && trackDuration() &&
+        position > trackDuration() + 3) {
+      completeTrack();
+      return;
+    }
     // Cuando la actual ya suena con soltura se van bajando las siguientes.
     if (position - streamOffset > 5 && Date.now() - preloadAt > 3000) syncPreload();
     if (duration - position < 30) prepareNext();
@@ -1636,7 +1663,6 @@
     // final: iOS puede cerrar la sesión de audio si la pista llega a terminar.
     // En una transcodificación la duración es la de Navidrome, en segundos enteros:
     // con un margen corto el audio puede acabarse antes de llegar al relevo.
-    var source = currentSource();
     var margin = source && source.transcoded ? 1.5 : 0.6;
     if (!handedOff && duration - position < margin && document.hidden && root.navigator &&
         root.navigator.standalone === true && !playbackLocked &&
