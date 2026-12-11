@@ -26,22 +26,236 @@
     estreno: { name: 'Recién Llegado', icon: 'sprout', motto: 'Esto acaba de empezar.', colors: ['#c4ee62', '#3c8a3a'] }
   };
   // Dibujos propios sobre una rejilla de 100×100.
+  // Emblemas a color, uno por estado, sobre una rejilla de 100×100. Llevan sus propios
+  // colores y degradados para verse igual en la tarjeta y en la imagen para compartir.
+  var INK = 'stroke="#2a1033" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"';
+
+  function shade(id, from, to) {
+    return '<linearGradient id="wxe-' + id + '" x1="0" y1="0" x2=".35" y2="1"><stop offset="0" stop-color="' + from +
+      '"/><stop offset="1" stop-color="' + to + '"/></linearGradient>';
+  }
+  function use(id) { return 'url(#wxe-' + id + ')'; }
+  function shape(d, fill, extra) { return '<path d="' + d + '" fill="' + fill + '" ' + (extra || INK) + '/>'; }
+  function line(d, color, width, extra) {
+    return '<path d="' + d + '" fill="none" stroke="' + color + '" stroke-width="' + width +
+      '" stroke-linecap="round" stroke-linejoin="round" ' + (extra || '') + '/>';
+  }
+  function disk(x, y, r, fill, extra) {
+    return '<circle cx="' + x + '" cy="' + y + '" r="' + r + '" fill="' + fill + '" ' + (extra || INK) + '/>';
+  }
+  function block(x, y, w, h, r, fill, extra) {
+    return '<rect x="' + x + '" y="' + y + '" width="' + w + '" height="' + h + '" rx="' + r + '" fill="' + fill + '" ' +
+      (extra || INK) + '/>';
+  }
+  function twinkle(x, y, s, color) {
+    return shape('M' + x + ' ' + (y - s) + 'q' + s * 0.18 + ' ' + s * 0.82 + ' ' + s + ' ' + s + 'q-' + s * 0.82 + ' ' +
+      s * 0.18 + ' -' + s + ' ' + s + 'q-' + s * 0.18 + ' -' + s * 0.82 + ' -' + s + ' -' + s + 'q' + s * 0.82 + ' -' +
+      s * 0.18 + ' ' + s + ' -' + s + 'Z', color || '#fff', 'stroke="none"');
+  }
+  function melody(x, y, color) {
+    return line('M' + (x + 4) + ' ' + y + 'v-13l8-3', '#2a1033', 4.6) + line('M' + (x + 4) + ' ' + y + 'v-13l8-3', color, 2.4) +
+      disk(x + 1, y + 1, 4, color, 'stroke="#2a1033" stroke-width="1.4"');
+  }
+  function art(gradients, body) { return '<defs>' + gradients + '</defs>' + body; }
+
+  function headphones(top, spread, cup) {
+    var left = 50 - spread;
+    var right = 50 + spread;
+    var band = 'M' + left + ' ' + (top + 30) + 'C' + left + ' ' + (top - 10) + ' ' + right + ' ' + (top - 10) + ' ' + right +
+      ' ' + (top + 30);
+    return line(band, '#2a1033', 8.6) + line(band, '#d9d4ea', 4.4) +
+      block(left - 8, top + 22, 14, 24, 7, cup) + block(right - 6, top + 22, 14, 24, 7, cup) +
+      line('M' + (left - 4) + ' ' + (top + 28) + 'v11M' + (right + 4) + ' ' + (top + 28) + 'v11', '#fff', 2, 'opacity=".6"');
+  }
+
   var ICONS = {
-    heart: '<path d="M50 84C22 66 12 50 14 36c2-15 22-22 36-6 14-16 34-9 36 6 2 14-8 30-36 48z"/><path class="wx-ink" d="M24 50h14l6-14 10 28 7-14h15"/>',
-    loop: '<path class="wx-line" d="M24 62c-14-14-4-36 16-30l24 36c20 8 32-16 18-30-6-6-14-7-20-5"/><path d="M58 20l18 14-22 8z"/><circle cx="30" cy="74" r="8"/>',
-    compass: '<circle class="wx-line" cx="50" cy="50" r="36"/><path d="M68 30L56 56 30 70l14-26z"/><circle class="wx-hole" cx="50" cy="50" r="5"/>',
-    prism: '<path d="M50 14l34 62H16z"/><path class="wx-line" d="M4 58l30-8M66 44l30-14M68 52l30-2M70 60l28 10"/>',
-    records: '<circle cx="38" cy="58" r="30"/><circle class="wx-hole" cx="38" cy="58" r="9"/><circle class="wx-line" cx="62" cy="40" r="28"/><circle cx="62" cy="40" r="5"/>',
-    bolt: '<path d="M58 6L22 56h22l-8 38 42-54H54z"/>',
-    balance: '<path class="wx-line" d="M50 18v62M24 80h52M18 32h64"/><path d="M6 52h28c-2 12-26 12-28 0zM66 52h28c-2 12-26 12-28 0z"/><circle cx="50" cy="18" r="8"/>',
-    sprout: '<path class="wx-line" d="M50 86V46"/><path d="M50 52C26 56 14 42 14 24c24-4 38 8 36 28zM50 46c-2-22 12-34 36-32 2 20-12 34-36 32z"/>',
-    mic: '<rect x="35" y="10" width="30" height="48" rx="15"/><path class="wx-line" d="M24 46c0 36 52 36 52 0M50 74v14M34 88h32"/>',
-    disc: '<circle cx="50" cy="50" r="40"/><circle class="wx-hole" cx="50" cy="50" r="15"/><circle cx="50" cy="50" r="5"/><path class="wx-ink" d="M24 42c4-10 10-16 18-18M76 58c-4 10-10 16-18 18"/>',
-    burst: '<path d="M50 6l9 24 22-13-8 25 25 6-24 11 15 22-26-5-3 26-14-22-18 18 3-26-26-1 21-15-17-20 26 3z"/>',
-    cassette: '<rect x="8" y="22" width="84" height="56" rx="8"/><rect class="wx-hole" x="22" y="34" width="56" height="22" rx="11"/><circle cx="34" cy="45" r="6"/><circle cx="66" cy="45" r="6"/><path class="wx-ink" d="M28 78l8-12h28l8 12"/>',
-    moon: '<path d="M62 10C36 12 18 32 18 54c0 24 20 38 42 36 14-1 24-8 30-18-30 6-52-12-50-36 1-12 9-21 22-26z"/><path d="M72 20l4 10 10 4-10 4-4 10-4-10-10-4 10-4z"/>',
-    sunrise: '<path d="M22 68a28 28 0 0 1 56 0z"/><path class="wx-line" d="M8 78h84M50 14v16M18 34l12 11M82 34L70 45M24 90h52"/>',
-    star: '<path d="M50 6l13 28 31 4-23 21 6 31-27-15-27 15 6-31L6 38l31-4z"/>'
+    // Corazón con auriculares y su latido.
+    heart: art(shade('heart', '#ff9aae', '#d11f55') + shade('cup', '#7a6bd8', '#2f2178'),
+      shape('M50 90C20 70 10 54 12 40c2-14 14-20 24-18 7 1 12 6 14 11 2-5 7-10 14-11 10-2 22 4 24 18 2 14-8 30-38 50z',
+        use('heart')) +
+      line('M22 38c1-6 6-9 12-9', '#fff', 3.4, 'opacity=".75"') +
+      line('M20 54h14l6-13 9 25 8-18 5 6h18', '#fff', 4) +
+      headphones(14, 36, use('cup'))),
+
+    // Micrófono de escenario rodeado de destellos, con su medalla de número uno.
+    mic: art(shade('steel', '#ffffff', '#8c93ad') + shade('gold', '#ffe9a3', '#c58a14') + shade('grip', '#5b4a86', '#221640'),
+      shape('M30 66L20 94l12-6 8 10 8-28z', '#e8426a') + shape('M70 66l10 28-12-6-8 10-8-28z', '#c02a55') +
+      shape('M42 52h16l-4 32h-8z', use('grip')) +
+      block(37, 48, 26, 8, 4, use('gold')) +
+      block(31, 6, 38, 46, 19, use('steel')) +
+      line('M36 16h28M32 26h36M32 36h36M36 45h28M42 9v41M50 7v44M58 9v41', '#59607c', 1.4, 'opacity=".8"') +
+      block(30, 26, 40, 7, 3, use('gold')) +
+      line('M39 15c2-3 5-5 9-5', '#fff', 3, 'opacity=".9"') +
+      disk(50, 74, 13, use('gold')) + line('M46 70l5-4v16', '#7a3d00', 4) +
+      twinkle(15, 24, 8, '#ffe9a3') + twinkle(85, 18, 6) + twinkle(86, 50, 7, '#ffe9a3') + twinkle(13, 52, 5)),
+
+    // Cinta sin fin que vuelve sobre sí misma.
+    loop: art('<linearGradient id="wxe-loop" gradientUnits="userSpaceOnUse" x1="8" y1="40" x2="92" y2="76">' +
+        '<stop offset="0" stop-color="#6ef0ff"/><stop offset=".5" stop-color="#b98bff"/>' +
+        '<stop offset="1" stop-color="#ff6fae"/></linearGradient>',
+      line('M50 60C38 44 30 40 22 42 6 46 8 76 24 78c10 1 18-8 26-18s16-20 26-18c16 3 18 32 2 36-9 2-17-4-28-18',
+        '#2a1033', 15) +
+      line('M50 60C38 44 30 40 22 42 6 46 8 76 24 78c10 1 18-8 26-18s16-20 26-18c16 3 18 32 2 36-9 2-17-4-28-18',
+        use('loop'), 10) +
+      line('M18 49c-4 3-5 9-3 14', '#fff', 2.6, 'opacity=".75"') +
+      shape('M63 34l18 6-13 13z', '#ff6fae') + shape('M37 86l-18-6 13-13z', '#6ef0ff') +
+      melody(38, 30, '#ffe066') + melody(56, 24, '#fff') +
+      twinkle(14, 26, 6) + twinkle(86, 90, 6, '#ffe9a3')),
+
+    // Un disco asomando de su funda.
+    disc: art(shade('vinyl', '#4a3f63', '#120c20') + shade('sleeve', '#ffb56b', '#c0346a') + shade('label', '#fff0a8', '#f08a24'),
+      disk(62, 50, 34, use('vinyl')) +
+      disk(62, 50, 27, 'none', 'stroke="#7d71a0" stroke-width="1" opacity=".8"') +
+      disk(62, 50, 21, 'none', 'stroke="#7d71a0" stroke-width="1" opacity=".8"') +
+      disk(62, 50, 13, use('label')) + disk(62, 50, 3, '#2a1033', 'stroke="none"') +
+      line('M80 28c7 6 10 14 10 22', '#fff', 3, 'opacity=".55"') +
+      block(8, 20, 52, 60, 5, use('sleeve')) +
+      disk(34, 44, 13, '#fff1b8', 'stroke="none"') +
+      shape('M10 66q14-14 24-4t24-6v20q0 2-3 2H13q-3 0-3-3z', '#5b2a7a', 'stroke="none"') +
+      shape('M10 74q16-8 26 0t22-2v4q0 2-3 2H13q-3 0-3-3z', '#2f1750', 'stroke="none"') +
+      line('M13 25h20', '#fff', 3, 'opacity=".7"') + block(8, 20, 52, 60, 5, 'none') +
+      twinkle(78, 14, 7, '#ffe9a3') + twinkle(88, 84, 6)),
+
+    // Brújula de latón.
+    compass: art(shade('brass', '#fff0b0', '#a8700f') + shade('face', '#fffdf2', '#e6d3ac'),
+      disk(50, 11, 7, 'none', 'stroke="#2a1033" stroke-width="7"') +
+      disk(50, 11, 7, 'none', 'stroke="#f0bd45" stroke-width="3"') +
+      disk(50, 55, 40, use('brass')) + disk(50, 55, 31, use('face')) +
+      line('M50 27v6M50 77v6M22 55h6M72 55h6M30 35l4 4M70 35l-4 4M30 75l4-4M70 75l-4-4', '#7a5010', 2.4) +
+      shape('M50 55l-9-4 25-17-9 25z', '#ec3a55') + shape('M50 55l9 4-25 17 9-25z', '#3d6fe0') +
+      disk(50, 55, 5, use('brass')) +
+      line('M25 33c6-9 15-14 25-14', '#fff', 3, 'opacity=".8"') +
+      twinkle(87, 18, 8) + twinkle(13, 88, 6, '#ffe9a3')),
+
+    // Un cohete: lo nuevo, antes que nadie.
+    burst: art(shade('hull', '#ffffff', '#b9c2e0') + shade('fin', '#ff7a8a', '#c4184c') + shade('fire', '#fff3a0', '#ff6a1f') +
+        shade('glass', '#bdf4ff', '#2b7fd0'),
+      '<g transform="rotate(40 50 50)">' +
+      shape('M40 68c-2 14 4 20 10 30 6-10 12-16 10-30z', use('fire')) +
+      shape('M45 70c0 8 2 11 5 16 3-5 5-8 5-16z', '#fff8c4', 'stroke="none"') +
+      shape('M36 46C22 54 20 66 22 76l16-10z', use('fin')) + shape('M64 46c14 8 16 20 14 30l-16-10z', use('fin')) +
+      shape('M50 4C66 16 68 40 62 70H38C32 40 34 16 50 4z', use('hull')) +
+      shape('M50 4c8 6 12 13 14 21H36C38 17 42 10 50 4z', use('fin')) +
+      disk(50, 40, 9, '#d9a43a') + disk(50, 40, 6, use('glass')) +
+      line('M42 30c-2 10-2 20 0 30', '#fff', 3, 'opacity=".9"') + block(41, 66, 18, 7, 3, '#8a93b8') + '</g>' +
+      twinkle(18, 20, 9, '#ffe9a3') + twinkle(86, 78, 8) + twinkle(30, 40, 4) + melody(10, 66, '#ffe066')),
+
+    // Una cinta de casete.
+    cassette: art(shade('shell', '#ffcf6b', '#d4572a') + shade('paper', '#fffaf0', '#f0ddb8'),
+      block(7, 20, 86, 62, 7, use('shell')) + block(15, 26, 70, 40, 4, use('paper')) +
+      block(15, 53, 70, 6, 0, '#e8426a', 'stroke="none"') + block(15, 59, 70, 4, 0, '#2fb8b0', 'stroke="none"') +
+      line('M22 33h40', '#7a4a1c', 2.4) +
+      block(25, 38, 50, 17, 8.5, '#3a2148') +
+      disk(35, 46.5, 6.5, '#fff') + disk(65, 46.5, 6.5, '#fff') +
+      line('M35 42v9M31 44l8 5M39 44l-8 5M65 42v9M61 44l8 5M69 44l-8 5', '#3a2148', 1.6) +
+      block(43, 43, 14, 7, 1, '#8a5a3a', 'stroke="none"') +
+      shape('M28 82l6-12h32l6 12z', '#a83c1c') +
+      disk(39, 76, 2.2, '#2a1033', 'stroke="none"') + disk(61, 76, 2.2, '#2a1033', 'stroke="none"') +
+      disk(12, 25, 2, '#fff2c0', 'stroke="none"') + disk(88, 25, 2, '#fff2c0', 'stroke="none"') +
+      disk(12, 77, 2, '#fff2c0', 'stroke="none"') + disk(88, 77, 2, '#fff2c0', 'stroke="none"') +
+      twinkle(84, 10, 7, '#ffe9a3') + melody(12, 15, '#fff')),
+
+    // Un camaleón de colores subido a su rama.
+    prism: art('<linearGradient id="wxe-skin" gradientUnits="userSpaceOnUse" x1="16" y1="78" x2="92" y2="26">' +
+        '<stop offset="0" stop-color="#8f6bff"/><stop offset=".28" stop-color="#2fd3c4"/>' +
+        '<stop offset=".55" stop-color="#5fe05a"/><stop offset=".82" stop-color="#ffe04a"/>' +
+        '<stop offset="1" stop-color="#ff9a3d"/></linearGradient>',
+      line('M30 60C14 50 3 62 8 73c6 11 23 10 24-2 1-9-11-11-14-4-2 4 2 7 6 5', '#2a1033', 11) +
+      line('M30 60C14 50 3 62 8 73c6 11 23 10 24-2 1-9-11-11-14-4-2 4 2 7 6 5', use('skin'), 7) +
+      shape('M24 68C20 48 34 33 52 33c5 0 9 1 12-3 5-9 13-15 19-13 1 6 0 9-1 12 8 3 13 11 13 18 0 6-8 8-17 8-5 0-7 3-8 7' +
+        '-3 11-16 13-28 13-10 0-16-1-18-7z', use('skin')) +
+      line('M38 39c-3 9-2 20 2 30M51 36c-2 9-1 22 3 36M62 42c0 8 1 14 4 18', '#fff', 3.4, 'opacity=".45"') +
+      shape('M28 43l-2-12 11 6zM37 37l3-12 7 11zM49 34l7-10 3 11z', '#ffe04a') +
+      disk(76, 38, 11, '#b6f25a') + disk(76, 38, 6.5, '#fff') + disk(78, 38, 3.4, '#2a1033', 'stroke="none"') +
+      disk(79.4, 36.4, 1.3, '#fff', 'stroke="none"') +
+      line('M95 50c-6 2-13 3-20 1', '#2a1033', 2.2) +
+      line('M5 84c24-5 56 4 90-4', '#2a1033', 9) + line('M5 84c24-5 56 4 90-4', '#9a5a2c', 5.4) +
+      line('M42 71l-4 10M38 81l-5 2M38 81l4 3M62 68l4 12M66 80l-4 3M66 80l6 1', '#2a1033', 6.4) +
+      line('M42 71l-4 10M38 81l-5 2M38 81l4 3M62 68l4 12M66 80l-4 3M66 80l6 1', '#5fe05a', 3) +
+      shape('M84 82c2-9 9-12 14-11-1 8-6 12-14 11z', '#6ee05a') + shape('M14 85c-3 8-9 10-13 8 2-7 6-10 13-8z', '#4cc84c')),
+
+    // Una caja llena de vinilos.
+    records: art(shade('crate', '#e6a45c', '#8a4a1c') + shade('wax', '#52466e', '#150e24'),
+      disk(32, 36, 22, use('wax')) + disk(32, 36, 8, '#ff6fae') + disk(32, 36, 1.8, '#2a1033', 'stroke="none"') +
+      disk(68, 34, 22, use('wax')) + disk(68, 34, 8, '#5fd0e8') + disk(68, 34, 1.8, '#2a1033', 'stroke="none"') +
+      disk(50, 30, 23, use('wax')) + disk(50, 30, 15, 'none', 'stroke="#7d71a0" stroke-width="1"') +
+      disk(50, 30, 9, '#ffd447') + disk(50, 30, 2, '#2a1033', 'stroke="none"') +
+      block(12, 46, 30, 22, 2, '#7b5cff') + block(40, 42, 24, 26, 2, '#2fd3a0') + block(60, 47, 28, 21, 2, '#ff8a4a') +
+      shape('M8 54h84l-6 36H14z', use('crate')) +
+      line('M12 66h76M14 78h72', '#5a2d0c', 2.4) + block(37, 57, 26, 8, 4, '#5a2d0c') +
+      line('M12 58h20', '#ffe0b0', 2.4, 'opacity=".8"') +
+      twinkle(88, 14, 7, '#ffe9a3') + twinkle(10, 18, 6)),
+
+    // Un rayo entre unos auriculares: no para nunca.
+    bolt: art(shade('flash', '#fff6a0', '#ff8a1f') + shade('pad', '#ff7a8a', '#a8185a'),
+      line('M6 40h12M3 52h14M8 64h10M82 40h12M83 52h14M82 64h10', '#fff', 3, 'opacity=".8"') +
+      headphones(16, 33, use('pad')) +
+      shape('M57 6L27 55h18l-8 39 37-52H54l13-36z', use('flash')) +
+      line('M53 14L35 49', '#fff', 3.4, 'opacity=".85"') +
+      twinkle(84, 16, 8) + twinkle(15, 18, 6, '#ffe9a3')),
+
+    // Un búho con auriculares sobre la luna.
+    moon: art(shade('crescent', '#fff8c8', '#f2b52c') + shade('feather', '#9aa2ff', '#3b2f8f') + shade('muff', '#ff7ab8', '#a8206a'),
+      shape('M14 54C6 84 38 100 66 92c10-3 18-9 22-17-26 10-60 6-74-21z', use('crescent')) +
+      shape('M28 30l-3-18 16 9q9-4 18 0l16-9-3 18c8 9 10 22 8 32-3 14-15 21-30 21s-27-7-30-21c-2-10 0-23 8-32z',
+        use('feather')) +
+      shape('M37 58q13 9 26 0 4 22-13 23-17-1-13-23z', '#d8d6ff', 'stroke="none"') +
+      line('M42 66l4 3 4-3 4 3 4-3M46 74l4 3 4-3', '#6a5ed0', 2) +
+      disk(39, 42, 11.5, '#fff') + disk(61, 42, 11.5, '#fff') +
+      disk(40, 43, 6.5, '#ffa21f', 'stroke="none"') + disk(60, 43, 6.5, '#ffa21f', 'stroke="none"') +
+      disk(40, 43, 3.4, '#2a1033', 'stroke="none"') + disk(60, 43, 3.4, '#2a1033', 'stroke="none"') +
+      disk(41.6, 41, 1.4, '#fff', 'stroke="none"') + disk(61.6, 41, 1.4, '#fff', 'stroke="none"') +
+      shape('M45 50h10l-5 10z', '#ffc23a') +
+      line('M24 40C24 6 76 6 76 40', '#2a1033', 7.4) + line('M24 40C24 6 76 6 76 40', '#d9d4ea', 3.4) +
+      block(17, 36, 11, 21, 5.5, use('muff')) + block(72, 36, 11, 21, 5.5, use('muff')) +
+      line('M40 83v6M48 84v6M56 84v6M62 82v6', '#ffc23a', 3) +
+      twinkle(11, 20, 7) + twinkle(90, 22, 5, '#ffe9a3') + twinkle(91, 58, 4)),
+
+    // El primer café con el sol asomando.
+    sunrise: art(shade('sun', '#fff6b0', '#ff9a2a') + shade('mug', '#ffffff', '#c9d2ee') + shade('stripe', '#ff7a8a', '#c4184c'),
+      line('M50 6v9M20 16l7 8M80 16l-7 8M8 40l10 3M92 40l-10 3', '#fff2a8', 4.4) +
+      disk(50, 48, 28, use('sun')) +
+      line('M42 42c-7-8 7-10 0-19M55 42c-7-8 7-10 0-19', '#fff', 3.6, 'opacity=".95"') +
+      line('M70 56c18-2 18 24-4 23', '#2a1033', 10) + line('M70 56c18-2 18 24-4 23', '#dfe5f8', 5.4) +
+      shape('M24 48h48v20c0 13-9 21-24 21s-24-8-24-21z', use('mug')) +
+      shape('M24 58h48v10H24z', use('stripe'), 'stroke="none"') +
+      '<ellipse cx="48" cy="49" rx="23" ry="5" fill="#7a431c" ' + INK + '/>' +
+      '<ellipse cx="48" cy="91" rx="36" ry="5" fill="#e6ebfb" ' + INK + '/>' +
+      line('M30 72c1 6 4 9 8 11', '#fff', 3, 'opacity=".9"') + melody(60, 22, '#ffe066') + twinkle(14, 66, 6)),
+
+    // Bola de discoteca.
+    star: art(shade('mirror', '#ffffff', '#6f78b8'),
+      line('M50 2v18', '#2a1033', 3.4) + block(43, 14, 14, 9, 3, '#d9a43a') +
+      disk(50, 55, 33, use('mirror')) +
+      shape('M30 40l10-4 3 11-11 3zM56 25l11 5-4 10-10-3zM63 58l13-1-3 12-12 2z', '#ff6fae', 'stroke="none"') +
+      shape('M43 47l13-1 1 12-13 1zM28 64l11 1 4 11-8-3z', '#5fd0e8', 'stroke="none"') +
+      shape('M57 72l11-2-8 11-7 1zM18 51l10-1v12l-9-1z', '#ffd447', 'stroke="none"') +
+      line('M18 44q32 10 64 0M17 58q33 12 66 0M23 73q27 10 54 0M50 22v66M50 22C32 36 30 74 50 88M50 22c18 14 20 52 0 66',
+        '#3d3a70', 1.3, 'opacity=".75"') +
+      disk(50, 55, 33, 'none') + line('M29 38c4-6 10-10 16-11', '#fff', 3.6) +
+      twinkle(14, 24, 10) + twinkle(86, 30, 8, '#ffe9a3') + twinkle(88, 82, 6) + melody(4, 86, '#ff8ac8')),
+
+    // Balanza con un corazón y una nota en cada plato.
+    balance: art(shade('gold2', '#fff0b0', '#b57a10') + shade('love', '#ff9aae', '#d11f55'),
+      shape('M46 20h8v66h-8z', use('gold2')) + block(30, 84, 40, 9, 4, use('gold2')) +
+      line('M16 29c22-9 46-9 68 0', '#2a1033', 8) + line('M16 29c22-9 46-9 68 0', '#f4c445', 4) +
+      disk(50, 18, 8, use('gold2')) +
+      line('M18 30L6 60M18 30l12 30M82 30L70 60M82 30l12 30', '#fff2c0', 1.8) +
+      shape('M18 54c-9-6-11-10-10-14 1-5 8-6 10-1 2-5 9-4 10 1 1 4-1 8-10 14z', use('love')) +
+      melody(77, 54, '#6ef0ff') +
+      shape('M3 60h30q-3 14-15 14T3 60z', use('gold2')) + shape('M67 60h30q-3 14-15 14T67 60z', use('gold2')) +
+      twinkle(78, 11, 6) + twinkle(22, 12, 5, '#ffe9a3')),
+
+    // Un brote que nace de un disco.
+    sprout: art(shade('leaf', '#c9ff6a', '#2f9a3c') + shade('soil', '#4a3f63', '#150e24'),
+      '<ellipse cx="50" cy="80" rx="40" ry="13" fill="' + use('soil') + '" ' + INK + '/>' +
+      '<ellipse cx="50" cy="78" rx="26" ry="7.5" fill="none" stroke="#7d71a0" stroke-width="1.2"/>' +
+      '<ellipse cx="50" cy="77" rx="12" ry="4" fill="#ffd447" ' + INK + '/>' +
+      line('M50 76C48 62 52 52 50 38', '#2a1033', 8) + line('M50 76C48 62 52 52 50 38', '#4cc84c', 4) +
+      shape('M49 52C30 60 12 48 12 28c22-5 38 6 37 24z', use('leaf')) +
+      shape('M51 42C49 22 66 8 88 12c1 22-17 34-37 30z', use('leaf')) +
+      line('M45 49C36 45 28 40 20 34M56 38c8-7 16-13 24-19', '#e9ffc0', 2.4) +
+      melody(70, 60, '#fff') + twinkle(20, 66, 6, '#ffe9a3') + twinkle(36, 14, 7))
   };
 
   // El paisaje de la tarjeta de cada estado, en una ventana de 200×120.
@@ -1102,6 +1316,36 @@
             (y + size * 1.1) + 'L' + (x + size * 0.55) + ' ' + (y - size * 0.7), 'none',
             'stroke="#fff" stroke-width=".7" opacity=".75"');
       };
+      // Voluta de filigrana; `side` -1 la refleja.
+      var scroll = function (x, y, side) {
+        var d = 'M' + x + ' ' + y + 'c' + 14 * side + ' -2 ' + 18 * side + ' 8 ' + 10 * side + ' 12c' + -7 * side + ' 3 ' +
+          -11 * side + ' -5 ' + -4 * side + ' -7M' + x + ' ' + y + 'c' + 10 * side + ' -12 ' + 24 * side + ' -9 ' +
+          26 * side + ' 0';
+        return path(d, 'none', 'stroke="#3a2002" stroke-width="3.4" stroke-linecap="round"') +
+          path(d, 'none', 'stroke="url(#wxcRail)" stroke-width="1.8" stroke-linecap="round"');
+      };
+      var jewel = function (x, y, r, color) {
+        return '<circle cx="' + x + '" cy="' + y + '" r="' + (r + 2) + '" fill="url(#wxcStud)" stroke="#4a2c05"/>' +
+          '<circle cx="' + x + '" cy="' + y + '" r="' + r + '" fill="' + color + '"/>' +
+          '<circle cx="' + (x - r * 0.35) + '" cy="' + (y - r * 0.35) + '" r="' + r * 0.32 + '" fill="#fff" opacity=".9"/>';
+      };
+      var note = function (x, y, color) {
+        var stem = 'M' + (x + 4.6) + ' ' + y + 'v-15q7 1 9 8';
+        return path(stem, 'none', 'stroke="#4a2c05" stroke-width="4.4" stroke-linecap="round"') +
+          path(stem, 'none', 'stroke="' + color + '" stroke-width="2.4" stroke-linecap="round"') +
+          '<ellipse cx="' + x + '" cy="' + (y + 1) + '" rx="5.4" ry="4" fill="' + color + '" stroke="#4a2c05"/>';
+      };
+      var crown = path('M88 80l-4-30 13 12 9-20 9 20 13-12-4 30Z', 'url(#wxcBrass)', 'stroke="#4a2c05" stroke-width="1.6"') +
+        '<rect x="87" y="76" width="38" height="9" rx="3" fill="url(#wxcRail)" ' + brass + '/>' +
+        jewel(84, 49, 2.4, '#ff4f78') + jewel(106, 40, 2.8, '#4fe0ff') + jewel(128, 49, 2.4, '#ff4f78') +
+        jewel(106, 80.5, 2.2, '#7ee04a');
+      var record = '<circle cx="170" cy="70" r="25" fill="url(#wxcCoin)" stroke="#7a4d06" stroke-width="1.6"/>' +
+        '<circle cx="170" cy="70" r="19" fill="none" stroke="#a86d0c"/><circle cx="170" cy="70" r="14" fill="none" stroke="#a86d0c"/>' +
+        '<circle cx="170" cy="70" r="8" fill="#a4245c" stroke="#4a2c05"/><circle cx="170" cy="70" r="2" fill="#fff6cf"/>' +
+        path('M153 60q6-12 18-13', 'none', 'stroke="#fff" stroke-width="2.4" stroke-linecap="round" opacity=".8"');
+      var spill = coin(44, 104, -18) + coin(58, 106, 12) + coin(184, 105, -8) + coin(197, 103, 22) +
+        coin(18, 182, -14) + coin(30, 186, 10) + coin(24, 177, 4) + coin(12, 189, 20) + coin(214, 184, -20) +
+        coin(228, 188, 8) + coin(221, 178, 16) + jewel(40, 188, 3.6, '#e8397f') + jewel(204, 190, 3.2, '#38d6ef');
       var pearls = '';
       for (var p = 0; p < 17; p += 1) {
         pearls += '<circle cx="' + (150 + p * 3.4) + '" cy="' + (92 + Math.round(Math.sin(p / 5.2) * 24)) +
@@ -1118,6 +1362,7 @@
         radial('wxcStud', [[0, '#fff8d8'], [0.5, '#d7a63c'], [1, '#5f3b06']], ' cx=".35" cy=".3" r=".8"') +
         radial('wxcCoin', [[0, '#fffbe0'], [0.45, '#f4c445'], [1, '#a86d0c']], ' cx=".35" cy=".3" r=".9"') +
         radial('wxcPearl', [[0, '#fff'], [1, '#b9a9c9']], ' cx=".35" cy=".3" r=".8"') +
+        gradient('wxcBeam', [[0, '#ffe9a000'], [1, '#fff3c4cc']]) +
         radial('wxcGlow', [[0, '#fffbe6'], [0.5, '#ffd666', 0.75], [1, '#ffd666', 0]]) +
         '</defs>' +
         '<ellipse cx="122" cy="188" rx="108" ry="10" fill="#000" opacity=".55"/>' +
@@ -1126,10 +1371,13 @@
         path('M34 104L26 40Q28 12 62 12H178Q212 12 214 40L206 104Z', 'url(#wxcDome)', 'stroke="url(#wxcRail)" stroke-width="7"') +
         path('M47 102L40 45Q43 25 68 25H172Q197 25 200 45L193 102Z', 'url(#wxcVelvet)', 'stroke="#2a1602" stroke-width="2"') +
         path('M72 28L68 100M104 26V100M136 26V100M168 28l4 72', 'none', 'stroke="#b8316a" stroke-width="2" opacity=".55"') +
-        rivet(52, 30) + rivet(188, 30) + rivet(120, 18) + '</g>' +
-        '<g class="wx-treasure"><ellipse cx="120" cy="92" rx="104" ry="44" fill="url(#wxcGlow)"/>' + coins +
+        rivet(52, 30) + rivet(188, 30) + rivet(120, 18) +
+        '<circle cx="120" cy="48" r="17" fill="none" stroke="url(#wxcRail)" stroke-width="2.4"/>' +
+        note(115, 56, '#f4c445') + scroll(99, 46, -1) + scroll(141, 46, 1) + '</g>' +
+        '<g class="wx-treasure"><ellipse cx="120" cy="92" rx="104" ry="44" fill="url(#wxcGlow)"/>' +
+        path('M52 100L8 0H232L188 100Z', 'url(#wxcBeam)', 'opacity=".7"') + record + crown + coins +
         gem(76, 84, 11, '#38d6ef') + gem(150, 78, 13, '#e8397f') + gem(116, 76, 9, '#7ee04a') + gem(178, 92, 7, '#9b6bff') +
-        pearls + '</g>' +
+        pearls + note(52, 52, '#ffd666') + note(196, 34, '#ff8ac8') + note(78, 22, '#6ef0ff') + '</g>' +
         // Cuerpo: frente de tres tablas y un costado en sombra.
         path('M206 104l18-10v66l-18 18Z', 'url(#wxcSide)', 'stroke="#1a0901" stroke-width="2"') +
         path('M34 104H206V172Q206 178 200 178H40Q34 178 34 172Z', 'url(#wxcWood)', 'stroke="#1a0901" stroke-width="2"') +
@@ -1143,6 +1391,8 @@
         '<rect x="30" y="100" width="180" height="11" rx="3" fill="url(#wxcRail)" ' + brass + '/>' +
         path('M210 101l16-9v9l-16 10Z', '#7a5010') +
         band(48, 110, 62) + band(176, 110, 62) +
+        scroll(94, 118, -1) + scroll(146, 118, 1) + scroll(94, 158, -1) + scroll(146, 158, 1) +
+        jewel(86, 175.5, 2.6, '#38d6ef') + jewel(120, 175.5, 3, '#e8397f') + jewel(154, 175.5, 2.6, '#38d6ef') +
         path('M34 112h14v6h-8v10h-6ZM206 112h-14v6h8v10h6ZM34 170h14v-6h-8v-10h-6ZM206 170h-14v-6h8v-10h6Z',
           'url(#wxcRail)', brass) +
         // Tapa cerrada: medio barril de tablas.
@@ -1153,13 +1403,18 @@
         path('M37 62H203M35 80H205M48 46H192', 'none', 'stroke="#180801" stroke-width="2.2"') +
         path('M76 34l16-8h104l-16 8Z', '#8a4a20', 'stroke="#1a0901" stroke-width="1.4"') +
         band(48, 38, 58) + band(176, 38, 58) +
-        '<rect x="30" y="91" width="180" height="12" rx="3" fill="url(#wxcRail)" ' + brass + '/></g>' +
+        '<rect x="30" y="91" width="180" height="12" rx="3" fill="url(#wxcRail)" ' + brass + '/>' +
+        scroll(99, 66, -1) + scroll(141, 66, 1) +
+        '<circle cx="120" cy="64" r="20" fill="url(#wxcBrass)" stroke="#4a2c05" stroke-width="1.8"/>' +
+        '<circle cx="120" cy="64" r="15" fill="url(#wxcVelvet)" stroke="#4a2c05"/>' + note(115, 72, '#ffd666') +
+        jewel(120, 41, 3.4, '#38d6ef') + jewel(64, 96.5, 2.8, '#e8397f') + jewel(176, 96.5, 2.8, '#e8397f') + '</g>' +
         '<path class="wx-seam" d="M34 103H206" stroke="#fff6cf" stroke-width="4" stroke-linecap="round"/>' +
         '<g class="wx-lock">' +
         path('M100 92h40v30q0 12-20 18-20-6-20-18Z', 'url(#wxcBrass)', 'stroke="#4a2c05" stroke-width="2"') +
         path('M105 97h30v24q0 8-15 13-15-5-15-13Z', 'none', 'stroke="#7a5010" stroke-width="1.2"') +
         '<circle cx="120" cy="108" r="5.6" fill="#190901"/>' + path('M117 110h6l2.4 13h-10.8Z', '#190901') +
-        rivet(106, 98) + rivet(134, 98) + '</g></svg>';
+        rivet(106, 98) + rivet(134, 98) + '</g>' +
+        '<g class="wx-treasure">' + spill + '</g></svg>';
     }
 
     // Tres cifras que respaldan el estado: la que lo define y dos de contexto.
@@ -1332,10 +1587,8 @@
       var story = { year: data.year };
       Object.keys(spec).forEach(function (key) { story[key] = spec[key]; });
       var icons = spec.icon ? 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(
-        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="300" height="300"><style>' +
-        'path,circle{fill:#fff}.wx-line{fill:none;stroke:#fff;stroke-width:7;stroke-linecap:round;stroke-linejoin:round}' +
-        '.wx-ink{fill:none;stroke:#4a1d5c;stroke-width:5;stroke-linecap:round;stroke-linejoin:round}' +
-        '.wx-hole{fill:#4a1d5c}</style>' + ICONS[spec.icon] + '</svg>') : null;
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="300" height="300">' +
+        ICONS[spec.icon] + '</svg>') : null;
       var name = 'sonaris-wrapped-' + data.year + '-' + slides[index].type + '.png';
       preview(function () {
         return root.SonarisWrappedCard.renderStory(story, urlOf, logoUrl, icons);
