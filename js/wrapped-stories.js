@@ -10,11 +10,18 @@
   var PLAYLIST = 'Sonaris Wrapped ';
   var CHEST_STATES = {
     fiel: { name: 'Alma Fiel', icon: 'heart', motto: 'Los tuyos, siempre.', colors: ['#ff6b8f', '#a4245c'] },
+    superfan: { name: 'Fan Número Uno', icon: 'mic', motto: 'Te sabes hasta los coros.', colors: ['#ff8a65', '#9c1f3f'] },
     bucle: { name: 'En Bucle', icon: 'loop', motto: 'Una vez más.', colors: ['#b98bff', '#4b2bb0'] },
+    albumero: { name: 'Purista del Álbum', icon: 'disc', motto: 'De la primera a la última.', colors: ['#d9a066', '#6a3b1c'] },
     explorador: { name: 'Explorador Sonoro', icon: 'compass', motto: 'Siempre más allá.', colors: ['#4fe0b8', '#0f6a72'] },
+    estrenos: { name: 'Cazaestrenos', icon: 'burst', motto: 'Tú lo escuchaste primero.', colors: ['#ff5fc4', '#5b1a8f'] },
+    nostalgico: { name: 'Alma Nostálgica', icon: 'cassette', motto: 'Lo bueno no caduca.', colors: ['#f2c14e', '#8a4b12'] },
     eclectico: { name: 'Camaleón', icon: 'prism', motto: 'De todo, y bien.', colors: ['#8ce05a', '#1d7a52'] },
     coleccionista: { name: 'Coleccionista', icon: 'records', motto: 'Casi ni una repetida.', colors: ['#6fb6ff', '#2346a8'] },
     incansable: { name: 'Incansable', icon: 'bolt', motto: 'Sin botón de pausa.', colors: ['#ffb347', '#b8461a'] },
+    noctambulo: { name: 'Noctámbulo', icon: 'moon', motto: 'La noche suena mejor.', colors: ['#8f9bff', '#1c1f6b'] },
+    madrugador: { name: 'Madrugador', icon: 'sunrise', motto: 'Café y canciones.', colors: ['#ffc371', '#d6486b'] },
+    finde: { name: 'Alma de Finde', icon: 'star', motto: 'El viernes empieza todo.', colors: ['#ff4f9a', '#6d1fd0'] },
     equilibrio: { name: 'Equilibrista', icon: 'balance', motto: 'En su justa medida.', colors: ['#5fd0e8', '#3a4fb0'] },
     estreno: { name: 'Recién Llegado', icon: 'sprout', motto: 'Esto acaba de empezar.', colors: ['#c4ee62', '#3c8a3a'] }
   };
@@ -27,8 +34,90 @@
     records: '<circle cx="38" cy="58" r="30"/><circle class="wx-hole" cx="38" cy="58" r="9"/><circle class="wx-line" cx="62" cy="40" r="28"/><circle cx="62" cy="40" r="5"/>',
     bolt: '<path d="M58 6L22 56h22l-8 38 42-54H54z"/>',
     balance: '<path class="wx-line" d="M50 18v62M24 80h52M18 32h64"/><path d="M6 52h28c-2 12-26 12-28 0zM66 52h28c-2 12-26 12-28 0z"/><circle cx="50" cy="18" r="8"/>',
-    sprout: '<path class="wx-line" d="M50 86V46"/><path d="M50 52C26 56 14 42 14 24c24-4 38 8 36 28zM50 46c-2-22 12-34 36-32 2 20-12 34-36 32z"/>'
+    sprout: '<path class="wx-line" d="M50 86V46"/><path d="M50 52C26 56 14 42 14 24c24-4 38 8 36 28zM50 46c-2-22 12-34 36-32 2 20-12 34-36 32z"/>',
+    mic: '<rect x="35" y="10" width="30" height="48" rx="15"/><path class="wx-line" d="M24 46c0 36 52 36 52 0M50 74v14M34 88h32"/>',
+    disc: '<circle cx="50" cy="50" r="40"/><circle class="wx-hole" cx="50" cy="50" r="15"/><circle cx="50" cy="50" r="5"/><path class="wx-ink" d="M24 42c4-10 10-16 18-18M76 58c-4 10-10 16-18 18"/>',
+    burst: '<path d="M50 6l9 24 22-13-8 25 25 6-24 11 15 22-26-5-3 26-14-22-18 18 3-26-26-1 21-15-17-20 26 3z"/>',
+    cassette: '<rect x="8" y="22" width="84" height="56" rx="8"/><rect class="wx-hole" x="22" y="34" width="56" height="22" rx="11"/><circle cx="34" cy="45" r="6"/><circle cx="66" cy="45" r="6"/><path class="wx-ink" d="M28 78l8-12h28l8 12"/>',
+    moon: '<path d="M62 10C36 12 18 32 18 54c0 24 20 38 42 36 14-1 24-8 30-18-30 6-52-12-50-36 1-12 9-21 22-26z"/><path d="M72 20l4 10 10 4-10 4-4 10-4-10-10-4 10-4z"/>',
+    sunrise: '<path d="M22 68a28 28 0 0 1 56 0z"/><path class="wx-line" d="M8 78h84M50 14v16M18 34l12 11M82 34L70 45M24 90h52"/>',
+    star: '<path d="M50 6l13 28 31 4-23 21 6 31-27-15-27 15 6-31L6 38l31-4z"/>'
   };
+
+  // El paisaje de la tarjeta de cada estado, en una ventana de 200×120.
+  function sceneArt(key) {
+    var out = '';
+    var i;
+    var shape = function (tag, attrs) { out += '<' + tag + ' ' + attrs + '/>'; };
+    var dot = function (x, y, r, fill, alpha) {
+      shape('circle', 'cx="' + x + '" cy="' + y + '" r="' + r + '" fill="' + fill + '" opacity="' + alpha + '"');
+    };
+    var path = function (d, fill, alpha) { shape('path', 'd="' + d + '" fill="' + fill + '" opacity="' + alpha + '"'); };
+    var hills = function () {
+      path('M0 96Q45 70 90 94T200 86V120H0Z', '#000', 0.28);
+      path('M0 108Q60 88 120 106T200 102V120H0Z', '#000', 0.45);
+    };
+    var stars = function (count) {
+      for (i = 0; i < count; i += 1) dot((i * 47 + 11) % 200, (i * 29 + 7) % 78, 0.6 + (i % 3) * 0.5, '#fff', 0.85);
+    };
+    if (key === 'noctambulo') {
+      stars(34);
+      dot(150, 34, 20, '#fff6cf', 1);
+      dot(159, 29, 17, '#1c1f6b', 0.92);
+      hills();
+    } else if (key === 'madrugador' || key === 'estreno') {
+      for (i = 0; i < 9; i += 1) path('M100 92L' + (i * 28 - 20) + ' 0h14Z', '#fff', 0.12);
+      dot(100, 92, 30, '#fff1b8', 1);
+      hills();
+    } else if (key === 'explorador') {
+      stars(12);
+      path('M0 100L48 42l30 36 28-52 46 62 20-24 28 36v20H0Z', '#000', 0.34);
+      path('M106 26l11 16-8-3-5 6-6-3Z', '#fff', 0.9);
+      hills();
+    } else if (key === 'bucle' || key === 'albumero') {
+      for (i = 11; i > 0; i -= 1) dot(100, 60, i * 11, i % 2 ? '#fff' : '#000', i % 2 ? 0.1 : 0.2);
+    } else if (key === 'coleccionista' || key === 'nostalgico') {
+      for (i = 0; i < 40; i += 1) {
+        var tall = 40 - (i < 20 ? i % 4 : i % 3) * 3;
+        shape('rect', 'x="' + (i % 20 * 10 + 1) + '" y="' + ((i < 20 ? 54 : 108) - tall) + '" width="8" height="' +
+          tall + '" rx="1" fill="' + ['#fff', '#000', '#ffd666'][i % 3] + '" opacity=".26"');
+      }
+      path('M0 54h200v6H0ZM0 108h200v6H0Z', '#000', 0.4);
+    } else if (key === 'incansable') {
+      for (i = 0; i < 12; i += 1) {
+        var long = 30 + i * 11 % 50;
+        path('M' + (i * 37 % 200) + ' ' + (i * 10 + 4) + 'h' + long + 'v2h-' + long + 'Z', '#fff', 0.35);
+      }
+      path('M70 0L52 66h22L60 120l56-74H92L108 0Z', '#fff', 0.16);
+    } else if (key === 'superfan' || key === 'finde') {
+      path('M30 0L-6 120h72Z', '#fff', 0.16);
+      path('M170 0l36 120h-72Z', '#fff', 0.16);
+      path('M100 0L64 120h72Z', '#fff', 0.1);
+      for (i = 0; i < 30; i += 1) {
+        dot((i * 53 + 17) % 200, (i * 31 + 5) % 96, 1 + i % 3, ['#ffd666', '#fff', '#6ef0ff'][i % 3], 0.8);
+      }
+      for (i = 0; i < 18; i += 1) dot(i * 12, 118 - i % 3 * 3, 9, '#000', 0.5);
+    } else if (key === 'estrenos') {
+      var edge = function (angle) {
+        return (100 + Math.round(Math.cos(angle) * 190)) + ' ' + (60 + Math.round(Math.sin(angle) * 190));
+      };
+      for (i = 0; i < 18; i += 1) path('M100 60L' + edge(i * 0.349) + 'L' + edge(i * 0.349 + 0.16) + 'Z', '#fff', 0.14);
+    } else if (key === 'eclectico') {
+      ['#ff5c7a', '#ffb347', '#ffe66d', '#6ee7a0', '#5fd0e8', '#8f7bff'].forEach(function (color, band) {
+        var y = band * 17;
+        path('M0 ' + (20 + y) + 'Q50 ' + (y - 8) + ' 100 ' + (20 + y) + 'T200 ' + (20 + y) + 'v14Q150 ' + (y + 54) +
+          ' 100 ' + (34 + y) + 'T0 ' + (34 + y) + 'Z', color, 0.5);
+      });
+    } else {
+      // Fiel y equilibrista: destellos y ondas.
+      stars(18);
+      for (i = 0; i < 5; i += 1) {
+        path('M0 ' + (62 + i * 12) + 'Q50 ' + (40 + i * 12) + ' 100 ' + (62 + i * 12) + 'T200 ' + (62 + i * 12) +
+          'V120H0Z', '#000', 0.12);
+      }
+    }
+    return '<svg viewBox="0 0 200 120" preserveAspectRatio="xMidYMid slice" aria-hidden="true">' + out + '</svg>';
+  }
 
   function number(value) {
     return String(Math.round(value)).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
@@ -103,14 +192,22 @@
   // Frase de cada estado con las cifras que lo justifican.
   function reason(status) {
     var m = status.metrics;
-    var percent = function (value) { return Math.round(value * 100) + ' %'; };
+    var percent = function (value) { return Math.round((value || 0) * 100) + ' %'; };
     return {
       fiel: 'El ' + percent(m.top_artists_share) + ' de tus escuchas fue para tus cinco artistas favoritos.',
+      superfan: 'El ' + percent(m.top_artist_share) + ' de todo lo que sonó fue de un mismo artista.',
       bucle: 'El ' + percent(m.repeat_share) + ' de las veces volviste a una canción que ya había sonado.',
-      explorador: 'El ' + percent(m.new_artists_share || 0) + ' de tus artistas eran nuevos para ti este año.',
-      eclectico: number(m.genres) + ' géneros distintos y ninguno manda: te va todo.',
-      coleccionista: number(m.tracks) + ' canciones distintas. Casi nunca te quedas en la misma.',
-      incansable: 'Música el ' + percent(m.days_share) + ' de los días, ' + number(m.minutes_per_day) + ' minutos en cada uno.',
+      albumero: 'El ' + percent(m.album_share) + ' de las veces seguiste con otra canción del mismo disco.',
+      explorador: 'El ' + percent(m.new_artists_share) + ' de tus artistas eran nuevos para ti este año.',
+      estrenos: 'El ' + percent(m.fresh_share) + ' de lo que escuchaste acababa de salir.',
+      nostalgico: 'El ' + percent(m.old_share) + ' de tus escuchas tiene quince años o más.',
+      eclectico: number(m.genres || 0) + ' géneros distintos y ninguno manda: te va todo.',
+      coleccionista: number(m.tracks || 0) + ' canciones distintas. Casi nunca te quedas en la misma.',
+      incansable: 'Música el ' + percent(m.days_share) + ' de los días, ' + number(m.minutes_per_day || 0) +
+        ' minutos en cada uno.',
+      noctambulo: 'El ' + percent(m.night_share) + ' de tus escuchas fue entre medianoche y las seis.',
+      madrugador: 'El ' + percent(m.morning_share) + ' de tus escuchas fue antes de las diez de la mañana.',
+      finde: 'El ' + percent(m.weekend_share) + ' de tu música sonó en sábado o domingo.',
       equilibrio: 'Repites lo que te gusta sin dejar de moverte: ni un extremo ni otro.',
       estreno: 'Todavía hay pocas escuchas para encasillarte. El año que viene lo sabremos.'
     }[status.key];
@@ -478,21 +575,16 @@
 
     // ---------- Podio de canciones ----------
 
-    function songPlate(page, slide, label) {
+    function songPlate(page, slide) {
       var plate = add(page, 'div', 'wx-plate');
       rise(add(plate, 'p', 'wx-place', '#' + slide.place), 0);
       rise(add(plate, 'h2', 'wx-title', slide.song.title), 2);
       rise(add(plate, 'p', 'wx-artist', slide.song.artist), 3);
-      var count = rise(add(plate, 'p', 'wx-pill'), 4);
-      add(count, 'strong', '', number(slide.song.listen_count));
-      add(count, 'span', '', ' ' + plural(slide.song.listen_count, 'vez', 'veces') + (label || ''));
     }
 
     function shareSong(slide, kicker) {
-      var count = slide.song.listen_count;
       share({ kicker: kicker, image: { kind: 'tracks', item: slide.song }, rank: '#' + slide.place,
-        title: slide.song.title, subtitle: slide.song.artist,
-        pill: number(count) + ' ' + plural(count, 'vez', 'veces') });
+        title: slide.song.title, subtitle: slide.song.artist });
     }
 
     // 3: un mazo de cromos que pasa hasta que sale el tuyo.
@@ -587,7 +679,7 @@
         var crown = add(page, 'div', 'wx-champion');
         add(crown, 'span', 'wx-rays');
         crown.appendChild(picture('tracks', slide.song));
-        songPlate(page, slide, ', ni una menos');
+        songPlate(page, slide);
         confetti(60);
         shareSong(slide, 'Mi canción número 1 de ' + data.year);
         play(slide.song.track_id);
@@ -957,45 +1049,117 @@
 
     // ---------- Cofre y estado musical ----------
 
-    // Dibujo propio: tapa cerrada y abierta, tesoro, cuerpo de madera, herrajes y cerradura.
+    // Dibujo propio: cofre de nogal con herrajes de latón, tapa abovedada, terciopelo y tesoro.
     function chestArt() {
-      var coins = '';
-      for (var i = 0; i < 16; i += 1) {
-        coins += '<ellipse cx="' + (44 + i * 9) + '" cy="' + (86 - (i * 7 % 3) * 5 - (i > 3 && i < 12 ? 5 : 0)) +
-          '" rx="9" ry="5.5" fill="url(#wxGold)" stroke="#8a5a08" stroke-width="1"/>';
-      }
-      var rivets = '';
-      [[46, 108], [46, 126], [46, 146], [174, 108], [174, 126], [174, 146]].forEach(function (at) {
-        rivets += '<circle cx="' + at[0] + '" cy="' + at[1] + '" r="2.6" fill="#fff3c4"/>';
-      });
-      var strap = function (x) {
-        return '<rect x="' + x + '" y="90" width="14" height="70" fill="url(#wxGold)" stroke="#8a5a08" stroke-width="1.5"/>';
+      var gradient = function (id, stops, across) {
+        return '<linearGradient id="' + id + '" x1="0" y1="0" x2="' + (across ? 1 : 0) + '" y2="' + (across ? 0 : 1) + '">' +
+          stops.map(function (stop) { return '<stop offset="' + stop[0] + '" stop-color="' + stop[1] + '"/>'; }).join('') +
+          '</linearGradient>';
       };
-      return '<svg viewBox="0 0 220 170" aria-hidden="true"><defs>' +
-        '<linearGradient id="wxWood" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#9b4a63"/>' +
-        '<stop offset="1" stop-color="#3a1438"/></linearGradient>' +
-        '<linearGradient id="wxGold" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff0b0"/>' +
-        '<stop offset=".5" stop-color="#eab23a"/><stop offset="1" stop-color="#a86d0c"/></linearGradient>' +
-        '<radialGradient id="wxGlow"><stop offset="0" stop-color="#fffbe6"/><stop offset=".55" stop-color="#ffd666" stop-opacity=".8"/>' +
-        '<stop offset="1" stop-color="#ffd666" stop-opacity="0"/></radialGradient></defs>' +
-        '<g class="wx-lid-open"><path d="M32 90 24 30Q26 8 54 8H166Q194 8 196 30L188 90Z" fill="url(#wxWood)" stroke="url(#wxGold)" stroke-width="6"/>' +
-        '<path d="M44 88 38 34Q40 20 60 20H160Q180 20 182 34L176 88Z" fill="#5c0f33"/>' +
-        '<path d="M70 24 66 86M110 22V86M150 24l4 62" stroke="#7d1a47" stroke-width="3" fill="none"/></g>' +
-        '<g class="wx-treasure"><ellipse cx="110" cy="84" rx="92" ry="34" fill="url(#wxGlow)"/>' + coins +
-        '<path d="M70 70l9-11 9 11-9 13z" fill="#6ef0ff" stroke="#fff" stroke-width="1.5"/>' +
-        '<path d="M134 66l10-12 10 12-10 14z" fill="#ff7ab6" stroke="#fff" stroke-width="1.5"/>' +
-        '<path d="M104 64l7-9 7 9-7 10z" fill="#b6ff6e" stroke="#fff" stroke-width="1.2"/></g>' +
-        '<path d="M30 90H190V146Q190 160 176 160H44Q30 160 30 146Z" fill="url(#wxWood)" stroke="url(#wxGold)" stroke-width="5"/>' +
-        '<path d="M34 117H186M34 139H186" stroke="#2a0d2b" stroke-width="2" opacity=".7"/>' +
-        '<rect x="28" y="87" width="164" height="10" rx="4" fill="url(#wxGold)" stroke="#8a5a08" stroke-width="1.5"/>' +
-        strap(39) + strap(167) + rivets +
-        '<g class="wx-lid"><path d="M30 90V70Q30 34 70 34H150Q190 34 190 70V90Z" fill="url(#wxWood)" stroke="url(#wxGold)" stroke-width="5"/>' +
-        '<path d="M36 70H184M48 52H172" stroke="#2a0d2b" stroke-width="2" opacity=".6"/>' +
-        '<path d="M39 90V56q4-12 14-17V90zM167 90V39q10 5 14 17V90z" fill="url(#wxGold)" stroke="#8a5a08" stroke-width="1.5"/>' +
-        '<rect x="28" y="80" width="164" height="11" rx="4" fill="url(#wxGold)" stroke="#8a5a08" stroke-width="1.5"/></g>' +
-        '<path class="wx-seam" d="M32 91H188" stroke="#fff6cf" stroke-width="4" stroke-linecap="round"/>' +
-        '<g class="wx-lock"><rect x="94" y="80" width="32" height="36" rx="8" fill="url(#wxGold)" stroke="#8a5a08" stroke-width="2"/>' +
-        '<circle cx="110" cy="94" r="5.5" fill="#3a1438"/><path d="M107 96h6l2 12h-10z" fill="#3a1438"/></g></svg>';
+      var radial = function (id, stops, at) {
+        return '<radialGradient id="' + id + '"' + (at || '') + '>' +
+          stops.map(function (stop) {
+            return '<stop offset="' + stop[0] + '" stop-color="' + stop[1] + '" stop-opacity="' +
+              (stop[2] === undefined ? 1 : stop[2]) + '"/>';
+          }).join('') + '</radialGradient>';
+      };
+      var path = function (d, fill, extra) { return '<path d="' + d + '" fill="' + fill + '" ' + (extra || '') + '/>'; };
+      var brass = 'stroke="#4a2c05" stroke-width="1.4"';
+      var grain = function (top, bottom) {
+        var lines = '';
+        for (var line = 0; line < 22; line += 1) {
+          lines += 'M' + (36 + line * 53 % 128) + ' ' + (top + line * 37 % (bottom - top)) + 'q' + (9 + line % 5 * 3) + ' ' +
+            (line % 2 ? 2.4 : -2.4) + ' ' + (22 + line % 7 * 6) + ' 0';
+        }
+        return path(lines, 'none', 'stroke="#1d0b03" stroke-width="1" opacity=".5"');
+      };
+      var rivet = function (x, y) {
+        return '<circle cx="' + x + '" cy="' + (y + 0.8) + '" r="3.2" fill="#2a1602" opacity=".7"/>' +
+          '<circle cx="' + x + '" cy="' + y + '" r="2.9" fill="url(#wxcStud)"/>';
+      };
+      var band = function (x, y, height) {
+        var studs = '';
+        for (var at = y + 7; at < y + height - 3; at += 17) studs += rivet(x + 8, at);
+        return '<rect x="' + x + '" y="' + y + '" width="16" height="' + height + '" fill="url(#wxcBrass)" ' + brass + '/>' +
+          path('M' + (x + 3) + ' ' + y + 'v' + height, 'none', 'stroke="#fff6c8" stroke-width="1.4" opacity=".7"') + studs;
+      };
+      var coin = function (x, y, turn) {
+        return '<g transform="rotate(' + turn + ' ' + x + ' ' + y + ')">' +
+          '<ellipse cx="' + x + '" cy="' + (y + 2.2) + '" rx="10" ry="5.6" fill="#7a4d06"/>' +
+          '<ellipse cx="' + x + '" cy="' + y + '" rx="10" ry="5.6" fill="url(#wxcCoin)" stroke="#8a5a08" stroke-width=".8"/>' +
+          '<ellipse cx="' + x + '" cy="' + y + '" rx="6.4" ry="3.3" fill="none" stroke="#a86d0c" stroke-width=".8"/></g>';
+      };
+      var coins = '';
+      for (var i = 0; i < 40; i += 1) {
+        var x = 52 + i * 41 % 136;
+        var heap = Math.max(6, Math.round(24 - Math.abs(x - 120) / 4));
+        coins += coin(x, 104 - i * 17 % heap - i % 3 * 2, i * 23 % 40 - 20);
+      }
+      var gem = function (x, y, size, color) {
+        return path('M' + (x - size) + ' ' + y + 'l' + size * 0.45 + ' ' + -size * 0.7 + 'h' + size * 1.1 + 'l' + size * 0.45 +
+          ' ' + size * 0.7 + 'l' + -size + ' ' + size * 1.1 + 'Z', color, 'stroke="#fff" stroke-width=".9"') +
+          path('M' + (x - size) + ' ' + y + 'h' + size * 2 + 'M' + (x - size * 0.55) + ' ' + (y - size * 0.7) + 'L' + x + ' ' +
+            (y + size * 1.1) + 'L' + (x + size * 0.55) + ' ' + (y - size * 0.7), 'none',
+            'stroke="#fff" stroke-width=".7" opacity=".75"');
+      };
+      var pearls = '';
+      for (var p = 0; p < 17; p += 1) {
+        pearls += '<circle cx="' + (150 + p * 3.4) + '" cy="' + (92 + Math.round(Math.sin(p / 5.2) * 24)) +
+          '" r="2.3" fill="url(#wxcPearl)"/>';
+      }
+
+      return '<svg viewBox="0 0 240 200" aria-hidden="true"><defs>' +
+        gradient('wxcWood', [[0, '#8a4a20'], [0.45, '#6b3414'], [1, '#331505']]) +
+        gradient('wxcSide', [[0, '#5a2b10'], [1, '#1f0c02']]) +
+        gradient('wxcDome', [[0, '#3a1806'], [0.28, '#a9622c'], [0.55, '#71391a'], [1, '#2c1204']]) +
+        gradient('wxcBrass', [[0, '#7a5010'], [0.3, '#fbe39a'], [0.55, '#c8962c'], [1, '#6a420a']], true) +
+        gradient('wxcRail', [[0, '#ffeeb0'], [0.45, '#d4a237'], [1, '#6d450b']]) +
+        gradient('wxcVelvet', [[0, '#2c0414'], [1, '#8a1442']]) +
+        radial('wxcStud', [[0, '#fff8d8'], [0.5, '#d7a63c'], [1, '#5f3b06']], ' cx=".35" cy=".3" r=".8"') +
+        radial('wxcCoin', [[0, '#fffbe0'], [0.45, '#f4c445'], [1, '#a86d0c']], ' cx=".35" cy=".3" r=".9"') +
+        radial('wxcPearl', [[0, '#fff'], [1, '#b9a9c9']], ' cx=".35" cy=".3" r=".8"') +
+        radial('wxcGlow', [[0, '#fffbe6'], [0.5, '#ffd666', 0.75], [1, '#ffd666', 0]]) +
+        '</defs>' +
+        '<ellipse cx="122" cy="188" rx="108" ry="10" fill="#000" opacity=".55"/>' +
+        // Tapa abierta, vista por dentro.
+        '<g class="wx-lid-open">' +
+        path('M34 104L26 40Q28 12 62 12H178Q212 12 214 40L206 104Z', 'url(#wxcDome)', 'stroke="url(#wxcRail)" stroke-width="7"') +
+        path('M47 102L40 45Q43 25 68 25H172Q197 25 200 45L193 102Z', 'url(#wxcVelvet)', 'stroke="#2a1602" stroke-width="2"') +
+        path('M72 28L68 100M104 26V100M136 26V100M168 28l4 72', 'none', 'stroke="#b8316a" stroke-width="2" opacity=".55"') +
+        rivet(52, 30) + rivet(188, 30) + rivet(120, 18) + '</g>' +
+        '<g class="wx-treasure"><ellipse cx="120" cy="92" rx="104" ry="44" fill="url(#wxcGlow)"/>' + coins +
+        gem(76, 84, 11, '#38d6ef') + gem(150, 78, 13, '#e8397f') + gem(116, 76, 9, '#7ee04a') + gem(178, 92, 7, '#9b6bff') +
+        pearls + '</g>' +
+        // Cuerpo: frente de tres tablas y un costado en sombra.
+        path('M206 104l18-10v66l-18 18Z', 'url(#wxcSide)', 'stroke="#1a0901" stroke-width="2"') +
+        path('M34 104H206V172Q206 178 200 178H40Q34 178 34 172Z', 'url(#wxcWood)', 'stroke="#1a0901" stroke-width="2"') +
+        grain(110, 170) +
+        path('M34 128H206M34 152H206M206 128l18-11M206 152l18-13', 'none', 'stroke="#180801" stroke-width="2.4"') +
+        path('M34 130H206M34 154H206', 'none', 'stroke="#c58046" stroke-width="1" opacity=".5"') +
+        '<rect x="30" y="170" width="180" height="11" rx="3" fill="url(#wxcRail)" ' + brass + '/>' +
+        path('M210 171l16-15v8l-16 16Z', '#7a5010') +
+        '<rect x="34" y="181" width="18" height="8" rx="3" fill="url(#wxcRail)"/>' +
+        '<rect x="188" y="181" width="18" height="8" rx="3" fill="url(#wxcRail)"/>' +
+        '<rect x="30" y="100" width="180" height="11" rx="3" fill="url(#wxcRail)" ' + brass + '/>' +
+        path('M210 101l16-9v9l-16 10Z', '#7a5010') +
+        band(48, 110, 62) + band(176, 110, 62) +
+        path('M34 112h14v6h-8v10h-6ZM206 112h-14v6h8v10h6ZM34 170h14v-6h-8v-10h-6ZM206 170h-14v-6h8v-10h6Z',
+          'url(#wxcRail)', brass) +
+        // Tapa cerrada: medio barril de tablas.
+        '<g class="wx-lid">' +
+        path('M206 102V70Q204 42 180 34l16-8q26 8 28 38v30Z', 'url(#wxcSide)', 'stroke="#1a0901" stroke-width="2"') +
+        path('M34 102V74Q34 34 76 34H164Q206 34 206 74V102Z', 'url(#wxcDome)', 'stroke="#1a0901" stroke-width="2"') +
+        grain(44, 92) +
+        path('M37 62H203M35 80H205M48 46H192', 'none', 'stroke="#180801" stroke-width="2.2"') +
+        path('M76 34l16-8h104l-16 8Z', '#8a4a20', 'stroke="#1a0901" stroke-width="1.4"') +
+        band(48, 38, 58) + band(176, 38, 58) +
+        '<rect x="30" y="91" width="180" height="12" rx="3" fill="url(#wxcRail)" ' + brass + '/></g>' +
+        '<path class="wx-seam" d="M34 103H206" stroke="#fff6cf" stroke-width="4" stroke-linecap="round"/>' +
+        '<g class="wx-lock">' +
+        path('M100 92h40v30q0 12-20 18-20-6-20-18Z', 'url(#wxcBrass)', 'stroke="#4a2c05" stroke-width="2"') +
+        path('M105 97h30v24q0 8-15 13-15-5-15-13Z', 'none', 'stroke="#7a5010" stroke-width="1.2"') +
+        '<circle cx="120" cy="108" r="5.6" fill="#190901"/>' + path('M117 110h6l2.4 13h-10.8Z', '#190901') +
+        rivet(106, 98) + rivet(134, 98) + '</g></svg>';
     }
 
     // Tres cifras que respaldan el estado: la que lo define y dos de contexto.
@@ -1004,16 +1168,74 @@
       var percent = function (value) { return Math.round((value || 0) * 100) + ' %'; };
       var main = {
         fiel: ['top_artists_share', percent(m.top_artists_share), 'en tus 5 favoritos'],
+        superfan: ['top_artist_share', percent(m.top_artist_share), 'en un artista'],
         bucle: ['repeat_share', percent(m.repeat_share), 'repetidas'],
+        albumero: ['album_share', percent(m.album_share), 'en orden de disco'],
         explorador: ['new_artists_share', percent(m.new_artists_share), 'artistas nuevos'],
+        estrenos: ['fresh_share', percent(m.fresh_share), 'recién salido'],
+        nostalgico: ['old_share', percent(m.old_share), 'de hace 15 años'],
         eclectico: ['genres', number(m.genres || 0), 'géneros'],
         coleccionista: ['repeat_share', percent(1 - m.repeat_share), 'sin repetir'],
-        incansable: ['days_share', percent(m.days_share), 'de los días']
+        incansable: ['days_share', percent(m.days_share), 'de los días'],
+        noctambulo: ['night_share', percent(m.night_share), 'de madrugada'],
+        madrugador: ['morning_share', percent(m.morning_share), 'por la mañana'],
+        finde: ['weekend_share', percent(m.weekend_share), 'en finde']
       }[status.key];
       var rest = [['tracks', 'canciones'], ['artists', 'artistas'], ['minutes_per_day', 'min al día'], ['genres', 'géneros']]
         .filter(function (pair) { return m[pair[0]] > 0 && !(main && main[0] === pair[0]); })
         .map(function (pair) { return [number(m[pair[0]]), pair[1]]; });
       return (main ? [[main[1], main[2]]] : []).concat(rest).slice(0, 3);
+    }
+
+    // La tarjeta se inclina y refleja la luz según por dónde se toca.
+    function tilt(card) {
+      if (still) return;
+      card.addEventListener('pointermove', function (event) {
+        var area = card.getBoundingClientRect();
+        var x = (event.clientX - area.left) / (area.width || 1) - 0.5;
+        var y = (event.clientY - area.top) / (area.height || 1) - 0.5;
+        card.style.setProperty('--rx', (-y * 12).toFixed(1) + 'deg');
+        card.style.setProperty('--ry', (x * 16).toFixed(1) + 'deg');
+        card.style.setProperty('--gx', Math.round((x + 0.5) * 100) + '%');
+        card.style.setProperty('--gy', Math.round((y + 0.5) * 100) + '%');
+        card.classList.add('is-held');
+      });
+      card.addEventListener('pointerleave', function () { card.classList.remove('is-held'); });
+    }
+
+    function relicCard(status, state) {
+      var keys = Object.keys(CHEST_STATES);
+      // Cuanto más marcado el rasgo, más estrellas.
+      var strength = status.strength === undefined ? 0.5 : Math.max(0, Math.min(1, status.strength));
+      var stars = 3 + Math.round(strength * 2);
+      var relic = node('div', 'wx-relic is-' + status.key);
+      relic.style.setProperty('--s1', state.colors[0]);
+      relic.style.setProperty('--s2', state.colors[1]);
+      var face = add(relic, 'div', 'wx-relic-face');
+      var head = add(face, 'div', 'wx-relic-head');
+      add(head, 'span', 'wx-relic-seal', 'RELIQUIA SONARIS');
+      add(head, 'span', 'wx-relic-stars', new Array(stars + 1).join('★') + new Array(6 - stars).join('☆'));
+      var picture = add(face, 'div', 'wx-relic-art');
+      add(picture, 'span', 'wx-relic-scene').innerHTML = sceneArt(status.key);
+      var medal = add(picture, 'div', 'wx-medal');
+      add(medal, 'span', 'wx-medal-ring');
+      medal.appendChild(icon(state.icon));
+      add(face, 'h2', 'wx-title', state.name);
+      add(face, 'p', 'wx-relic-motto', state.motto);
+      add(face, 'p', 'wx-artist', reason(status));
+      var figures = add(face, 'div', 'wx-stats');
+      stats(status).forEach(function (figure, position) {
+        var tile = rise(add(figures, 'p', ''), 4 + position);
+        add(tile, 'strong', '', figure[0]);
+        add(tile, 'span', '', figure[1]);
+      });
+      var foot = add(face, 'div', 'wx-relic-foot');
+      add(foot, 'span', '', 'N.º ' + ('0' + (keys.indexOf(status.key) + 1)).slice(-2) + '/' + keys.length);
+      add(foot, 'span', '', 'WRAPPED ' + data.year);
+      add(relic, 'span', 'wx-relic-shine');
+      add(relic, 'span', 'wx-relic-glare');
+      tilt(relic);
+      return relic;
     }
 
     function statusStory(page, slide) {
@@ -1043,22 +1265,7 @@
         chest.classList.remove('is-shaking');
         ['is-open', 'is-unlocked', 'is-gone'].forEach(function (name) { chest.classList.add(name); });
         kicker.textContent = 'Tu estado musical';
-        var relic = node('div', 'wx-relic is-' + status.key);
-        page.insertBefore(relic, chest);
-        add(relic, 'span', 'wx-relic-shine');
-        add(relic, 'p', 'wx-relic-seal', '★ RELIQUIA SONARIS ★');
-        var medal = add(relic, 'div', 'wx-medal');
-        add(medal, 'span', 'wx-medal-ring');
-        medal.appendChild(icon(state.icon));
-        add(relic, 'h2', 'wx-title', state.name);
-        add(relic, 'p', 'wx-relic-motto', state.motto);
-        add(relic, 'p', 'wx-artist', reason(status));
-        var figures = add(relic, 'div', 'wx-stats');
-        stats(status).forEach(function (figure, position) {
-          var tile = rise(add(figures, 'p', ''), 4 + position);
-          add(tile, 'strong', '', figure[0]);
-          add(tile, 'span', '', figure[1]);
-        });
+        page.insertBefore(relicCard(status, state), chest);
         confetti(40);
         share({ kicker: 'Mi estado musical', icon: state.icon, colors: state.colors, title: state.name,
           subtitle: reason(status), chips: stats(status).map(function (figure) { return figure.join(' '); }) });
@@ -1253,30 +1460,38 @@
         if (age.age === null) {
           text(page, 'wx-title', 'Aún no se puede saber', 1);
           text(page, 'wx-artist', age.pending_artists
-            ? 'Sonaris está buscando cuándo debutaron ' + age.pending_artists +
+            ? 'Sonaris está buscando los discos de ' + age.pending_artists +
               plural(age.pending_artists, ' artista', ' artistas') + '. Vuelve en unos minutos.'
             : 'Faltan fechas fiables en demasiadas de tus canciones, y Sonaris no se las inventa.', 2);
           return;
         }
         var dial = add(page, 'div', 'wx-dial');
-        dial.style.setProperty('--turn', Math.min(1, age.age / 40));
+        dial.style.setProperty('--turn', Math.min(1, age.age / 60));
         add(dial, 'span', 'wx-dial-ring');
         countUp(add(dial, 'strong', ''), age.age, 2600);
         add(dial, 'span', '', plural(age.age, 'año', 'años'));
-        text(page, 'wx-artist', 'Tus artistas llevaban de media ese tiempo de carrera cuando publicaron lo que escuchaste.', 3);
+        text(page, 'wx-artist', 'Escuchas como alguien de ' + age.age + plural(age.age, ' año', ' años') + '.', 3);
+        var factors = add(page, 'div', 'wx-stats');
+        [[age.release_year, 'tus canciones'], [age.debut_year, 'debut de tus artistas'],
+          [age.latest_year, 'su último álbum']].forEach(function (factor, position) {
+          if (!factor[0]) return;
+          var tile = rise(add(factors, 'p', ''), 4 + position);
+          add(tile, 'strong', '', String(factor[0]));
+          add(tile, 'span', '', factor[1]);
+        });
         var list = add(page, 'div', 'wx-careers');
         age.artists.slice(0, 3).forEach(function (artist, position) {
-          var row = rise(add(list, 'p', ''), 5 + position);
+          var row = rise(add(list, 'p', ''), 7 + position);
           add(row, 'strong', '', artist.name);
-          add(row, 'span', '', 'debutó en ' + artist.debut + ' · ' + artist.years +
-            plural(artist.years, ' año', ' años') + ' después');
+          add(row, 'span', '', 'empezó en ' + artist.debut +
+            (artist.latest ? ' · último álbum en ' + artist.latest : ''));
         });
         text(page, 'wx-hint', 'Ponderado por escuchas · calculado con el ' + Math.round(age.coverage * 100) +
-          ' % de ellas · debuts según MusicBrainz', 8);
+          ' % de ellas · fechas según MusicBrainz y tu biblioteca', 10);
         share({ kicker: 'Mi edad musical', hero: String(age.age), title: plural(age.age, 'año', 'años'),
-          subtitle: 'Los años de carrera que llevaban mis artistas cuando publicaron lo que escuché',
+          subtitle: 'Según mis canciones, cuándo empezaron mis artistas y su último álbum',
           rows: age.artists.slice(0, 3).map(function (artist) {
-            return { name: artist.name, detail: 'debutó en ' + artist.debut };
+            return { name: artist.name, detail: 'desde ' + artist.debut };
           }) });
       },
       genres: function (page, slide) {
