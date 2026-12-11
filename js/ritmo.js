@@ -12,6 +12,8 @@
   var WATCH_MS = 250;
   // Cuánto deja el invitado la petición abierta en Listen esperando un cambio.
   var HOLD_SECONDS = 8;
+  // Una espera más corta que esto, sin cambios, es que Listen no la aceptó.
+  var REFUSED_HOLD_MS = 1000;
   // Un salto mayor que esto entre lo esperado y lo que suena es un cambio de posición del anfitrión.
   var JUMP_SECONDS = 0.8;
   var MAX_LATENCY_MS = 1500;
@@ -305,8 +307,11 @@
       var wait = lastRev === null ? {} : { since: lastRev, hold: HOLD_SECONDS };
       return roomCall(active, 'sync', wait).then(function (view) {
         if (session !== active) return null;
+        var previousRev = lastRev;
         lastRev = typeof view.rev === 'number' ? view.rev : null;
-        chain = lastRev !== null;
+        // Si Listen contesta al momento y sin novedades, no pudo dejar la petición en espera (están
+        // todas ocupadas): se espera al latido en vez de repetirla enseguida y saturar el servidor.
+        chain = lastRev !== null && !(lastRev === previousRev && (Number(view.heldMs) || 0) < REFUSED_HOLD_MS);
         // Lo que esperó en el servidor no es red; se resta para medirla.
         measure(now() - requestedAt - (Number(view.heldMs) || 0));
         var target = (view.positionMs + (view.isPlaying ? view.positionAgeMs + oneWay : 0)) / 1000;
