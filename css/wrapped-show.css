@@ -43,7 +43,7 @@
 .wx-kicker { color: rgb(var(--accent-wx)); font-size: calc(var(--u) * 4.4); font-weight: 800; letter-spacing: .12em; text-transform: uppercase; }
 .wx-title { font-family: "Arial Black", "Roboto", Arial, sans-serif; font-size: calc(var(--u) * 10); font-weight: 900; line-height: 1.02; letter-spacing: -.02em; overflow-wrap: anywhere; }
 .wx-title.is-medium { font-size: calc(var(--u) * 7.4); }
-.wx-artist { color: rgba(255, 255, 255, .86); font-size: calc(var(--u) * 4.8); font-weight: 600; line-height: 1.35; }
+.wx-artist { max-width: 100%; color: rgba(255, 255, 255, .86); font-size: calc(var(--u) * 4.8); font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
 .wx-hint { color: rgba(255, 255, 255, .6); font-size: calc(var(--u) * 3.5); line-height: 1.4; }
 .wx-giant { font-family: "Arial Black", "Roboto", Arial, sans-serif; font-size: calc(var(--u) * 34 * var(--fit, 1)); font-weight: 900; line-height: .95; letter-spacing: -.06em; font-variant-numeric: tabular-nums; text-shadow: calc(var(--u) * 1.4) calc(var(--u) * 1.4) 0 rgba(var(--c2), .75), calc(var(--u) * 2.8) calc(var(--u) * 2.8) 0 rgba(var(--c1), .4); }
 .wx-pill { padding: calc(var(--u) * 2.4) calc(var(--u) * 5); border-radius: 99px; color: #120b1c; background: rgb(var(--accent-wx)); font-size: calc(var(--u) * 4.4); font-weight: 700; }
@@ -235,7 +235,8 @@
 .wx-sleeve .wx-art { width: 100%; height: 100%; box-shadow: 0 calc(var(--u) * 4) calc(var(--u) * 10) rgba(0, 0, 0, .65); pointer-events: none; }
 .wx-sleeve-rank { position: absolute; bottom: calc(var(--u) * -3); left: calc(var(--u) * -3); width: calc(var(--u) * 12); height: calc(var(--u) * 12); border-radius: 50%; color: #120b1c; background: rgb(var(--accent-wx)); font-size: calc(var(--u) * 6); font-weight: 900; line-height: calc(var(--u) * 12); }
 .wx-caption { display: flex; width: 100%; min-height: calc(var(--u) * 28); flex-direction: column; align-items: center; gap: calc(var(--u) * 1); }
-.wx-caption .wx-title { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.wx-caption .wx-title,
+.wx-caption .wx-artist { display: -webkit-box; flex-shrink: 0; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 
 /* Estantería de cinco álbumes: el primero, grande */
 .wx-shelf { display: flex; width: calc(var(--u) * 86); flex-wrap: wrap; justify-content: center; gap: calc(var(--u) * 2.4); }
