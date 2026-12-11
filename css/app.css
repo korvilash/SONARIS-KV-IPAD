@@ -265,6 +265,15 @@ body::before {
 .social-listening-time, .ritmo-progress-time, .ritmo-track-artist, .ritmo-suggestion-requester { color: var(--muted); font-size: .8rem; }
 .social-search, .social-nickname-form, .ritmo-search-form, .ritmo-share-card form { display: flex; flex-direction: column; gap: .5rem; }
 .social-action, .ritmo-action, .secondary-button { min-height: 44px; }
+/* Amigos: nombre y «Eliminar amigo» arriba; debajo la canción, a todo el ancho, con «Escuchar» a su lado. */
+.social-friends-section .social-user-card { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; }
+.social-friends-section .social-friend-details { display: contents; }
+.social-friends-section .social-user-identity { grid-area: 1 / 2; flex-direction: column; align-items: flex-start; gap: .1rem; }
+.social-friends-section .social-user-identity .social-user-name { max-width: 100%; }
+.social-friends-section .social-user-card > .social-action { grid-area: 1 / 3; }
+.social-friends-section .social-listening, .social-friends-section .social-friend-details > .social-user-track { grid-column: 1 / -1; min-width: 0; }
+.social-friends-section .social-listening > .social-action { flex: 0 0 auto; }
+.social-friends-section .social-listening .ui-icon { display: inline-block; width: 14px; height: 14px; vertical-align: -2px; }
 .ritmo-code { overflow-wrap: anywhere; font-family: ui-monospace, Menlo, monospace; -webkit-user-select: all; user-select: all; }
 .ritmo-participant-list { display: flex; flex-direction: column; gap: .5rem; }
 .ritmo-participant-chip, .ritmo-invitation-row, .ritmo-song-row, .ritmo-suggestion, .ritmo-pending-suggestion, .ritmo-now-playing-details, .ritmo-queue-mode-controls { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; min-width: 0; }
