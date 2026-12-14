@@ -3,6 +3,22 @@
 
   var audio = document.createElement('audio');
   audio.preload = 'none';
+  function diagnostic(name, details, level) {
+    try {
+      if (root.SonarisDiagnostic && root.SonarisDiagnostic.isEnabled()) {
+        root.SonarisDiagnostic.record(name, details || {}, level || 'info');
+      }
+    } catch (error) { /* El registro nunca debe intervenir en la reproducción. */ }
+  }
+  function diagnosticSource(value) {
+    try { return root.SonarisDiagnostic ? root.SonarisDiagnostic.describeSource(value) : ''; }
+    catch (error) { return ''; }
+  }
+  function observePlayPromise(promise, label) {
+    try {
+      if (root.SonarisDiagnostic) root.SonarisDiagnostic.observePlayPromise(promise, label);
+    } catch (error) { /* El registro nunca debe intervenir en la reproducción. */ }
+  }
   var bar = document.getElementById('player-bar');
   var title = document.getElementById('player-title');
   var artist = document.getElementById('player-artist');
@@ -598,6 +614,9 @@
     var track = currentTrack;
     var source = currentSource();
     var key = preloadKey(track, source);
+    diagnostic('settleStream() ejecutado', { trackId: track && track.id, source: source && source.label,
+      transcoded: Boolean(source && source.transcoded), positionSeconds: positionSeconds,
+      currentSrc: diagnosticSource(audio.currentSrc || audio.src) });
     if (settling && settling.key !== key) stopSettling();
     if (!Preload || !root.fetch || !source.transcoded || localKey || wireless() || settling || settled === key) return;
     var task = { key: key, controller: root.AbortController ? new root.AbortController() : null };
@@ -605,6 +624,8 @@
     var url = streamAddress(track.id, source, 0);
     settling = task;
     root.fetch(url, { headers: { Range: 'bytes=0-1' }, signal: signal }).then(function (response) {
+      diagnostic('settleStream respuesta', { status: response.status, trackId: track && track.id,
+        rangeOffset: streamOffset });
       // Sin 206 la respuesta es la canción entera, según se va convirtiendo.
       if (response.status !== 206) return wholeSong(response);
       // Ya convertida: solo molesta si suena una conversión empezada a media canción.
@@ -617,10 +638,15 @@
       if (currentTrack !== track || !loaded || audio.ended || localKey || wireless() ||
           preloadKey(track, currentSource()) !== key) return;
       settled = key;
+      diagnostic('settleStream reemplaza fuente', { trackId: track.id, currentTime: currentPosition(),
+        duration: getDuration(), midTrack: currentPosition() > 5 && currentPosition() < getDuration() - 5,
+        from: diagnosticSource(audio.currentSrc || audio.src), to: 'blob:' });
       Preload.adopt(key, blob);
       // Solo si suena ahora: una llamada o quitar el Bluetooth pausan sin tocar wantsPlaying.
       loadAudio(positionSeconds, !audio.paused);
-    }).catch(function () {
+    }).catch(function (error) {
+      diagnostic('settleStream error', { trackId: track && track.id, positionSeconds: positionSeconds,
+        error: error && error.name || 'Error', message: error && error.message || '' }, 'warning');
       if (settling === task) settling = null;
     });
   }
@@ -649,7 +675,12 @@
     loadStartedAt = Date.now();
     clearResumeWatchdog();
     audio.preload = 'auto';
-    audio.src = local || streamAddress(currentTrack.id, source, streamOffset);
+    var previousSource = diagnosticSource(audio.currentSrc || audio.src);
+    var nextSource = local || streamAddress(currentTrack.id, source, streamOffset);
+    audio.src = nextSource;
+    diagnostic('audio.src cambio', { trackId: currentTrack && currentTrack.id, from: previousSource,
+      to: diagnosticSource(nextSource), positionSeconds: startAt,
+      autoplay: Boolean(autoplay) });
     settleStream();
     showSourceLabel();
     if (!autoplay) {
@@ -669,8 +700,21 @@
   function requestPlay(startAt) {
     var token = loadToken;
     if (Media) Media.prepare();
-    audio.play().then(function () {
-      if (token !== loadToken) return;
+    diagnostic('play() llamada', { label: 'reproducción', positionSeconds: startAt,
+      srcKind: diagnosticSource(audio.currentSrc || audio.src) });
+    var playPromise;
+    try {
+      playPromise = audio.play();
+    } catch (error) {
+      diagnostic('play() rechazada', { label: 'reproducción', error: error && error.name || 'Error',
+        message: error && error.message || '' }, 'warning');
+      throw error;
+    }
+    playPromise.then(function () {
+      if (token !== loadToken) {
+        diagnostic('play() resuelta', { label: 'reproducción', stale: true, currentTime: currentPosition() });
+        return;
+      }
       clearResumeWatchdog();
       var sync = synchronizedPlayback;
       synchronizedPlayback = null;
@@ -690,12 +734,18 @@
       }
       setPlayButton(!sync || sync.isPlaying);
       setMessage('');
+      diagnostic('play() resuelta', { label: 'reproducción', currentTime: currentPosition() });
     }).catch(function (error) {
-      if (token !== loadToken) return;
+      if (token !== loadToken) {
+        diagnostic('play() rechazada', { label: 'reproducción', stale: true,
+          error: error && error.name || 'Error', message: error && error.message || '' }, 'warning');
+        return;
+      }
       clearResumeWatchdog();
       // AbortError: una pausa u otra carga interrumpió el arranque. No es un fallo.
       if (error && error.name === 'AbortError') {
         if (audio.paused) setPlayButton(false);
+        diagnostic('play() rechazada', { label: 'reproducción', error: error.name, message: error.message || '' }, 'warning');
         return;
       }
       if (error && error.name === 'NotAllowedError') {
@@ -706,10 +756,14 @@
         }
         setPlayButton(false);
         setMessage('Toca reproducir para continuar');
+        diagnostic('play() rechazada', { label: 'reproducción', error: error.name,
+          message: error.message || '' }, 'warning');
         return;
       }
       // Un formato rechazado llega también como evento «error», que prueba el siguiente.
       if (!error || error.name !== 'NotSupportedError') showPlaybackError(error);
+      diagnostic('play() rechazada', { label: 'reproducción', error: error && error.name || 'Error',
+        message: error && error.message || '' }, 'warning');
     });
   }
 
@@ -785,6 +839,8 @@
       return;
     }
     setMessage('Reconectando…');
+    diagnostic('network.retry programado', { retry: retryCount + 1, delayMs: delays[retryCount],
+      positionSeconds: positionSeconds, online: root.navigator ? root.navigator.onLine : null });
     retryTimer = root.setTimeout(retryNow, delays[retryCount]);
     retryCount += 1;
   }
@@ -792,6 +848,8 @@
   function retryNow() {
     if (retryTimer !== null) root.clearTimeout(retryTimer);
     retryTimer = null;
+    diagnostic('network.retry ejecutado', { positionSeconds: positionSeconds,
+      online: root.navigator ? root.navigator.onLine : null });
     if (sleepTimer) sleepTimer.check();
     if (currentTrack && wantsPlaying) loadAudio(positionSeconds, true);
   }
@@ -812,6 +870,10 @@
     var code = audio.error ? audio.error.code : 0;
     var source = currentSource();
     var offline = root.navigator && root.navigator.onLine === false;
+    diagnostic('stream.error', { trackId: currentTrack.id, code: code,
+      message: audio.error && audio.error.message || '', source: source && source.label,
+      transcoded: Boolean(source && source.transcoded), offline: Boolean(offline),
+      currentTime: currentPosition() }, 'warning');
     if (source && source.transcoded && trackDuration() && positionSeconds > trackDuration() - 3) {
       completeTrack();
       return;
@@ -1026,6 +1088,11 @@
     stopSettling();
     sourceList = Quality.sources(track, canPlayType);
     sourceIndex = 0;
+    var diagnosticTrackSource = currentSource();
+    diagnostic('track.change', { id: track && track.id, title: track && track.title,
+      source: diagnosticTrackSource && diagnosticTrackSource.transcoded ? 'transcodificada' : 'original',
+      format: diagnosticTrackSource && (diagnosticTrackSource.params.format || diagnosticTrackSource.label),
+      queuePosition: { index: queueIndex >= 0 ? queueIndex + 1 : null, total: queue.length } });
     if (track.id && (!recentTracks.length || recentTracks[0].id !== track.id)) {
       recentTracks.unshift(track);
       if (recentTracks.length > 12) recentTracks.length = 12;
@@ -1766,9 +1833,13 @@
 
   function unlock() {
     if (loaded) return;
+    var previousSource = diagnosticSource(audio.currentSrc || audio.src);
     audio.src = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=';
+    diagnostic('audio.src cambio', { from: previousSource, to: 'data:', reason: 'desbloqueo de audio' });
+    diagnostic('play() llamada', { label: 'desbloqueo', srcKind: 'data:' });
     var started = audio.play();
     if (started && started.catch) started.catch(function () {});
+    observePlayPromise(started, 'desbloqueo');
   }
 
   audio.addEventListener('loadedmetadata', function () {
@@ -1951,6 +2022,10 @@
     });
   }
 
+  try {
+    if (root.SonarisDiagnostic) root.SonarisDiagnostic.attachAudio(audio);
+  } catch (error) { /* El registro nunca debe intervenir en la reproducción. */ }
+
   root.SonarisKVPlayer = {
     play: play,
     playQueue: playQueue,
@@ -1998,6 +2073,16 @@
     resume: resume,
     setStateListener: function (listener) { stateListener = listener; },
     getSourceLabel: function () { return currentSource() ? currentSource().label : ''; },
+    getDiagnosticSnapshot: function () {
+      var source = currentSource();
+      return {
+        track: currentTrack ? { id: currentTrack.id || '', title: currentTrack.title || '' } : null,
+        source: source ? source.label : 'sin reproducción',
+        format: source ? (source.params.format || (source.transcoded ? 'transcodificada' : 'original')) : '—',
+        transcoded: Boolean(source && source.transcoded),
+        queue: { index: queueIndex >= 0 ? queueIndex + 1 : null, total: queue.length }
+      };
+    },
     setSynchronizedQueue: setSynchronizedQueue,
     setSynchronizedPlayback: setSynchronizedPlayback,
     isPlaybackLocked: function () { return playbackLocked; },

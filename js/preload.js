@@ -129,7 +129,9 @@
       abort();
       Object.keys(ready).forEach(release);
     },
-    count: function () { return Object.keys(ready).length; }
+    count: function () { return Object.keys(ready).length; },
+    // Solo lectura para el panel de diagnóstico.
+    getStats: function () { return { songs: Object.keys(ready).length, bytes: used() }; }
   };
 
   if (root.addEventListener) {

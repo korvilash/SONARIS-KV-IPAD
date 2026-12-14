@@ -87,3 +87,14 @@ test('a file too big for the memory budget is left out and the rest still load',
   preload.sync([item('huge', 900 * 1024 * 1024), item('b')]);
   assert.deepEqual(requests.map((request) => request.url), ['/stream/b']);
 });
+
+test('diagnostic stats report only the currently retained blobs', async () => {
+  const { preload, requests } = load();
+  preload.sync([item('a', 8192), item('b', 4096)]);
+  assert.deepEqual(JSON.parse(JSON.stringify(preload.getStats())), { songs: 0, bytes: 0 });
+  requests[0].ok(8192);
+  await settle();
+  assert.deepEqual(JSON.parse(JSON.stringify(preload.getStats())), { songs: 1, bytes: 8192 });
+  preload.clear();
+  assert.deepEqual(JSON.parse(JSON.stringify(preload.getStats())), { songs: 0, bytes: 0 });
+});

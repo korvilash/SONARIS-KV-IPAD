@@ -5,6 +5,13 @@
   var context = null;
   var unsubscribe = null;
   var notice = '';
+  var diagnosticUnsubscribe = null;
+  var diagnosticMessage = '';
+  var diagnosticPanel = null;
+  var diagnosticSummary = null;
+  var diagnosticEvents = null;
+  var diagnosticStatus = null;
+  var diagnosticFallback = null;
 
   function node(tag, className, text) {
     var element = document.createElement(tag);
@@ -146,6 +153,191 @@
     });
   }
 
+  function diagnosticTime(milliseconds) {
+    var seconds = Math.max(0, Math.ceil(milliseconds / 1000));
+    return Math.floor(seconds / 60) + ':' + (seconds % 60 < 10 ? '0' : '') + (seconds % 60);
+  }
+
+  function summaryLine(parent, label, value) {
+    var line = node('p', 'settings-note diagnostic-summary-line');
+    line.appendChild(node('strong', '', label + ': '));
+    line.appendChild(node('span', '', value));
+    parent.appendChild(line);
+  }
+
+  function refreshDiagnostics() {
+    if (!diagnosticPanel || !root.SonarisDiagnostic) return;
+    var service = root.SonarisDiagnostic;
+    var enabled = service.isEnabled();
+    var summary = service.getSummary();
+    var identity = summary.identity;
+    var quality = summary.quality;
+    var preload = summary.preload;
+    var timer = summary.sleepTimer;
+    var recovery = service.getRecoveryNotice();
+
+    var toggle = diagnosticPanel.querySelector('[data-diagnostic-toggle]');
+    if (toggle) toggle.checked = enabled;
+    diagnosticSummary.textContent = '';
+    summaryLine(diagnosticSummary, 'Dispositivo', identity.device);
+    summaryLine(diagnosticSummary, 'Modelo', identity.model);
+    summaryLine(diagnosticSummary, 'iOS / iPadOS', identity.osVersion);
+    summaryLine(diagnosticSummary, 'PWA instalada', identity.standalone ? 'sí' : 'no');
+    summaryLine(diagnosticSummary, 'Versión de la app', identity.appVersion);
+    summaryLine(diagnosticSummary, 'Calidad', quality.selected + ' · efectiva: ' + quality.effective +
+      (quality.bitrate ? ' · ' + quality.bitrate + ' kbps' : ''));
+    summaryLine(diagnosticSummary, 'Formato / fuente', quality.format + ' · ' + quality.source);
+    summaryLine(diagnosticSummary, 'Precarga', (preload.enabled ? 'activada' : 'desactivada') + ' · ' +
+      preload.songs + ' canciones · ' + preload.mebibytes.toFixed(1) + ' MiB en memoria');
+    summaryLine(diagnosticSummary, 'Temporizador', timer.active ?
+      (timer.endOfTrack ? 'activo hasta el final de la canción' : 'activo · ' + diagnosticTime(timer.remainingMs)) : 'inactivo');
+    if (summary.track) summaryLine(diagnosticSummary, 'Reproduciendo', summary.track.title + ' · cola ' +
+      (summary.queue && summary.queue.index ? summary.queue.index : '—') + '/' +
+      (summary.queue ? summary.queue.total : '—'));
+    var audio = summary.audio || {};
+    if (audio.paused !== undefined) summaryLine(diagnosticSummary, 'Audio', (audio.paused ? 'pausado' : 'sonando') +
+      ' · ' + (Number(audio.currentTime) || 0).toFixed(1) + ' s · readyState ' + audio.readyState +
+      ' · networkState ' + audio.networkState);
+
+    diagnosticEvents.textContent = '';
+    var entries = service.getEvents().slice(0, 100);
+    if (!entries.length) diagnosticEvents.appendChild(node('li', 'settings-note', 'Todavía no hay eventos registrados.'));
+    entries.forEach(function (entry) {
+      var line = node('li', 'diagnostic-entry' + (entry.level === 'alert' ? ' is-alert' : entry.level === 'warning' ? ' is-warning' : ''));
+      var details = entry.details ? JSON.stringify(entry.details) : '';
+      line.textContent = entry.timestamp + ' · ' + entry.visibilityState + ' · ' + entry.name +
+        (details ? ' · ' + details : '') + ' · sesión ' + entry.sessionId;
+      diagnosticEvents.appendChild(line);
+    });
+    if (diagnosticFallback) diagnosticFallback.hidden = true;
+    diagnosticStatus.textContent = diagnosticMessage || service.getStorageStatus() ||
+      (enabled ? 'Registro activado. Se guardan hasta 1500 eventos; más reciente arriba.' :
+        'Registro desactivado; no se recopilan eventos.');
+    if (recovery) {
+      var warning = diagnosticPanel.querySelector('.diagnostic-recovery');
+      if (!warning) {
+        warning = node('p', 'diagnostic-recovery', '');
+        diagnosticPanel.insertBefore(warning, diagnosticSummary);
+      }
+      var position = typeof recovery.lastPosition === 'number' ? diagnosticTime(recovery.lastPosition * 1000) : 'posición no guardada';
+      warning.textContent = 'La sesión anterior terminó sin cierre limpio. Última posición guardada: ' +
+        position + '. Último evento: ' + recovery.lastEvent + '.';
+    } else {
+      var previousWarning = diagnosticPanel.querySelector('.diagnostic-recovery');
+      if (previousWarning) previousWarning.parentNode.removeChild(previousWarning);
+    }
+  }
+
+  function copyDiagnosticText(text) {
+    function fallbackCopy() {
+      if (!diagnosticFallback) return false;
+      diagnosticFallback.value = text;
+      diagnosticFallback.hidden = false;
+      diagnosticFallback.focus();
+      diagnosticFallback.select();
+      var copied = false;
+      try { copied = Boolean(document.execCommand && document.execCommand('copy')); } catch (error) { copied = false; }
+      if (copied) {
+        diagnosticFallback.hidden = true;
+        diagnosticMessage = 'Registro copiado.';
+      } else diagnosticMessage = 'Mantén pulsado el texto seleccionado para copiarlo.';
+      refreshDiagnostics();
+      return copied;
+    }
+    try {
+      if (root.navigator.clipboard && root.navigator.clipboard.writeText) {
+        root.navigator.clipboard.writeText(text).then(function () {
+          diagnosticMessage = 'Registro copiado.';
+          refreshDiagnostics();
+        }).catch(fallbackCopy);
+        return;
+      }
+    } catch (error) { /* Se usa el método compatible con Safari. */ }
+    fallbackCopy();
+  }
+
+  function exportDiagnosticText(text) {
+    function download() {
+      try {
+        var url = root.URL.createObjectURL(new Blob([text], { type: 'text/plain;charset=utf-8' }));
+        var link = node('a', '', '');
+        link.href = url;
+        link.download = 'sonaris-diagnostico-ipad.txt';
+        document.body.appendChild(link);
+        link.click();
+        link.parentNode.removeChild(link);
+        root.setTimeout(function () { root.URL.revokeObjectURL(url); }, 1000);
+        diagnosticMessage = 'Registro exportado como archivo de texto.';
+      } catch (error) { diagnosticMessage = 'No se pudo exportar. Usa «Copiar registro».'; }
+      refreshDiagnostics();
+    }
+    try {
+      if (root.navigator.share) {
+        var result = root.navigator.share({ title: 'Diagnóstico de Sonaris KV', text: text });
+        if (result && result.then) result.then(function () {
+          diagnosticMessage = 'Registro compartido.';
+          refreshDiagnostics();
+        }).catch(function (error) {
+          if (!error || error.name !== 'AbortError') download();
+        });
+        return;
+      }
+    } catch (error) { /* Se descarga un archivo si no hay hoja de compartir. */ }
+    download();
+  }
+
+  function renderDiagnostics() {
+    if (!root.SonarisDiagnostic) return;
+    diagnosticPanel = card('Diagnóstico');
+    var toggleRow = node('label', 'settings-row diagnostic-toggle-row', 'Registrar diagnóstico');
+    var toggle = node('input', 'diagnostic-toggle');
+    toggle.type = 'checkbox';
+    toggle.setAttribute('data-diagnostic-toggle', '');
+    toggle.setAttribute('aria-label', 'Registrar diagnóstico');
+    toggle.checked = root.SonarisDiagnostic.isEnabled();
+    toggle.addEventListener('change', function () {
+      diagnosticMessage = '';
+      try { root.SonarisDiagnostic.setEnabled(toggle.checked); }
+      catch (error) { diagnosticMessage = 'No se pudo cambiar el registro.'; }
+      refreshDiagnostics();
+    });
+    toggleRow.appendChild(toggle);
+    diagnosticPanel.appendChild(toggleRow);
+    diagnosticPanel.appendChild(node('p', 'settings-note',
+      'Desactivado por defecto. El registro se guarda solo en este dispositivo y no incluye las direcciones completas del streaming.'));
+    diagnosticSummary = node('div', 'diagnostic-summary');
+    diagnosticPanel.appendChild(diagnosticSummary);
+    if (root.SonarisDiagnostic.getRecoveryNotice()) {
+      diagnosticPanel.appendChild(node('p', 'diagnostic-recovery', ''));
+    }
+    var actions = node('div', 'diagnostic-actions');
+    button(actions, 'Copiar registro', function () { copyDiagnosticText(root.SonarisDiagnostic.exportText()); });
+    button(actions, 'Compartir / exportar como texto', function () { exportDiagnosticText(root.SonarisDiagnostic.exportText()); });
+    button(actions, 'Borrar registro', function () {
+      if (root.confirm && !root.confirm('¿Borrar el registro de diagnóstico guardado en este dispositivo?')) return;
+      root.SonarisDiagnostic.clear();
+      diagnosticMessage = 'Registro borrado.';
+      refreshDiagnostics();
+    }, 'settings-button is-danger');
+    diagnosticPanel.appendChild(actions);
+    diagnosticFallback = node('textarea', 'diagnostic-copy-fallback');
+    diagnosticFallback.readOnly = true;
+    diagnosticFallback.setAttribute('aria-label', 'Texto del registro para copiar manualmente');
+    diagnosticFallback.hidden = true;
+    diagnosticPanel.appendChild(diagnosticFallback);
+    diagnosticStatus = node('p', 'settings-status diagnostic-status', '');
+    diagnosticPanel.appendChild(diagnosticStatus);
+    diagnosticPanel.appendChild(node('p', 'settings-note',
+      'Eventos recientes (máximo 100 visibles; la exportación incluye hasta 1500). El más reciente aparece arriba.'));
+    var list = node('ol', 'diagnostic-events');
+    diagnosticEvents = list;
+    diagnosticPanel.appendChild(list);
+    refreshDiagnostics();
+    if (!diagnosticUnsubscribe) diagnosticUnsubscribe = root.SonarisDiagnostic.subscribe(function () {
+      if (host && host.classList.contains('is-settings')) refreshDiagnostics();
+    });
+  }
+
   function paint() {
     if (!host || !host.classList.contains('is-settings')) return;
     var scroll = root.pageYOffset;
@@ -157,6 +349,8 @@
 
     var playback = card('Reproducción');
     button(playback, 'Temporizador de apagado', function () { root.SonarisShell.openTimer(); });
+
+    renderDiagnostics();
 
     var account = card('Cuenta');
     account.appendChild(node('p', 'settings-note', context.username + ' · ' + context.serverUrl));

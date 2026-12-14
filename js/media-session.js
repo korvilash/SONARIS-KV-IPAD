@@ -15,7 +15,21 @@
   }
 
   function set(action, handler) {
-    try { session.setActionHandler(action, handler); } catch (error) { /* Acción no admitida. */ }
+    var observed = handler && function () {
+      var result;
+      function recordAction(failed) {
+        try {
+          if (root.SonarisDiagnostic && root.SonarisDiagnostic.isEnabled()) {
+            root.SonarisDiagnostic.record('mediaSession.' + action, { handlerFailed: Boolean(failed) });
+          }
+        } catch (error) { /* El registro nunca debe intervenir en la reproducción. */ }
+      }
+      try { result = handler.apply(this, arguments); }
+      catch (error) { recordAction(true); throw error; }
+      recordAction(false);
+      return result;
+    };
+    try { session.setActionHandler(action, observed || null); } catch (error) { /* Acción no admitida. */ }
   }
 
   // iOS vuelve a sus botones de ±10 s si no se registran de nuevo al empezar a sonar.
