@@ -1147,11 +1147,7 @@
         queueTracksOrSuggest(tracks, 0, false);
         return;
       }
-      // La canción al azar pasa delante: así ninguna queda fuera de la cola.
-      var queue = tracks.slice();
-      queue.unshift(queue.splice(Math.floor(Math.random() * queue.length), 1)[0]);
-      SonarisKVPlayer.setShuffle(true);
-      queueTracksOrSuggest(queue, 0, false);
+      SonarisKVPlayer.playShuffledQueue(tracks, api);
     });
     return button;
   }
@@ -3252,6 +3248,8 @@
   }
 
   function renderQueue(tracks, currentIndex) {
+    var queueCount = document.getElementById('queue-count');
+    if (queueCount) queueCount.textContent = String(tracks.length);
     var queueItems = document.getElementById('queue-items');
     // Si la cola cambia a media maniobra, se suelta.
     endQueueDrag(false);

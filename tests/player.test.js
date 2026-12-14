@@ -299,15 +299,15 @@ test('playback queue advances tracks in order and can be reordered or removed', 
     { id: 'song-3', title: 'Three', duration: 180 }
   ];
   fixture.player.playQueue(tracks, api, 0);
-  fixture.player.moveInQueue(2, 1);
-  assert.deepEqual(fixture.player.getQueue().tracks.map((track) => track.id), [
+  fixture.player.moveInQueue(1, 0);
+  assert.deepEqual(Array.from(fixture.player.getQueue().tracks, (track) => track.id), [
     'song-1', 'song-3', 'song-2'
   ]);
   fixture.player.next();
   assert.equal(fixture.player.getQueue().tracks[fixture.player.getQueue().index].id, 'song-3');
-  fixture.player.removeFromQueue(1);
-  assert.deepEqual(fixture.player.getQueue().tracks.map((track) => track.id), ['song-1', 'song-2']);
-  assert.equal(fixture.player.getQueue().tracks[fixture.player.getQueue().index].id, 'song-2');
+  fixture.player.removeFromQueue(0);
+  assert.deepEqual(Array.from(fixture.player.getQueue().tracks, (track) => track.id), ['song-3']);
+  assert.equal(fixture.player.getQueue().tracks[fixture.player.getQueue().index].id, 'song-3');
 });
 
 test('insertNext schedules tracks directly after the current track without interrupting playback', () => {
@@ -347,16 +347,16 @@ test('shuffle plays each upcoming playlist track once and restores playlist orde
   assert.equal(shuffled.tracks[shuffled.index].id, 'two');
   assert.deepEqual(
     Array.from(shuffled.tracks.slice(shuffled.index + 1), (track) => track.id),
-    ['four', 'three']
+    ['four', 'one', 'three']
   );
   fixture.player.next();
   fixture.player.next();
-  assert.equal(fixture.player.getQueue().index, 3);
+  assert.equal(fixture.player.getQueue().index, 0);
 
   fixture.player.setShuffle(false);
   const restored = fixture.player.getQueue();
-  assert.deepEqual(Array.from(restored.tracks, (track) => track.id), ['one', 'two', 'three', 'four']);
-  assert.equal(restored.tracks[restored.index].id, 'three');
+  assert.deepEqual(Array.from(restored.tracks, (track) => track.id), ['one', 'three']);
+  assert.equal(restored.tracks[restored.index].id, 'one');
 });
 
 test('turning shuffle on before starting a playlist randomizes its upcoming songs', () => {
@@ -377,6 +377,98 @@ test('turning shuffle on before starting a playlist randomizes its upcoming song
   assert.equal(new Set(queue.tracks.map((track) => track.id)).size, tracks.length);
 });
 
+test('shuffle keeps every pending collection entry and notifies the queue count', () => {
+  const fixture = createPlayer();
+  const api = {
+    streamUrl(id) { return 'https://music.example.test/rest/stream.view?id=' + id; },
+    scrobble() { return Promise.resolve(); }
+  };
+  const tracks = Array.from({ length: 520 }, (_, index) => ({
+    id: 'song-' + index, title: 'Song ' + index, duration: 180
+  }));
+  const visibleQueues = [];
+  fixture.player.setQueueListener((pending) => visibleQueues.push(Array.from(pending, (track) => track.id)));
+  fixture.player.playQueue(tracks, api, 260);
+  fixture.player.setShuffle(true);
+
+  const allPending = fixture.player.getQueue();
+  assert.equal(allPending.tracks.length - 1, 519);
+  assert.equal(new Set(allPending.tracks.map((track) => track.id)).size, 520);
+  assert.equal(visibleQueues[visibleQueues.length - 1].length, 519);
+  for (let count = 0; count < 4; count += 1) {
+    fixture.player.setShuffle(false);
+    assert.equal(visibleQueues[visibleQueues.length - 1].length, 259);
+    fixture.player.setShuffle(true);
+    const pending = visibleQueues[visibleQueues.length - 1];
+    assert.equal(pending.length, 519);
+    assert.equal(new Set(pending).size, 519);
+  }
+
+  fixture.player.next();
+  assert.equal(visibleQueues[visibleQueues.length - 1].length, 518);
+  fixture.player.addToQueue({ id: 'manual', title: 'Manual', duration: 180 });
+  fixture.player.moveInQueue(0, 1);
+  assert.equal(visibleQueues[visibleQueues.length - 1].length, 519);
+  fixture.player.removeFromQueue(0);
+  assert.equal(visibleQueues[visibleQueues.length - 1].length, 518);
+  const queue = fixture.player.getQueue();
+  assert.equal(visibleQueues[visibleQueues.length - 1].length, queue.tracks.length - 1);
+});
+
+test('turning shuffle off near the end respects repeat-all ordering', () => {
+  const fixture = createPlayer();
+  const api = {
+    streamUrl(id) { return 'https://music.example.test/rest/stream.view?id=' + id; },
+    scrobble() { return Promise.resolve(); }
+  };
+  const tracks = Array.from({ length: 12 }, (_, index) => ({
+    id: 'song-' + index, title: 'Song ' + index, duration: 180
+  }));
+  let pendingCount = -1;
+  fixture.player.setQueueListener((pending) => { pendingCount = pending.length; });
+  fixture.player.playQueue(tracks, api, 6);
+  fixture.player.setShuffle(true);
+  assert.equal(pendingCount, 11);
+  fixture.player.setShuffle(false);
+  assert.equal(pendingCount, 5);
+  fixture.player.cycleRepeat();
+  assert.equal(pendingCount, 11);
+  assert.equal(pendingCount, fixture.player.getQueue().tracks.length - 1);
+});
+test('one shuffle click loads every item under 100, at 100 and above 500', () => {
+  const api = {
+    streamUrl(id) { return 'https://music.example.test/rest/stream.view?id=' + id; },
+    scrobble() { return Promise.resolve(); }
+  };
+  [99, 100, 520].forEach((size) => {
+    const fixture = createPlayer();
+    const tracks = Array.from({ length: size }, (_, index) => ({
+      id: 'song-' + index, title: 'Song ' + index, duration: 180
+    }));
+    fixture.player.playShuffledQueue(tracks, api);
+    const queue = fixture.player.getQueue();
+    assert.equal(queue.tracks.length, size);
+    assert.equal(queue.tracks.length - 1, size - 1);
+    assert.equal(new Set(queue.tracks.map((track) => track.id)).size, size);
+  });
+});
+test('restoring an unshuffled collection keeps songs before the current track available to shuffle', () => {
+  const first = createPlayer();
+  const tracks = ['one', 'two', 'three', 'four', 'five'].map((id) => ({
+    id, title: id, duration: 180
+  }));
+  let saved = null;
+  first.player.setStateListener((snapshot) => { saved = snapshot; });
+  first.player.playQueue(tracks, first.api, 2);
+  saved = JSON.parse(JSON.stringify(saved));
+
+  const restored = createPlayer();
+  assert.equal(restored.player.restore(saved, restored.api), true);
+  restored.player.setShuffle(true);
+  const queue = restored.player.getQueue();
+  assert.equal(queue.tracks.length - 1, 4);
+  assert.equal(new Set(queue.tracks.map((track) => track.id)).size, 5);
+});
 test('repeat control announces playlist and single-song repeat modes', () => {
   const fixture = createPlayer();
   const repeat = fixture.element('repeat-toggle');
@@ -742,7 +834,7 @@ test('an expired sleep timer does not let the next song start', () => {
   fixture.advanceClock(61000);
   fixture.media.end();
   assert.equal(fixture.media.state(), 'PAUSED');
-  assert.equal(fixture.player.getCurrentTrack().id, 'b');
+  assert.equal(fixture.player.getCurrentTrack().id, 'a');
   assert.equal(requestedParams(fixture).length, 1);
   fixture.player.toggle();
   assert.equal(fixture.media.state(), 'PLAYING');
@@ -1276,12 +1368,12 @@ test('the play state listener reports pauses and resumes so lists can mark the p
   assert.equal(states.at(-1), true);
 });
 
-test('next on the last track stops the audio and removing a paused track keeps it paused', () => {
+test('removing a pending track leaves the current song paused', () => {
   const fixture = createPlayer();
   fixture.player.playQueue([{ id: 'a', duration: 200 }, { id: 'b', duration: 200 }], fixture.api, 0);
   fixture.player.pause();
   fixture.player.removeFromQueue(0);
-  assert.equal(fixture.player.getCurrentTrack().id, 'b');
+  assert.equal(fixture.player.getCurrentTrack().id, 'a');
   assert.equal(fixture.player.getPlaybackState().isPlaying, false);
   fixture.player.resume();
   fixture.player.next();

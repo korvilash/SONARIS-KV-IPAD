@@ -363,6 +363,8 @@ body.player-open .playback-message { top: calc(var(--safe-top) + 54px); bottom: 
 .lyrics-content { height: 100%; overflow-y: auto; padding: 20% 0 45%; font-size: 1.35rem; font-weight: 750; line-height: 1.35; white-space: pre-line; }
 .lyrics-line { display: block; padding: .35rem 0; opacity: .4; transition: opacity .25s; }
 .lyrics-line.is-current { color: var(--accent-strong); opacity: 1; }
+.queue-heading { display: flex; align-items: center; justify-content: space-between; gap: .75rem; }
+.queue-heading h2 { margin: 0; }
 .queue-row { display: flex; align-items: center; gap: .5rem; min-height: 58px; }
 .queue-track-cover { width: 44px; height: 44px; border-radius: 8px; object-fit: cover; }
 .queue-track-info { display: flex; flex: 1; min-width: 0; flex-direction: column; }
