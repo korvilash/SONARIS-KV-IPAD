@@ -637,8 +637,13 @@
       var next = state.editions[state.editions.length - 1];
       clearItems();
       loaderMessage('Calculando tu Wrapped con el historial guardado…');
+      var account = SonarisListen.wrappedSession();
+      var client = options.playlistApi();
+      function playlistCurrent() {
+        return account() && client === options.playlistApi() && isCurrent(generation, requestGeneration);
+      }
       return SonarisListen.getWrapped(edition.year).then(function (wrapped) {
-        if (!isCurrent(generation, requestGeneration)) return;
+        if (!playlistCurrent()) return;
         // Se completa en segundo plano y se espera antes de abrir las historias.
         var resolved = options.resolveTracks ?
           options.resolveTracks((wrapped.top_tracks || []).concat(wrapped.first_listen || [])) :
@@ -687,9 +692,12 @@
         var play = listenNode('button', 'primary-button wrapped-play', 'Desvelar mi Wrapped');
         play.type = 'button';
         function openStories() {
+          if (!playlistCurrent()) return;
           root.SonarisWrappedStories.open({
             data: wrapped,
-            createPlaylist: options.createPlaylist,
+            playlistApi: client,
+            playlistCurrent: playlistCurrent,
+            moreTracks: function (offset) { return SonarisListen.getWrapped(edition.year, offset); },
             covers: options.covers,
             extraSongs: options.extraSongs,
             albumSong: options.albumSong,

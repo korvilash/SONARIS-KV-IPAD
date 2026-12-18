@@ -483,3 +483,28 @@ test('a remembered session signs requests without knowing the password', () => {
   assert.equal(url.searchParams.get('t'), 'stored-token');
   assert.deepEqual(api.sessionProof(), { salt: 'stored-salt', token: 'stored-token' });
 });
+
+test('Wrapped creates and replaces in one POST without changing other playlists', async () => {
+  const { api } = fakeApi({});
+  const calls = [];
+  api.fetch = async (url, init) => {
+    calls.push({ url, init });
+    return { ok: true, json: async () => ({ 'subsonic-response': { status: 'ok' } }) };
+  };
+  const ids = Array.from({ length: 70 }, (_, i) => 'song + &' + i);
+  await assert.rejects(api.saveWrappedPlaylist('Sonaris Wrapped 2026', [], 'existing'));
+  await api.saveWrappedPlaylist('Sonaris Wrapped 2026', ids);
+  await api.saveWrappedPlaylist('Sonaris Wrapped 2026', ids, 'existing');
+  for (const { url, init } of calls) {
+    assert.ok(url.endsWith('/rest/createPlaylist.view'));
+    assert.equal(init.method, 'POST');
+    assert.deepEqual(init.body.getAll('songId'), ids);
+    assert.ok(init.signal);
+  }
+  assert.equal(calls[0].init.body.get('name'), 'Sonaris Wrapped 2026');
+  assert.equal(calls[0].init.body.get('comment'), 'Creada desde Sonaris Wrapped');
+  assert.equal(calls[1].init.body.get('playlistId'), 'existing');
+  assert.equal(calls[1].init.body.has('name'), false);
+  await api.createPlaylist('Normal', ['s1']);
+  assert.ok(calls[2].url.includes('createPlaylist.view?'));
+});

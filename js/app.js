@@ -108,7 +108,7 @@
     },
     userName: function () { return api ? api.username : ''; },
     resolveTracks: function (tracks) { return resolveExternalTracks(tracks); },
-    createPlaylist: function (name, ids) { return createWrappedPlaylist(name, ids); },
+    playlistApi: function () { return api; },
     extraSongs: function () {
       return api.getRandomSongs().then(function (songs) { return songs.map(function (song) { return song.id; }); });
     },
@@ -122,17 +122,6 @@
       });
     }
   });
-  // Si la playlist del año ya está en la biblioteca no se crea otra.
-  function createWrappedPlaylist(name, ids) {
-    var me = String(api.username || '').toLowerCase();
-    return api.getPlaylists().then(function (playlists) {
-      var mine = playlists.some(function (playlist) {
-        return playlist.name === name && String(playlist.owner || me).toLowerCase() === me;
-      });
-      if (mine) return { existing: true };
-      return api.createPlaylist(name, ids, 'Creada desde Sonaris Wrapped').then(function () { return { existing: false }; });
-    });
-  }
   // Las historias del Wrapped traen su música: se pausa la cola y se devuelve
   // cómo retomarla. false = no se puede tocar el audio (invitado de Ritmo).
   function pauseForStories() {

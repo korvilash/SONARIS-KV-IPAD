@@ -447,10 +447,106 @@
     return holder;
   }
 
-  var creating = {};
+  var creating = Object.create(null);
+
+  // Comprueba solo los puestos necesarios, con seis lecturas simultáneas como máximo.
+  function availableTracks(api, data, current, more) {
+    var ids = [];
+    var seen = Object.create(null);
+    var omitted = 0;
+    function resolve(track) {
+      if (!track.track_id) return null;
+      if (String(track.track_id).indexOf('externo:') === 0) {
+        return api.search(track.title + ' ' + track.artist).then(function (found) {
+          var match = found.song.filter(function (song) {
+            return song.title === track.title && song.artist === track.artist &&
+              (!track.album || song.album === track.album);
+          })[0];
+          return match && match.id;
+        });
+      }
+      return api.getSong(track.track_id).then(function (song) {
+        if (!song || !song.id) throw new Error('Respuesta incompleta de Navidrome');
+        return song.id;
+      }, function (error) {
+        // Solo el código Subsonic 70 confirma que el recurso ya no existe.
+        if (Number(error.subsonicCode) === 70) return null;
+        throw error;
+      });
+    }
+    function page(result, offset) {
+      var tracks = result.playlist_tracks;
+      if (!Array.isArray(tracks) || (result.playlist_more && !tracks.length)) {
+        throw new Error('Ranking incompleto de Sonaris Listen');
+      }
+      var index = 0;
+      function batch() {
+        current();
+        if (ids.length === 70 || index === tracks.length) {
+          if (ids.length < 70 && result.playlist_more) {
+            return more(offset + index).then(function (next) { return page(next, offset + index); });
+          }
+          return Promise.resolve({ ids: ids, omitted: omitted });
+        }
+        var group = tracks.slice(index, index + Math.min(6, 70 - ids.length));
+        index += group.length;
+        return Promise.all(group.map(resolve)).then(function (values) {
+          values.forEach(function (id) {
+            if (!id || seen[id]) omitted += 1;
+            else {
+              seen[id] = true;
+              ids.push(id);
+            }
+          });
+          return batch();
+        });
+      }
+      return batch();
+    }
+    return page(data, 0);
+  }
+
+  function savePlaylist(options, confirmedId) {
+    var api = options.playlistApi;
+    var data = options.data;
+    var name = PLAYLIST + data.year;
+    var me = api.username.toLowerCase();
+    var key = JSON.stringify([api.serverUrl, me, name]);
+    function current() {
+      if (!options.playlistCurrent()) throw new Error('Wrapped caducado');
+    }
+    if (creating[key]) return Promise.resolve({ busy: true });
+    creating[key] = true;
+    function clear() { delete creating[key]; }
+    return Promise.resolve().then(function () {
+      current();
+      return api.getPlaylists();
+    }).then(function (lists) {
+      current();
+      var mine = lists.filter(function (list) {
+        return list.name === name && String(list.owner || me).toLowerCase() === me;
+      })[0];
+      if (mine && (!mine.owner || !mine.id)) return { unknownOwner: true };
+      if (mine && !confirmedId) return { existing: mine.id };
+      if (confirmedId && (!mine || mine.id !== confirmedId)) return { changed: true };
+      return availableTracks(api, data, current, options.moreTracks).then(function (selection) {
+        current();
+        if (!selection.ids.length) return { count: 0, omitted: selection.omitted };
+        return api.saveWrappedPlaylist(name, selection.ids, confirmedId).then(function () {
+          return { count: selection.ids.length, omitted: selection.omitted };
+        });
+      });
+    }).then(function (result) {
+      clear();
+      return result;
+    }, function (error) {
+      clear();
+      throw error;
+    });
+  }
 
   // options: { data, userName, extraSongs(), albumSong(album), artistSong(artist, skip), coverUrl(kind, item),
-  //   covers(), logoUrl, streamUrl(id), startUrl(id, fraction), createAudio(), pausePlayer(), sleepDeadline(), createPlaylist(name, ids), onClose() }
+  //   covers(), logoUrl, streamUrl(id), startUrl(id, fraction), createAudio(), pausePlayer(), sleepDeadline(), playlistApi, playlistCurrent(), moreTracks(offset), onClose() }
   function open(options) {
     var data = options.data;
     var logoUrl = options.logoUrl || 'assets/sonaris-logo.png';
@@ -1215,9 +1311,6 @@
     // ---------- Playlist ----------
 
     function playlist(page, slide) {
-      var songs = slide.items.filter(function (song) {
-        return String(song.track_id).indexOf('externo:') !== 0;
-      });
       var name = PLAYLIST + data.year;
       text(page, 'wx-kicker', 'Llévate tu año puesto', 0);
       var fan = add(page, 'div', 'wx-fan');
@@ -1226,39 +1319,81 @@
         fan.appendChild(cover);
       });
       text(page, 'wx-title is-medium', name, 2);
-      text(page, 'wx-artist', songs.length + plural(songs.length, ' canción', ' canciones') +
-        ', en el orden de tu ranking', 3);
+      var count = Math.min(70, (data.playlist_tracks || []).length);
+      var subtitle = count > 1 ? 'Hasta ' + count + ' canciones en el orden de tu ranking' :
+        (count ? 'Tu canción del año' : 'Tu música del año');
+      text(page, 'wx-artist', subtitle, 3);
       share({ kicker: 'Mi playlist del año', title: name,
         covers: slide.items.slice(0, 5).map(function (song) { return { kind: 'tracks', item: song }; }),
         rows: rankedRows('tracks', slide.items) });
-      if (!options.createPlaylist || !songs.length) return;
       var status = add(page, 'p', 'wx-hint');
       status.setAttribute('role', 'status');
+      if (!Array.isArray(data.playlist_tracks)) {
+        status.textContent = 'Actualiza Sonaris Listen en el servidor para crear la playlist de hasta 70 canciones.';
+        return;
+      }
+      if (!options.playlistApi || !data.playlist_tracks.length) {
+        status.textContent = 'No hay canciones disponibles para esta playlist.';
+        return;
+      }
+      var existing = null;
       var button = action(page, 'Crear mi playlist del año', function () {
-        button.disabled = true;
-        button.textContent = 'Creando…';
-        status.textContent = '';
-        // Una sola petición aunque se pulse varias veces o se vuelva a la historia.
-        if (!creating[name]) {
-          creating[name] = Promise.resolve(options.createPlaylist(name, songs.map(function (song) {
-            return song.track_id;
-          })));
-        }
-        creating[name].then(function (result) {
-          delete creating[name];
-          button.textContent = '✓ Guardada en tu biblioteca';
-          button.classList.add('is-done');
-          status.textContent = result && result.existing
-            ? 'Ya tenías «' + name + '»: no se ha creado otra.'
-            : '«' + name + '» ya está en tus playlists.';
-          if (!(result && result.existing)) confetti(30);
-        }, function () {
-          delete creating[name];
-          button.disabled = false;
-          button.textContent = 'Reintentar';
-          status.textContent = 'No se pudo crear la playlist.';
-        });
+        if (button.disabled) return;
+        if (existing) {
+          button.hidden = true;
+          button.disabled = true;
+          status.textContent = '¿Sustituir todas las canciones de «' + name + '» por tu ranking?';
+          var cancel = action(page, 'Cancelar', function () {
+            dismiss();
+            status.textContent = 'Tu playlist sigue igual.';
+            button.focus();
+          });
+          var confirm = action(page, 'Sí, sustituir canciones', function () {
+            dismiss();
+            save(existing);
+          }, 'is-main');
+          var dismiss = function () {
+            cancel.remove();
+            confirm.remove();
+            button.disabled = false;
+            button.hidden = false;
+          };
+          cancel.focus();
+        } else save(null);
       }, 'is-main');
+
+      function save(id) {
+        button.disabled = true;
+        button.textContent = 'Comprobando canciones…';
+        status.textContent = '';
+        savePlaylist(options, id).then(function (result) {
+          button.disabled = false;
+          if (result.existing) {
+            existing = result.existing;
+            button.textContent = 'Actualizar playlist';
+            status.textContent = 'Ya tienes «' + name + '». Puedes actualizarla con hasta 70 canciones.';
+          } else if (result.busy || result.changed || result.unknownOwner) {
+            existing = null;
+            button.textContent = 'Volver a comprobar';
+            status.textContent = result.busy ? 'Ya hay una operación en curso.' :
+              'La playlist ha cambiado o no se ha podido verificar su propietario.';
+          } else {
+            button.disabled = true;
+            button.textContent = result.count ? '✓ Guardada en tu biblioteca' : 'Sin canciones disponibles';
+            status.textContent = result.count ? result.count + plural(result.count, ' canción guardada.', ' canciones guardadas.') :
+              'No se ha creado ni modificado ninguna playlist.';
+            if (result.omitted) status.textContent += ' Omitidas: ' + result.omitted + '.';
+            if (result.count) confetti(30);
+          }
+        }, function () {
+          button.disabled = false;
+          existing = null;
+          button.textContent = 'Reintentar';
+          status.textContent = options.playlistCurrent() ?
+            'No se pudo confirmar el guardado. Comprueba la conexión y tu biblioteca antes de reintentar.' :
+            'El perfil o la edición ha cambiado. Vuelve a abrir el Wrapped.';
+        });
+      }
     }
 
     // ---------- Cofre y estado musical ----------
@@ -1951,7 +2086,7 @@
     return { close: close };
   }
 
-  root.SonarisWrappedStories = { open: open, buildSlides: buildSlides, soundtrack: soundtrack, reason: reason,
+  root.SonarisWrappedStories = { open: open, savePlaylist: savePlaylist, buildSlides: buildSlides, soundtrack: soundtrack, reason: reason,
     states: CHEST_STATES };
   if (typeof module !== 'undefined' && module.exports) module.exports = root.SonarisWrappedStories;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

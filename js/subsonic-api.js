@@ -332,6 +332,15 @@
   SubsonicApi.prototype.getSong = function (id) {
     return this.request('getSong', { id: id }).then(function (r) { return r.song || null; });
   };
+  // Un único formulario, también al sustituir: se mantienen el nombre y la descripción.
+  SubsonicApi.prototype.saveWrappedPlaylist = function (name, ids, playlistId) {
+    if (!ids || !ids.length) return Promise.reject(new Error('No hay canciones disponibles.'));
+    if (playlistId) return this.replacePlaylistTracks(playlistId, ids);
+    this.pending = Object.create(null);
+    return this.send('createPlaylist', {
+      name: name, comment: 'Creada desde Sonaris Wrapped', songId: ids
+    }, true);
+  };
   SubsonicApi.prototype.createPlaylist = function (name, songIds, comment) {
     return this.request('createPlaylist', { name: name, comment: comment, songId: songIds || [] });
   };

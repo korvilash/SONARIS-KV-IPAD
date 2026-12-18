@@ -376,3 +376,16 @@ test('finds Listen next to Navidrome without any setup, and respects forgetting 
   assert.equal(fixture.listen.isConfigured(), false);
   assert.equal(fixture.requests.length, 0);
 });
+
+test('Wrapped pages use the same edition and a change of identity invalidates the session', async () => {
+  const { listen, requests } = createListen();
+  await listen.configure('https://listen.example.test', 'token', false);
+  const current = listen.wrappedSession();
+  await listen.getWrapped(2025);
+  await listen.getWrapped(2025, 100);
+  assert.ok(requests.some(r => r.url.endsWith('/me/wrapped/2025')));
+  assert.ok(requests.some(r => r.url.endsWith('/me/wrapped/2025?playlist_offset=100')));
+  assert.equal(current(), true);
+  await listen.setIdentity('https://music.example.test', 'listener');
+  assert.equal(current(), false);
+});

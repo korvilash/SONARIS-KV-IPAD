@@ -41,3 +41,45 @@ test('a locked Wrapped shows the teaser and only offers unlocking to administrat
   const admin = await render({ unlocked: false, admin: true });
   assert.ok(admin.includes('Desbloquear Wrapped para todos'));
 });
+
+test('opening another profile invalidates the first Wrapped and keeps playlist candidates separate', async () => {
+  const calls = [];
+  let client = { username: 'alice' };
+  let opened;
+  global.document = { createElement: element, querySelector: () => null };
+  global.SonarisWrappedStories = { open(options) { opened = options; } };
+  global.SonarisListen = {
+    onStatus() {}, isConfigured: () => true,
+    wrappedSession() {
+      const session = client;
+      return () => client === session;
+    },
+    getWrappedState: async () => ({ editions: [{ year: 2025, unlocked: true }] }),
+    async getWrapped(year, offset) {
+      calls.push([client.username, year, offset]);
+      return { year, top_tracks: [{ track_id: 'visible' }], playlist_tracks: [{ track_id: client.username }] };
+    }
+  };
+  const items = element();
+  const view = ListenView.create({
+    items, title: element(), setMessage(message) { if (/No se pudo/.test(message)) assert.fail(message); },
+    navigation: () => 1, playlistApi: () => client,
+    clearItems() { items.children.length = 0; }
+  });
+  async function show() {
+    await view.loadWrapped(1);
+    const play = items.children.flatMap(n => n.children).find(n => n.className.includes('wrapped-play'));
+    play.handlers.click();
+    return opened;
+  }
+  const first = await show();
+  assert.equal(first.playlistCurrent(), true);
+  assert.equal(first.data.playlist_tracks[0].track_id, 'alice');
+  client = { username: 'bob' };
+  assert.equal(first.playlistCurrent(), false);
+  const second = await show();
+  assert.equal(second.playlistCurrent(), true);
+  assert.equal(second.data.playlist_tracks[0].track_id, 'bob');
+  await second.moreTracks(100);
+  assert.deepEqual(calls.at(-1), ['bob', 2025, 100]);
+});

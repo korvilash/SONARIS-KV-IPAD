@@ -676,8 +676,14 @@
         return apiRequest(config, '/api/v1/wrapped', change);
       });
     },
-    getWrapped: function (year) {
-      return request('/api/v1/me/wrapped/' + encodeURIComponent(year));
+    wrappedSession: function () {
+      var account = config;
+      var identity = currentIdentity;
+      return function () { return account === config && identity === currentIdentity; };
+    },
+    getWrapped: function (year, offset) {
+      var path = '/api/v1/me/wrapped/' + encodeURIComponent(year);
+      return offset ? query(path, { playlist_offset: offset }) : request(path);
     }
   };
   listPending().then(function (records) {

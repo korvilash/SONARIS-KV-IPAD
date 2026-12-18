@@ -56,3 +56,132 @@ test('the shared summary holds the top five artists and songs, and nothing else'
   assert.deepEqual(entries.map((entry) => [entry.kind, entry.rank, entry.name]), [['artists', 1, 'N0'], ['artists', 2, 'N1'],
     ['artists', 3, 'N2'], ['artists', 4, 'N3'], ['artists', 5, 'N4'], ['tracks', 1, 'T0'], ['tracks', 2, 'T1']]);
 });
+
+function playlistFixture(n, username = 'alice') {
+  const ranking = songs(n);
+  const writes = [];
+  const options = {
+    data: { year: 2026, listen_count: n, top_tracks: ranking.slice(0, 20),
+      playlist_tracks: ranking.slice(0, 100), playlist_more: n > 100 },
+    playlistCurrent: () => true,
+    moreTracks: async offset => ({ playlist_tracks: ranking.slice(offset, offset + 100), playlist_more: n > offset + 100 }),
+    playlistApi: {
+      username, serverUrl: 'https://music.example.test',
+      getPlaylists: async () => [],
+      getSong: async id => ({ id }),
+      saveWrappedPlaylist: async (name, ids, id) => writes.push({ name, ids, id })
+    }
+  };
+  return { options, writes, ranking, api: options.playlistApi };
+}
+
+for (const n of [0, 1, 19, 20, 21, 69, 70, 71, 501]) {
+  test('Wrapped keeps the visible lists and saves the ranked songs for ' + n + ' tracks', async () => {
+    const { options, writes, ranking } = playlistFixture(n);
+    const slides = Stories.buildSlides(options.data);
+    assert.deepEqual(slides.filter(s => s.place).map(s => s.song).reverse(), ranking.slice(0, 3));
+    const top = slides.find(s => s.type === 'topsongs');
+    assert.deepEqual(top ? top.items : [], ranking.slice(0, 20));
+    assert.deepEqual(top ? top.items.slice(0, 5) : [], ranking.slice(0, 5));
+    const result = await Stories.savePlaylist(options);
+    assert.equal(result.count, Math.min(n, 70));
+    assert.equal(writes.length, n ? 1 : 0);
+    if (n) assert.deepEqual(writes[0].ids, ranking.slice(0, 70).map(t => t.track_id));
+  });
+}
+
+test('replaces missing and duplicate tracks in order, even beyond position 100', async () => {
+  const { options, api, writes } = playlistFixture(501);
+  let live = 0, peak = 0;
+  api.getSong = async id => {
+    peak = Math.max(peak, ++live);
+    await new Promise(resolve => setImmediate(resolve));
+    live--;
+    if (+id.slice(1) < 41) throw Object.assign(new Error(), { subsonicCode: 70 });
+    return { id: id === 's50' ? 's49' : id };
+  };
+  const result = await Stories.savePlaylist(options);
+  assert.deepEqual(result, { count: 70, omitted: 42 });
+  assert.ok(peak <= 6);
+  assert.deepEqual(writes[0].ids, songs(112).slice(41).map(t => t.track_id).filter(id => id !== 's50'));
+});
+
+test('external recordings match the album and do not duplicate resolved ids', async () => {
+  const { options, api, ranking, writes } = playlistFixture(3);
+  ranking[0].track_id = 'externo:0';
+  ranking[0].album = 'Live';
+  api.search = async () => ({ song: ['Studio', 'Live'].map((album, i) => ({ album, title: 'T0', artist: 'A', id: 's' + i })) });
+  assert.equal((await Stories.savePlaylist(options)).omitted, 1);
+  assert.deepEqual(writes[0].ids, ['s1', 's2']);
+});
+
+test('network failures, timeouts and malformed responses abort before writing, then allow retry', async () => {
+  const { options, api, writes } = playlistFixture(71);
+  for (const error of [new TypeError('offline'), new Error('timeout'), { status: 404 }, { subsonicCode: 40 }, null]) {
+    api.getSong = async id => {
+      if (id !== 's61') return { id };
+      if (error) throw error;
+      return null;
+    };
+    await assert.rejects(Stories.savePlaylist(options));
+  }
+  assert.equal(writes.length, 0);
+  api.getSong = async id => ({ id });
+  await Stories.savePlaylist(options);
+  assert.equal(writes.length, 1);
+});
+
+test('requires confirmation of the same owned playlist, never clears it or replaces another one', async () => {
+  const { options, api, writes } = playlistFixture(75);
+  const name = 'Sonaris Wrapped 2026';
+  api.getPlaylists = async () => [{ owner: 'bob', name, id: 'other' }, { owner: 'Alice', name, id: 'old' }];
+  assert.deepEqual(await Stories.savePlaylist(options), { existing: 'old' });
+  assert.deepEqual(await Stories.savePlaylist(options, 'other'), { changed: true });
+  assert.equal(writes.length, 0);
+  await Stories.savePlaylist(options, 'old');
+  assert.deepEqual(writes, [{ name, ids: songs(70).map(t => t.track_id), id: 'old' }]);
+  api.getSong = async () => { throw { subsonicCode: 70 }; };
+  assert.deepEqual(await Stories.savePlaylist(options, 'old'), { count: 0, omitted: 75 });
+  assert.equal(writes.length, 1);
+});
+
+test('concurrent presses share a lock per account and changing profile cancels pending writes', async () => {
+  const a = playlistFixture(70), b = playlistFixture(1, 'bob');
+  b.ranking[0].track_id = 'bob-only';
+  const save = Stories.savePlaylist(a.options);
+  assert.deepEqual(await Stories.savePlaylist(a.options), { busy: true });
+  await Stories.savePlaylist(b.options);
+  await save;
+  assert.equal(a.writes.length, 1);
+  assert.deepEqual(b.writes[0].ids, ['bob-only']);
+  a.api.getSong = async id => {
+    a.options.playlistCurrent = () => false;
+    return { id };
+  };
+  await assert.rejects(Stories.savePlaylist(a.options), /caducado/);
+  assert.equal(a.writes.length, 1);
+});
+
+test('a lost POST response is not retried automatically or replaced without confirmation', async () => {
+  const { options, api } = playlistFixture(71);
+  let attempts = 0;
+  api.saveWrappedPlaylist = async name => {
+    attempts++;
+    api.getPlaylists = async () => [{ id: 'saved', name, owner: api.username }];
+    throw new Error('timeout');
+  };
+  await assert.rejects(Stories.savePlaylist(options), /timeout/);
+  assert.deepEqual(await Stories.savePlaylist(options), { existing: 'saved' });
+  assert.equal(attempts, 1);
+});
+
+test('a failed next page leaves the library untouched', async () => {
+  const { options, api, writes } = playlistFixture(501);
+  api.getSong = async id => {
+    if (+id.slice(1) < 40) throw { subsonicCode: 70 };
+    return { id };
+  };
+  options.moreTracks = async () => { throw new Error('offline'); };
+  await assert.rejects(Stories.savePlaylist(options), /offline/);
+  assert.equal(writes.length, 0);
+});
