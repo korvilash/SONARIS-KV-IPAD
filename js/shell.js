@@ -82,6 +82,9 @@
       list.push({ label: favorite.getAttribute('aria-pressed') === 'true' ? 'Quitar de favoritos' :
         'Añadir a favoritos', run: function () { favorite.click(); } });
     }
+    if (root.SonarisCode && root.SonarisCode.valid('s', track)) {
+      list.push({ label: 'Código Sonaris', run: function () { root.SonarisCode.show('s', track); } });
+    }
     proxy('.track-remove', 'Quitar de la playlist');
     proxy('button.track-artist', 'Ir al artista: ' + (track.artist || ''));
     proxy('button.track-album', 'Ir al álbum: ' + (track.album || ''));

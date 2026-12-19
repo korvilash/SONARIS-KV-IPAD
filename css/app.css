@@ -654,3 +654,35 @@ img.lyric-share-image:not([src]), canvas.lyric-share-image:not([width]) { visibi
 .queue-row.is-current .queue-track-cover, .queue-row.is-current .queue-track-info { cursor: default; }
 .queue-row.is-dragging { opacity: .85; outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 12px; }
 .queue-row.is-dragging .queue-track-cover, .queue-row.is-dragging .queue-track-info { cursor: grabbing; }
+
+/* Sonaris Codes · Entrada inmersiva */
+.code-layer {
+  position: fixed; inset: 0; z-index: 100000; display: flex; overflow: auto;
+  padding: 1rem; background: rgba(10, 8, 7, .94); color: #fff1d9; text-align: center;
+  overscroll-behavior: contain;
+}
+.code-box { margin: auto; width: 100%; max-width: 1120px; }
+.code-body canvas {
+  display: block; width: 100%; height: auto; max-width: 138vh; margin: auto;
+  border-radius: 1.4rem; background: transparent;
+}
+.code-body small { display: block; margin-top: .6rem; user-select: text; overflow-wrap: anywhere; }
+.code-layer button { padding: .65rem 1rem; background: #fff1d9; color: #27170e; border-radius: 2rem; }
+.code-layer button:focus-visible { outline: 4px solid #ff733a; outline-offset: 4px; }
+.code-layer [role=status]:not(:empty), #code-close { margin-top: .85rem; }
+.code-mobile {
+  padding: calc(12px + var(--safe-top)) 12px calc(12px + var(--safe-bottom));
+}
+.code-mobile .code-box { max-width: 560px; }
+.code-mobile canvas { max-width: max(288px, 42vh); }
+.code-mobile video { display: block; width: 100%; height: 38vh; object-fit: contain; background: black; }
+.code-mobile video[hidden] { display: none; }
+.code-mobile input { width: 100%; margin-top: .8rem; font-size: 16px; }
+.code-mobile h2, .code-mobile p { overflow-wrap: anywhere; margin: 0 0 .9rem; }
+.code-actions { display: flex; flex-wrap: wrap; gap: .45rem; justify-content: center; margin-top: .8rem; }
+.code-actions button { min-height: 44px; padding: .55rem .8rem; }
+.code-actions button:first-child { background: #ff753c; }
+.code-mobile #code-close { color: white; background: #433832; }
+.search-form input { min-width: 0; }
+.code-mobile .code-landscape { max-width: min(1120px, 120vh); }
+.code-mobile .code-landscape canvas { max-width: 100%; }
