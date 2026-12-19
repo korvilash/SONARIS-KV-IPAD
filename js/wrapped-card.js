@@ -534,6 +534,25 @@
     poster.className = 'wx is-still';
     var page = poster.querySelector('.wx-page');
     page.style.removeProperty('--u');
+    // Solo en la copia y en textos de Sonaris, nunca en los metadatos de la biblioteca.
+    var heading = page.querySelector('.wx-kicker');
+    if (heading && spec.kicker) heading.textContent = spec.kicker;
+    function personalize(selector, pattern, replacement) {
+      Array.prototype.forEach.call(page.querySelectorAll(selector), function (label) {
+        label.textContent = label.textContent.replace(pattern, replacement);
+      });
+    }
+    if (type === 'age') {
+      personalize('.wx-artist', /^Escuchas /, 'Escucho ');
+      personalize('.wx-stats span', /\btus /, 'mis ');
+      personalize('.wx-hint', 'tu biblioteca', 'mi biblioteca');
+    } else if (type === 'genres') {
+      personalize('.wx-hint', 'tus escuchas', 'mis escuchas');
+      personalize('.wx-hint', 'tu biblioteca', 'mi biblioteca');
+    } else if (type === 'playlist') {
+      personalize('.wx-artist', /^Tu /, 'Mi ');
+      personalize('.wx-artist', 'tu ranking', 'mi ranking');
+    }
     var brand = poster.querySelector('.wx-brand em');
     brand.textContent = 'WRAPPED ' + spec.year;
     if (type === 'summary') poster.querySelector('.wx-top').remove();

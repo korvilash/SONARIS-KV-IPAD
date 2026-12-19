@@ -273,3 +273,16 @@ test('sharing keeps the canvas export when the viewer cannot be captured', async
     throw new Error('Export failed');
   }), /Export failed/);
 });
+
+test('Compartir el animal usa primera persona y conserva el relato del visor', () => {
+  const status = full.status;
+  const original = Stories.reason(status);
+  assert.match(original, /tus escuchas/);
+  assert.equal(Stories.reason(status, true), 'El 80 % de mis escuchas fue para mis cinco artistas favoritos.');
+  assert.equal(Stories.reason(status), original);
+  for (const [key, state] of Object.entries(Stories.states)) {
+    const image = Stories.reason({ key, metrics: {} }, true);
+    assert.doesNotMatch([state.sharedMotto || state.motto, image].join(' '),
+      /\b(tu|tus|te|ti|volviste|seguiste|escuchaste|llegas|repites|encasillarte)\b/i);
+  }
+});

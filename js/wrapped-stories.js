@@ -9,21 +9,21 @@
   var HOLD_MS = 250;
   var PLAYLIST = 'Sonaris Wrapped ';
   var CHEST_STATES = {
-    fiel: { name: 'Lobo Fiel', motto: 'Siempre con tu manada.', accent: '#dcff25' },
-    superfan: { name: 'Perro Incondicional', motto: 'Tu artista favorito es tu mundo.', accent: '#ff577a' },
+    fiel: { name: 'Lobo Fiel', motto: 'Siempre con tu manada.', sharedMotto: 'Siempre con mi manada.', accent: '#dcff25' },
+    superfan: { name: 'Perro Incondicional', motto: 'Tu artista favorito es tu mundo.', sharedMotto: 'Mi artista favorito es mi mundo.', accent: '#ff577a' },
     bucle: { name: 'Loro Repetidor', motto: 'Otra vez, y otra, y otra.', accent: '#25e8e2' },
     albumero: { name: 'Búho Melómano', motto: 'Cada disco merece su tiempo.', accent: '#ffdf13' },
     explorador: { name: 'Zorro Explorador', motto: 'Siempre detrás de nuevos sonidos.', accent: '#76f598' },
-    estrenos: { name: 'Guepardo Cazaestrenos', motto: 'Llegas antes que nadie.', accent: '#ff549d' },
+    estrenos: { name: 'Guepardo Cazaestrenos', motto: 'Llegas antes que nadie.', sharedMotto: 'Llego antes que nadie.', accent: '#ff549d' },
     nostalgico: { name: 'Elefante Nostálgico', motto: 'Hay canciones que nunca se olvidan.', accent: '#ffa584' },
-    eclectico: { name: 'Camaleón Musical', motto: 'Todos los géneros son tu color.', accent: '#ceff26' },
+    eclectico: { name: 'Camaleón Musical', motto: 'Todos los géneros son tu color.', sharedMotto: 'Todos los géneros son mi color.', accent: '#ceff26' },
     coleccionista: { name: 'Ardilla Coleccionista', motto: 'Cada canción es un pequeño tesoro.', accent: '#19d5ff' },
     incansable: { name: 'Hormiga Incansable', motto: 'Día tras día, canción tras canción.', accent: '#ffed07' },
-    noctambulo: { name: 'Murciélago Nocturno', motto: 'Cuando todos duermen, tú le das al play.', accent: '#6bd7ff' },
+    noctambulo: { name: 'Murciélago Nocturno', motto: 'Cuando todos duermen, tú le das al play.', sharedMotto: 'Cuando todos duermen, yo le doy al play.', accent: '#6bd7ff' },
     madrugador: { name: 'Gallo Madrugador', motto: 'El día empieza con música.', accent: '#ff9e22' },
-    finde: { name: 'Delfín Festivo', motto: 'El fin de semana es tu escenario.', accent: '#ff58b0' },
-    equilibrio: { name: 'Panda Equilibrado', motto: 'Un poco de todo, a tu ritmo.', accent: '#78ffba' },
-    estreno: { name: 'Pollito Debutante', motto: 'Tu aventura musical acaba de empezar.', accent: '#ffdf1e' }
+    finde: { name: 'Delfín Festivo', motto: 'El fin de semana es tu escenario.', sharedMotto: 'El fin de semana es mi escenario.', accent: '#ff58b0' },
+    equilibrio: { name: 'Panda Equilibrado', motto: 'Un poco de todo, a tu ritmo.', sharedMotto: 'Un poco de todo, a mi ritmo.', accent: '#78ffba' },
+    estreno: { name: 'Pollito Debutante', motto: 'Tu aventura musical acaba de empezar.', sharedMotto: 'Mi aventura musical acaba de empezar.', accent: '#ffdf1e' }
   };
 
   function number(value) {
@@ -97,26 +97,40 @@
   }
 
   // Frase de cada estado con las cifras que lo justifican.
-  function reason(status) {
+  function reason(status, shared) {
+    function voice(screen, image) { return shared ? image : screen; }
     var m = status.metrics;
     var percent = function (value) { return Math.round((value || 0) * 100) + ' %'; };
     return {
-      fiel: 'El ' + percent(m.top_artists_share) + ' de tus escuchas fue para tus cinco artistas favoritos.',
+      fiel: 'El ' + percent(m.top_artists_share) + voice(' de tus escuchas fue para tus cinco artistas favoritos.',
+        ' de mis escuchas fue para mis cinco artistas favoritos.'),
       superfan: 'El ' + percent(m.top_artist_share) + ' de todo lo que sonó fue de un mismo artista.',
-      bucle: 'El ' + percent(m.repeat_share) + ' de las veces volviste a una canción que ya había sonado.',
-      albumero: 'El ' + percent(m.album_share) + ' de las veces seguiste con otra canción del mismo disco.',
-      explorador: 'El ' + percent(m.new_artists_share) + ' de tus artistas eran nuevos para ti este año.',
-      estrenos: 'El ' + percent(m.fresh_share) + ' de lo que escuchaste acababa de salir.',
-      nostalgico: 'El ' + percent(m.old_share) + ' de tus escuchas tiene quince años o más.',
-      eclectico: number(m.genres || 0) + ' géneros distintos y ninguno manda: te va todo.',
-      coleccionista: number(m.tracks || 0) + ' canciones distintas. Casi nunca te quedas en la misma.',
+      bucle: 'El ' + percent(m.repeat_share) + voice(' de las veces volviste a una canción que ya había sonado.',
+        ' de las veces volví a una canción que ya había sonado.'),
+      albumero: 'El ' + percent(m.album_share) + voice(' de las veces seguiste con otra canción del mismo disco.',
+        ' de las veces seguí con otra canción del mismo disco.'),
+      explorador: 'El ' + percent(m.new_artists_share) + voice(' de tus artistas eran nuevos para ti este año.',
+        ' de mis artistas eran nuevos para mí este año.'),
+      estrenos: 'El ' + percent(m.fresh_share) + voice(' de lo que escuchaste acababa de salir.',
+        ' de lo que escuché acababa de salir.'),
+      nostalgico: 'El ' + percent(m.old_share) + voice(' de tus escuchas tiene quince años o más.',
+        ' de mis escuchas tiene quince años o más.'),
+      eclectico: number(m.genres || 0) + voice(' géneros distintos y ninguno manda: te va todo.',
+        ' géneros distintos y ninguno manda: me va todo.'),
+      coleccionista: number(m.tracks || 0) + voice(' canciones distintas. Casi nunca te quedas en la misma.',
+        ' canciones distintas. Casi nunca me quedo en la misma.'),
       incansable: 'Música el ' + percent(m.days_share) + ' de los días, ' + number(m.minutes_per_day || 0) +
         ' minutos en cada uno.',
-      noctambulo: 'El ' + percent(m.night_share) + ' de tus escuchas fue entre medianoche y las seis.',
-      madrugador: 'El ' + percent(m.morning_share) + ' de tus escuchas fue antes de las diez de la mañana.',
-      finde: 'El ' + percent(m.weekend_share) + ' de tu música sonó en sábado o domingo.',
-      equilibrio: 'Repites lo que te gusta sin dejar de moverte: ni un extremo ni otro.',
-      estreno: 'Todavía hay pocas escuchas para encasillarte. El año que viene lo sabremos.'
+      noctambulo: 'El ' + percent(m.night_share) + voice(' de tus escuchas fue entre medianoche y las seis.',
+        ' de mis escuchas fue entre medianoche y las seis.'),
+      madrugador: 'El ' + percent(m.morning_share) + voice(' de tus escuchas fue antes de las diez de la mañana.',
+        ' de mis escuchas fue antes de las diez de la mañana.'),
+      finde: 'El ' + percent(m.weekend_share) + voice(' de tu música sonó en sábado o domingo.',
+        ' de mi música sonó en sábado o domingo.'),
+      equilibrio: voice('Repites lo que te gusta sin dejar de moverte: ni un extremo ni otro.',
+        'Repito lo que me gusta sin dejar de moverme: ni un extremo ni otro.'),
+      estreno: voice('Todavía hay pocas escuchas para encasillarte. El año que viene lo sabremos.',
+        'Todavía hay pocas escuchas para encasillarme. El año que viene lo sabré.')
     }[status.key];
   }
 
@@ -949,7 +963,7 @@
           text(page, 'wx-hint', 'Desliza la carta para ver la siguiente', 0);
           swipeable(holder);
         }
-        share({ card: { item: artist, rank: rank }, kicker: 'Mi artista n.º ' + rank });
+        share({ card: { item: artist, rank: rank }, kicker: gold ? 'Mi artista del año' : 'Mi artista n.º ' + rank });
         playLookup(options.artistSong, artist);
         return button;
       }
@@ -1142,11 +1156,11 @@
 
 
     // Tres cifras que respaldan el estado: la que lo define y dos de contexto.
-    function stats(status) {
+    function stats(status, shared) {
       var m = status.metrics;
       var percent = function (value) { return Math.round((value || 0) * 100) + ' %'; };
       var main = {
-        fiel: ['top_artists_share', percent(m.top_artists_share), 'en tus 5 favoritos'],
+        fiel: ['top_artists_share', percent(m.top_artists_share), shared ? 'en mis 5 favoritos' : 'en tus 5 favoritos'],
         superfan: ['top_artist_share', percent(m.top_artist_share), 'en un artista'],
         bucle: ['repeat_share', percent(m.repeat_share), 'repetidas'],
         albumero: ['album_share', percent(m.album_share), 'en orden de disco'],
@@ -1167,19 +1181,20 @@
     }
 
     // Una sola composición para la revelación y el PNG vertical.
-    function animalCard(status, state) {
+    function animalCard(status, state, shared) {
       var keys = Object.keys(CHEST_STATES);
       var strength = status.strength === undefined ? 0.5 : Math.max(0, Math.min(1, status.strength));
       var stars = 3 + Math.round(strength * 2);
-      var figures = stats(status);
-      var explanation = reason(status);
+      var figures = stats(status, shared);
+      var explanation = reason(status, shared);
+      var motto = shared && state.sharedMotto || state.motto;
       var accent = state.accent;
       var canvas = node('canvas', 'wx-animal');
       canvas.width = 1080;
       canvas.height = 1920;
       canvas.textContent = state.name;
       canvas.setAttribute('role', 'img');
-      canvas.setAttribute('aria-label', [state.name, state.motto, explanation].concat(
+      canvas.setAttribute('aria-label', [state.name, motto, explanation].concat(
         figures.map(function (pair) { return pair.join(' '); }), stars + ' de 5 estrellas').join('. '));
       var ctx = canvas.getContext && canvas.getContext('2d');
       if (!ctx) return canvas;
@@ -1219,7 +1234,7 @@
       ctx.stroke();
       label('SONARIS', 146, 92, 52, '#fff', 262);
       label('WRAPPED ' + data.year, 652, 92, 47, '#fff', 380);
-      label('T U   A N I M A L   M U S I C A L', 540, 184, 39, '#fff', 960, true);
+      label((shared ? 'M I' : 'T U') + '   A N I M A L   M U S I C A L', 540, 184, 39, '#fff', 960, true);
       var words = state.name.split(' ');
       if (state.name.length <= 12) headline(state.name, 438, 205);
       else {
@@ -1227,7 +1242,7 @@
         headline(words[1], 450, 115);
       }
       label('♫', 540, 1100, 500, accent, 900, true);
-      label(state.motto, 47, 1467, 74, '#fff', 986);
+      label(motto, 47, 1467, 74, '#fff', 986);
       font(45);
       var lines = [''];
       explanation.split(' ').forEach(function (word) {
@@ -1259,13 +1274,17 @@
       var ready = false;
       var card;
       // El cofre puede abrirse antes de que termine de cargar la ilustración.
+      function drawPicture(canvas) {
+        if (picture.naturalWidth) {
+          canvas.getContext('2d').drawImage(picture, 0, 24, 800, 760, 40, 460, 1000, 950);
+        }
+        return canvas;
+      }
       function finishPicture() {
         ready = true;
         if (!card || closed || page.parentNode !== stage) return;
-        if (picture.naturalWidth) {
-          card.getContext('2d').drawImage(picture, 0, 24, 800, 760, 40, 460, 1000, 950);
-        }
-        share({ animal: card });
+        drawPicture(card);
+        share({ animal: function () { return drawPicture(animalCard(status, state, true)); } });
       }
       picture.onload = picture.onerror = finishPicture;
       picture.src = 'assets/wrapped-animals/' + status.key + '.webp';
@@ -1345,13 +1364,7 @@
       Object.keys(spec).forEach(function (key) { story[key] = spec[key]; });
       var name = 'sonaris-wrapped-' + data.year + '-' + slides[index].type + '.png';
       preview(function () {
-        if (story.animal) {
-          var copy = node('canvas');
-          copy.width = story.animal.width;
-          copy.height = story.animal.height;
-          copy.getContext('2d').drawImage(story.animal, 0, 0);
-          return Promise.resolve(copy);
-        }
+        if (story.animal) return Promise.resolve(story.animal());
         return root.SonarisWrappedCard.fromViewer(overlay, 'vertical', story, function () {
           return root.SonarisWrappedCard.renderStory(story, urlOf, logoUrl, null);
         });
