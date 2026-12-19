@@ -9,329 +9,22 @@
   var HOLD_MS = 250;
   var PLAYLIST = 'Sonaris Wrapped ';
   var CHEST_STATES = {
-    fiel: { name: 'Alma Fiel', icon: 'heart', motto: 'Los tuyos, siempre.', colors: ['#ff6b8f', '#a4245c'] },
-    superfan: { name: 'Fan Número Uno', icon: 'mic', motto: 'Te sabes hasta los coros.', colors: ['#ff8a65', '#9c1f3f'] },
-    bucle: { name: 'En Bucle', icon: 'loop', motto: 'Una vez más.', colors: ['#b98bff', '#4b2bb0'] },
-    albumero: { name: 'Purista del Álbum', icon: 'disc', motto: 'De la primera a la última.', colors: ['#d9a066', '#6a3b1c'] },
-    explorador: { name: 'Explorador Sonoro', icon: 'compass', motto: 'Siempre más allá.', colors: ['#4fe0b8', '#0f6a72'] },
-    estrenos: { name: 'Cazaestrenos', icon: 'burst', motto: 'Tú lo escuchaste primero.', colors: ['#ff5fc4', '#5b1a8f'] },
-    nostalgico: { name: 'Alma Nostálgica', icon: 'cassette', motto: 'Lo bueno no caduca.', colors: ['#f2c14e', '#8a4b12'] },
-    eclectico: { name: 'Camaleón', icon: 'prism', motto: 'De todo, y bien.', colors: ['#8ce05a', '#1d7a52'] },
-    coleccionista: { name: 'Coleccionista', icon: 'records', motto: 'Casi ni una repetida.', colors: ['#6fb6ff', '#2346a8'] },
-    incansable: { name: 'Incansable', icon: 'bolt', motto: 'Sin botón de pausa.', colors: ['#ffb347', '#b8461a'] },
-    noctambulo: { name: 'Noctámbulo', icon: 'moon', motto: 'La noche suena mejor.', colors: ['#8f9bff', '#1c1f6b'] },
-    madrugador: { name: 'Madrugador', icon: 'sunrise', motto: 'Café y canciones.', colors: ['#ffc371', '#d6486b'] },
-    finde: { name: 'Alma de Finde', icon: 'star', motto: 'El viernes empieza todo.', colors: ['#ff4f9a', '#6d1fd0'] },
-    equilibrio: { name: 'Equilibrista', icon: 'balance', motto: 'En su justa medida.', colors: ['#5fd0e8', '#3a4fb0'] },
-    estreno: { name: 'Recién Llegado', icon: 'sprout', motto: 'Esto acaba de empezar.', colors: ['#c4ee62', '#3c8a3a'] }
+    fiel: { name: 'Lobo Fiel', motto: 'Siempre con tu manada.', accent: '#dcff25' },
+    superfan: { name: 'Perro Incondicional', motto: 'Tu artista favorito es tu mundo.', accent: '#ff577a' },
+    bucle: { name: 'Loro Repetidor', motto: 'Otra vez, y otra, y otra.', accent: '#25e8e2' },
+    albumero: { name: 'Búho Melómano', motto: 'Cada disco merece su tiempo.', accent: '#ffdf13' },
+    explorador: { name: 'Zorro Explorador', motto: 'Siempre detrás de nuevos sonidos.', accent: '#76f598' },
+    estrenos: { name: 'Guepardo Cazaestrenos', motto: 'Llegas antes que nadie.', accent: '#ff549d' },
+    nostalgico: { name: 'Elefante Nostálgico', motto: 'Hay canciones que nunca se olvidan.', accent: '#ffa584' },
+    eclectico: { name: 'Camaleón Musical', motto: 'Todos los géneros son tu color.', accent: '#ceff26' },
+    coleccionista: { name: 'Ardilla Coleccionista', motto: 'Cada canción es un pequeño tesoro.', accent: '#19d5ff' },
+    incansable: { name: 'Hormiga Incansable', motto: 'Día tras día, canción tras canción.', accent: '#ffed07' },
+    noctambulo: { name: 'Murciélago Nocturno', motto: 'Cuando todos duermen, tú le das al play.', accent: '#6bd7ff' },
+    madrugador: { name: 'Gallo Madrugador', motto: 'El día empieza con música.', accent: '#ff9e22' },
+    finde: { name: 'Delfín Festivo', motto: 'El fin de semana es tu escenario.', accent: '#ff58b0' },
+    equilibrio: { name: 'Panda Equilibrado', motto: 'Un poco de todo, a tu ritmo.', accent: '#78ffba' },
+    estreno: { name: 'Pollito Debutante', motto: 'Tu aventura musical acaba de empezar.', accent: '#ffdf1e' }
   };
-  // Dibujos propios sobre una rejilla de 100×100.
-  // Emblemas a color, uno por estado, sobre una rejilla de 100×100. Llevan sus propios
-  // colores y degradados para verse igual en la tarjeta y en la imagen para compartir.
-  var INK = 'stroke="#2a1033" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"';
-
-  function shade(id, from, to) {
-    return '<linearGradient id="wxe-' + id + '" x1="0" y1="0" x2=".35" y2="1"><stop offset="0" stop-color="' + from +
-      '"/><stop offset="1" stop-color="' + to + '"/></linearGradient>';
-  }
-  function use(id) { return 'url(#wxe-' + id + ')'; }
-  function shape(d, fill, extra) { return '<path d="' + d + '" fill="' + fill + '" ' + (extra || INK) + '/>'; }
-  function line(d, color, width, extra) {
-    return '<path d="' + d + '" fill="none" stroke="' + color + '" stroke-width="' + width +
-      '" stroke-linecap="round" stroke-linejoin="round" ' + (extra || '') + '/>';
-  }
-  function disk(x, y, r, fill, extra) {
-    return '<circle cx="' + x + '" cy="' + y + '" r="' + r + '" fill="' + fill + '" ' + (extra || INK) + '/>';
-  }
-  function block(x, y, w, h, r, fill, extra) {
-    return '<rect x="' + x + '" y="' + y + '" width="' + w + '" height="' + h + '" rx="' + r + '" fill="' + fill + '" ' +
-      (extra || INK) + '/>';
-  }
-  function twinkle(x, y, s, color) {
-    return shape('M' + x + ' ' + (y - s) + 'q' + s * 0.18 + ' ' + s * 0.82 + ' ' + s + ' ' + s + 'q-' + s * 0.82 + ' ' +
-      s * 0.18 + ' -' + s + ' ' + s + 'q-' + s * 0.18 + ' -' + s * 0.82 + ' -' + s + ' -' + s + 'q' + s * 0.82 + ' -' +
-      s * 0.18 + ' ' + s + ' -' + s + 'Z', color || '#fff', 'stroke="none"');
-  }
-  function melody(x, y, color) {
-    return line('M' + (x + 4) + ' ' + y + 'v-13l8-3', '#2a1033', 4.6) + line('M' + (x + 4) + ' ' + y + 'v-13l8-3', color, 2.4) +
-      disk(x + 1, y + 1, 4, color, 'stroke="#2a1033" stroke-width="1.4"');
-  }
-  function art(gradients, body) { return '<defs>' + gradients + '</defs>' + body; }
-
-  function headphones(top, spread, cup) {
-    var left = 50 - spread;
-    var right = 50 + spread;
-    var band = 'M' + left + ' ' + (top + 30) + 'C' + left + ' ' + (top - 10) + ' ' + right + ' ' + (top - 10) + ' ' + right +
-      ' ' + (top + 30);
-    return line(band, '#2a1033', 8.6) + line(band, '#d9d4ea', 4.4) +
-      block(left - 8, top + 22, 14, 24, 7, cup) + block(right - 6, top + 22, 14, 24, 7, cup) +
-      line('M' + (left - 4) + ' ' + (top + 28) + 'v11M' + (right + 4) + ' ' + (top + 28) + 'v11', '#fff', 2, 'opacity=".6"');
-  }
-
-  var ICONS = {
-    // Corazón con auriculares y su latido.
-    heart: art(shade('heart', '#ff9aae', '#d11f55') + shade('cup', '#7a6bd8', '#2f2178'),
-      shape('M50 90C20 70 10 54 12 40c2-14 14-20 24-18 7 1 12 6 14 11 2-5 7-10 14-11 10-2 22 4 24 18 2 14-8 30-38 50z',
-        use('heart')) +
-      line('M22 38c1-6 6-9 12-9', '#fff', 3.4, 'opacity=".75"') +
-      line('M20 54h14l6-13 9 25 8-18 5 6h18', '#fff', 4) +
-      headphones(14, 36, use('cup'))),
-
-    // Micrófono de escenario rodeado de destellos, con su medalla de número uno.
-    mic: art(shade('steel', '#ffffff', '#8c93ad') + shade('gold', '#ffe9a3', '#c58a14') + shade('grip', '#5b4a86', '#221640'),
-      shape('M30 66L20 94l12-6 8 10 8-28z', '#e8426a') + shape('M70 66l10 28-12-6-8 10-8-28z', '#c02a55') +
-      shape('M42 52h16l-4 32h-8z', use('grip')) +
-      block(37, 48, 26, 8, 4, use('gold')) +
-      block(31, 6, 38, 46, 19, use('steel')) +
-      line('M36 16h28M32 26h36M32 36h36M36 45h28M42 9v41M50 7v44M58 9v41', '#59607c', 1.4, 'opacity=".8"') +
-      block(30, 26, 40, 7, 3, use('gold')) +
-      line('M39 15c2-3 5-5 9-5', '#fff', 3, 'opacity=".9"') +
-      disk(50, 74, 13, use('gold')) + line('M46 70l5-4v16', '#7a3d00', 4) +
-      twinkle(15, 24, 8, '#ffe9a3') + twinkle(85, 18, 6) + twinkle(86, 50, 7, '#ffe9a3') + twinkle(13, 52, 5)),
-
-    // Cinta sin fin que vuelve sobre sí misma.
-    loop: art('<linearGradient id="wxe-loop" gradientUnits="userSpaceOnUse" x1="8" y1="40" x2="92" y2="76">' +
-        '<stop offset="0" stop-color="#6ef0ff"/><stop offset=".5" stop-color="#b98bff"/>' +
-        '<stop offset="1" stop-color="#ff6fae"/></linearGradient>',
-      line('M50 60C38 44 30 40 22 42 6 46 8 76 24 78c10 1 18-8 26-18s16-20 26-18c16 3 18 32 2 36-9 2-17-4-28-18',
-        '#2a1033', 15) +
-      line('M50 60C38 44 30 40 22 42 6 46 8 76 24 78c10 1 18-8 26-18s16-20 26-18c16 3 18 32 2 36-9 2-17-4-28-18',
-        use('loop'), 10) +
-      line('M18 49c-4 3-5 9-3 14', '#fff', 2.6, 'opacity=".75"') +
-      shape('M63 34l18 6-13 13z', '#ff6fae') + shape('M37 86l-18-6 13-13z', '#6ef0ff') +
-      melody(38, 30, '#ffe066') + melody(56, 24, '#fff') +
-      twinkle(14, 26, 6) + twinkle(86, 90, 6, '#ffe9a3')),
-
-    // Un disco asomando de su funda.
-    disc: art(shade('vinyl', '#4a3f63', '#120c20') + shade('sleeve', '#ffb56b', '#c0346a') + shade('label', '#fff0a8', '#f08a24'),
-      disk(62, 50, 34, use('vinyl')) +
-      disk(62, 50, 27, 'none', 'stroke="#7d71a0" stroke-width="1" opacity=".8"') +
-      disk(62, 50, 21, 'none', 'stroke="#7d71a0" stroke-width="1" opacity=".8"') +
-      disk(62, 50, 13, use('label')) + disk(62, 50, 3, '#2a1033', 'stroke="none"') +
-      line('M80 28c7 6 10 14 10 22', '#fff', 3, 'opacity=".55"') +
-      block(8, 20, 52, 60, 5, use('sleeve')) +
-      disk(34, 44, 13, '#fff1b8', 'stroke="none"') +
-      shape('M10 66q14-14 24-4t24-6v20q0 2-3 2H13q-3 0-3-3z', '#5b2a7a', 'stroke="none"') +
-      shape('M10 74q16-8 26 0t22-2v4q0 2-3 2H13q-3 0-3-3z', '#2f1750', 'stroke="none"') +
-      line('M13 25h20', '#fff', 3, 'opacity=".7"') + block(8, 20, 52, 60, 5, 'none') +
-      twinkle(78, 14, 7, '#ffe9a3') + twinkle(88, 84, 6)),
-
-    // Brújula de latón.
-    compass: art(shade('brass', '#fff0b0', '#a8700f') + shade('face', '#fffdf2', '#e6d3ac'),
-      disk(50, 11, 7, 'none', 'stroke="#2a1033" stroke-width="7"') +
-      disk(50, 11, 7, 'none', 'stroke="#f0bd45" stroke-width="3"') +
-      disk(50, 55, 40, use('brass')) + disk(50, 55, 31, use('face')) +
-      line('M50 27v6M50 77v6M22 55h6M72 55h6M30 35l4 4M70 35l-4 4M30 75l4-4M70 75l-4-4', '#7a5010', 2.4) +
-      shape('M50 55l-9-4 25-17-9 25z', '#ec3a55') + shape('M50 55l9 4-25 17 9-25z', '#3d6fe0') +
-      disk(50, 55, 5, use('brass')) +
-      line('M25 33c6-9 15-14 25-14', '#fff', 3, 'opacity=".8"') +
-      twinkle(87, 18, 8) + twinkle(13, 88, 6, '#ffe9a3')),
-
-    // Un cohete: lo nuevo, antes que nadie.
-    burst: art(shade('hull', '#ffffff', '#b9c2e0') + shade('fin', '#ff7a8a', '#c4184c') + shade('fire', '#fff3a0', '#ff6a1f') +
-        shade('glass', '#bdf4ff', '#2b7fd0'),
-      '<g transform="rotate(40 50 50)">' +
-      shape('M40 68c-2 14 4 20 10 30 6-10 12-16 10-30z', use('fire')) +
-      shape('M45 70c0 8 2 11 5 16 3-5 5-8 5-16z', '#fff8c4', 'stroke="none"') +
-      shape('M36 46C22 54 20 66 22 76l16-10z', use('fin')) + shape('M64 46c14 8 16 20 14 30l-16-10z', use('fin')) +
-      shape('M50 4C66 16 68 40 62 70H38C32 40 34 16 50 4z', use('hull')) +
-      shape('M50 4c8 6 12 13 14 21H36C38 17 42 10 50 4z', use('fin')) +
-      disk(50, 40, 9, '#d9a43a') + disk(50, 40, 6, use('glass')) +
-      line('M42 30c-2 10-2 20 0 30', '#fff', 3, 'opacity=".9"') + block(41, 66, 18, 7, 3, '#8a93b8') + '</g>' +
-      twinkle(18, 20, 9, '#ffe9a3') + twinkle(86, 78, 8) + twinkle(30, 40, 4) + melody(10, 66, '#ffe066')),
-
-    // Una cinta de casete.
-    cassette: art(shade('shell', '#ffcf6b', '#d4572a') + shade('paper', '#fffaf0', '#f0ddb8'),
-      block(7, 20, 86, 62, 7, use('shell')) + block(15, 26, 70, 40, 4, use('paper')) +
-      block(15, 53, 70, 6, 0, '#e8426a', 'stroke="none"') + block(15, 59, 70, 4, 0, '#2fb8b0', 'stroke="none"') +
-      line('M22 33h40', '#7a4a1c', 2.4) +
-      block(25, 38, 50, 17, 8.5, '#3a2148') +
-      disk(35, 46.5, 6.5, '#fff') + disk(65, 46.5, 6.5, '#fff') +
-      line('M35 42v9M31 44l8 5M39 44l-8 5M65 42v9M61 44l8 5M69 44l-8 5', '#3a2148', 1.6) +
-      block(43, 43, 14, 7, 1, '#8a5a3a', 'stroke="none"') +
-      shape('M28 82l6-12h32l6 12z', '#a83c1c') +
-      disk(39, 76, 2.2, '#2a1033', 'stroke="none"') + disk(61, 76, 2.2, '#2a1033', 'stroke="none"') +
-      disk(12, 25, 2, '#fff2c0', 'stroke="none"') + disk(88, 25, 2, '#fff2c0', 'stroke="none"') +
-      disk(12, 77, 2, '#fff2c0', 'stroke="none"') + disk(88, 77, 2, '#fff2c0', 'stroke="none"') +
-      twinkle(84, 10, 7, '#ffe9a3') + melody(12, 15, '#fff')),
-
-    // Un camaleón de colores subido a su rama.
-    prism: art('<linearGradient id="wxe-skin" gradientUnits="userSpaceOnUse" x1="16" y1="78" x2="92" y2="26">' +
-        '<stop offset="0" stop-color="#8f6bff"/><stop offset=".28" stop-color="#2fd3c4"/>' +
-        '<stop offset=".55" stop-color="#5fe05a"/><stop offset=".82" stop-color="#ffe04a"/>' +
-        '<stop offset="1" stop-color="#ff9a3d"/></linearGradient>',
-      line('M30 60C14 50 3 62 8 73c6 11 23 10 24-2 1-9-11-11-14-4-2 4 2 7 6 5', '#2a1033', 11) +
-      line('M30 60C14 50 3 62 8 73c6 11 23 10 24-2 1-9-11-11-14-4-2 4 2 7 6 5', use('skin'), 7) +
-      shape('M24 68C20 48 34 33 52 33c5 0 9 1 12-3 5-9 13-15 19-13 1 6 0 9-1 12 8 3 13 11 13 18 0 6-8 8-17 8-5 0-7 3-8 7' +
-        '-3 11-16 13-28 13-10 0-16-1-18-7z', use('skin')) +
-      line('M38 39c-3 9-2 20 2 30M51 36c-2 9-1 22 3 36M62 42c0 8 1 14 4 18', '#fff', 3.4, 'opacity=".45"') +
-      shape('M28 43l-2-12 11 6zM37 37l3-12 7 11zM49 34l7-10 3 11z', '#ffe04a') +
-      disk(76, 38, 11, '#b6f25a') + disk(76, 38, 6.5, '#fff') + disk(78, 38, 3.4, '#2a1033', 'stroke="none"') +
-      disk(79.4, 36.4, 1.3, '#fff', 'stroke="none"') +
-      line('M95 50c-6 2-13 3-20 1', '#2a1033', 2.2) +
-      line('M5 84c24-5 56 4 90-4', '#2a1033', 9) + line('M5 84c24-5 56 4 90-4', '#9a5a2c', 5.4) +
-      line('M42 71l-4 10M38 81l-5 2M38 81l4 3M62 68l4 12M66 80l-4 3M66 80l6 1', '#2a1033', 6.4) +
-      line('M42 71l-4 10M38 81l-5 2M38 81l4 3M62 68l4 12M66 80l-4 3M66 80l6 1', '#5fe05a', 3) +
-      shape('M84 82c2-9 9-12 14-11-1 8-6 12-14 11z', '#6ee05a') + shape('M14 85c-3 8-9 10-13 8 2-7 6-10 13-8z', '#4cc84c')),
-
-    // Una caja llena de vinilos.
-    records: art(shade('crate', '#e6a45c', '#8a4a1c') + shade('wax', '#52466e', '#150e24'),
-      disk(32, 36, 22, use('wax')) + disk(32, 36, 8, '#ff6fae') + disk(32, 36, 1.8, '#2a1033', 'stroke="none"') +
-      disk(68, 34, 22, use('wax')) + disk(68, 34, 8, '#5fd0e8') + disk(68, 34, 1.8, '#2a1033', 'stroke="none"') +
-      disk(50, 30, 23, use('wax')) + disk(50, 30, 15, 'none', 'stroke="#7d71a0" stroke-width="1"') +
-      disk(50, 30, 9, '#ffd447') + disk(50, 30, 2, '#2a1033', 'stroke="none"') +
-      block(12, 46, 30, 22, 2, '#7b5cff') + block(40, 42, 24, 26, 2, '#2fd3a0') + block(60, 47, 28, 21, 2, '#ff8a4a') +
-      shape('M8 54h84l-6 36H14z', use('crate')) +
-      line('M12 66h76M14 78h72', '#5a2d0c', 2.4) + block(37, 57, 26, 8, 4, '#5a2d0c') +
-      line('M12 58h20', '#ffe0b0', 2.4, 'opacity=".8"') +
-      twinkle(88, 14, 7, '#ffe9a3') + twinkle(10, 18, 6)),
-
-    // Un rayo entre unos auriculares: no para nunca.
-    bolt: art(shade('flash', '#fff6a0', '#ff8a1f') + shade('pad', '#ff7a8a', '#a8185a'),
-      line('M6 40h12M3 52h14M8 64h10M82 40h12M83 52h14M82 64h10', '#fff', 3, 'opacity=".8"') +
-      headphones(16, 33, use('pad')) +
-      shape('M57 6L27 55h18l-8 39 37-52H54l13-36z', use('flash')) +
-      line('M53 14L35 49', '#fff', 3.4, 'opacity=".85"') +
-      twinkle(84, 16, 8) + twinkle(15, 18, 6, '#ffe9a3')),
-
-    // Un búho con auriculares sobre la luna.
-    moon: art(shade('crescent', '#fff8c8', '#f2b52c') + shade('feather', '#9aa2ff', '#3b2f8f') + shade('muff', '#ff7ab8', '#a8206a'),
-      shape('M14 54C6 84 38 100 66 92c10-3 18-9 22-17-26 10-60 6-74-21z', use('crescent')) +
-      shape('M28 30l-3-18 16 9q9-4 18 0l16-9-3 18c8 9 10 22 8 32-3 14-15 21-30 21s-27-7-30-21c-2-10 0-23 8-32z',
-        use('feather')) +
-      shape('M37 58q13 9 26 0 4 22-13 23-17-1-13-23z', '#d8d6ff', 'stroke="none"') +
-      line('M42 66l4 3 4-3 4 3 4-3M46 74l4 3 4-3', '#6a5ed0', 2) +
-      disk(39, 42, 11.5, '#fff') + disk(61, 42, 11.5, '#fff') +
-      disk(40, 43, 6.5, '#ffa21f', 'stroke="none"') + disk(60, 43, 6.5, '#ffa21f', 'stroke="none"') +
-      disk(40, 43, 3.4, '#2a1033', 'stroke="none"') + disk(60, 43, 3.4, '#2a1033', 'stroke="none"') +
-      disk(41.6, 41, 1.4, '#fff', 'stroke="none"') + disk(61.6, 41, 1.4, '#fff', 'stroke="none"') +
-      shape('M45 50h10l-5 10z', '#ffc23a') +
-      line('M24 40C24 6 76 6 76 40', '#2a1033', 7.4) + line('M24 40C24 6 76 6 76 40', '#d9d4ea', 3.4) +
-      block(17, 36, 11, 21, 5.5, use('muff')) + block(72, 36, 11, 21, 5.5, use('muff')) +
-      line('M40 83v6M48 84v6M56 84v6M62 82v6', '#ffc23a', 3) +
-      twinkle(11, 20, 7) + twinkle(90, 22, 5, '#ffe9a3') + twinkle(91, 58, 4)),
-
-    // El primer café con el sol asomando.
-    sunrise: art(shade('sun', '#fff6b0', '#ff9a2a') + shade('mug', '#ffffff', '#c9d2ee') + shade('stripe', '#ff7a8a', '#c4184c'),
-      line('M50 6v9M20 16l7 8M80 16l-7 8M8 40l10 3M92 40l-10 3', '#fff2a8', 4.4) +
-      disk(50, 48, 28, use('sun')) +
-      line('M42 42c-7-8 7-10 0-19M55 42c-7-8 7-10 0-19', '#fff', 3.6, 'opacity=".95"') +
-      line('M70 56c18-2 18 24-4 23', '#2a1033', 10) + line('M70 56c18-2 18 24-4 23', '#dfe5f8', 5.4) +
-      shape('M24 48h48v20c0 13-9 21-24 21s-24-8-24-21z', use('mug')) +
-      shape('M24 58h48v10H24z', use('stripe'), 'stroke="none"') +
-      '<ellipse cx="48" cy="49" rx="23" ry="5" fill="#7a431c" ' + INK + '/>' +
-      '<ellipse cx="48" cy="91" rx="36" ry="5" fill="#e6ebfb" ' + INK + '/>' +
-      line('M30 72c1 6 4 9 8 11', '#fff', 3, 'opacity=".9"') + melody(60, 22, '#ffe066') + twinkle(14, 66, 6)),
-
-    // Bola de discoteca.
-    star: art(shade('mirror', '#ffffff', '#6f78b8'),
-      line('M50 2v18', '#2a1033', 3.4) + block(43, 14, 14, 9, 3, '#d9a43a') +
-      disk(50, 55, 33, use('mirror')) +
-      shape('M30 40l10-4 3 11-11 3zM56 25l11 5-4 10-10-3zM63 58l13-1-3 12-12 2z', '#ff6fae', 'stroke="none"') +
-      shape('M43 47l13-1 1 12-13 1zM28 64l11 1 4 11-8-3z', '#5fd0e8', 'stroke="none"') +
-      shape('M57 72l11-2-8 11-7 1zM18 51l10-1v12l-9-1z', '#ffd447', 'stroke="none"') +
-      line('M18 44q32 10 64 0M17 58q33 12 66 0M23 73q27 10 54 0M50 22v66M50 22C32 36 30 74 50 88M50 22c18 14 20 52 0 66',
-        '#3d3a70', 1.3, 'opacity=".75"') +
-      disk(50, 55, 33, 'none') + line('M29 38c4-6 10-10 16-11', '#fff', 3.6) +
-      twinkle(14, 24, 10) + twinkle(86, 30, 8, '#ffe9a3') + twinkle(88, 82, 6) + melody(4, 86, '#ff8ac8')),
-
-    // Balanza con un corazón y una nota en cada plato.
-    balance: art(shade('gold2', '#fff0b0', '#b57a10') + shade('love', '#ff9aae', '#d11f55'),
-      shape('M46 20h8v66h-8z', use('gold2')) + block(30, 84, 40, 9, 4, use('gold2')) +
-      line('M16 29c22-9 46-9 68 0', '#2a1033', 8) + line('M16 29c22-9 46-9 68 0', '#f4c445', 4) +
-      disk(50, 18, 8, use('gold2')) +
-      line('M18 30L6 60M18 30l12 30M82 30L70 60M82 30l12 30', '#fff2c0', 1.8) +
-      shape('M18 54c-9-6-11-10-10-14 1-5 8-6 10-1 2-5 9-4 10 1 1 4-1 8-10 14z', use('love')) +
-      melody(77, 54, '#6ef0ff') +
-      shape('M3 60h30q-3 14-15 14T3 60z', use('gold2')) + shape('M67 60h30q-3 14-15 14T67 60z', use('gold2')) +
-      twinkle(78, 11, 6) + twinkle(22, 12, 5, '#ffe9a3')),
-
-    // Un brote que nace de un disco.
-    sprout: art(shade('leaf', '#c9ff6a', '#2f9a3c') + shade('soil', '#4a3f63', '#150e24'),
-      '<ellipse cx="50" cy="80" rx="40" ry="13" fill="' + use('soil') + '" ' + INK + '/>' +
-      '<ellipse cx="50" cy="78" rx="26" ry="7.5" fill="none" stroke="#7d71a0" stroke-width="1.2"/>' +
-      '<ellipse cx="50" cy="77" rx="12" ry="4" fill="#ffd447" ' + INK + '/>' +
-      line('M50 76C48 62 52 52 50 38', '#2a1033', 8) + line('M50 76C48 62 52 52 50 38', '#4cc84c', 4) +
-      shape('M49 52C30 60 12 48 12 28c22-5 38 6 37 24z', use('leaf')) +
-      shape('M51 42C49 22 66 8 88 12c1 22-17 34-37 30z', use('leaf')) +
-      line('M45 49C36 45 28 40 20 34M56 38c8-7 16-13 24-19', '#e9ffc0', 2.4) +
-      melody(70, 60, '#fff') + twinkle(20, 66, 6, '#ffe9a3') + twinkle(36, 14, 7))
-  };
-
-  // El paisaje de la tarjeta de cada estado, en una ventana de 200×120.
-  function sceneArt(key) {
-    var out = '';
-    var i;
-    var shape = function (tag, attrs) { out += '<' + tag + ' ' + attrs + '/>'; };
-    var dot = function (x, y, r, fill, alpha) {
-      shape('circle', 'cx="' + x + '" cy="' + y + '" r="' + r + '" fill="' + fill + '" opacity="' + alpha + '"');
-    };
-    var path = function (d, fill, alpha) { shape('path', 'd="' + d + '" fill="' + fill + '" opacity="' + alpha + '"'); };
-    var hills = function () {
-      path('M0 96Q45 70 90 94T200 86V120H0Z', '#000', 0.28);
-      path('M0 108Q60 88 120 106T200 102V120H0Z', '#000', 0.45);
-    };
-    var stars = function (count) {
-      for (i = 0; i < count; i += 1) dot((i * 47 + 11) % 200, (i * 29 + 7) % 78, 0.6 + (i % 3) * 0.5, '#fff', 0.85);
-    };
-    if (key === 'noctambulo') {
-      stars(34);
-      dot(150, 34, 20, '#fff6cf', 1);
-      dot(159, 29, 17, '#1c1f6b', 0.92);
-      hills();
-    } else if (key === 'madrugador' || key === 'estreno') {
-      for (i = 0; i < 9; i += 1) path('M100 92L' + (i * 28 - 20) + ' 0h14Z', '#fff', 0.12);
-      dot(100, 92, 30, '#fff1b8', 1);
-      hills();
-    } else if (key === 'explorador') {
-      stars(12);
-      path('M0 100L48 42l30 36 28-52 46 62 20-24 28 36v20H0Z', '#000', 0.34);
-      path('M106 26l11 16-8-3-5 6-6-3Z', '#fff', 0.9);
-      hills();
-    } else if (key === 'bucle' || key === 'albumero') {
-      for (i = 11; i > 0; i -= 1) dot(100, 60, i * 11, i % 2 ? '#fff' : '#000', i % 2 ? 0.1 : 0.2);
-    } else if (key === 'coleccionista' || key === 'nostalgico') {
-      for (i = 0; i < 40; i += 1) {
-        var tall = 40 - (i < 20 ? i % 4 : i % 3) * 3;
-        shape('rect', 'x="' + (i % 20 * 10 + 1) + '" y="' + ((i < 20 ? 54 : 108) - tall) + '" width="8" height="' +
-          tall + '" rx="1" fill="' + ['#fff', '#000', '#ffd666'][i % 3] + '" opacity=".26"');
-      }
-      path('M0 54h200v6H0ZM0 108h200v6H0Z', '#000', 0.4);
-    } else if (key === 'incansable') {
-      for (i = 0; i < 12; i += 1) {
-        var long = 30 + i * 11 % 50;
-        path('M' + (i * 37 % 200) + ' ' + (i * 10 + 4) + 'h' + long + 'v2h-' + long + 'Z', '#fff', 0.35);
-      }
-      path('M70 0L52 66h22L60 120l56-74H92L108 0Z', '#fff', 0.16);
-    } else if (key === 'superfan' || key === 'finde') {
-      path('M30 0L-6 120h72Z', '#fff', 0.16);
-      path('M170 0l36 120h-72Z', '#fff', 0.16);
-      path('M100 0L64 120h72Z', '#fff', 0.1);
-      for (i = 0; i < 30; i += 1) {
-        dot((i * 53 + 17) % 200, (i * 31 + 5) % 96, 1 + i % 3, ['#ffd666', '#fff', '#6ef0ff'][i % 3], 0.8);
-      }
-      for (i = 0; i < 18; i += 1) dot(i * 12, 118 - i % 3 * 3, 9, '#000', 0.5);
-    } else if (key === 'estrenos') {
-      var edge = function (angle) {
-        return (100 + Math.round(Math.cos(angle) * 190)) + ' ' + (60 + Math.round(Math.sin(angle) * 190));
-      };
-      for (i = 0; i < 18; i += 1) path('M100 60L' + edge(i * 0.349) + 'L' + edge(i * 0.349 + 0.16) + 'Z', '#fff', 0.14);
-    } else if (key === 'eclectico') {
-      ['#ff5c7a', '#ffb347', '#ffe66d', '#6ee7a0', '#5fd0e8', '#8f7bff'].forEach(function (color, band) {
-        var y = band * 17;
-        path('M0 ' + (20 + y) + 'Q50 ' + (y - 8) + ' 100 ' + (20 + y) + 'T200 ' + (20 + y) + 'v14Q150 ' + (y + 54) +
-          ' 100 ' + (34 + y) + 'T0 ' + (34 + y) + 'Z', color, 0.5);
-      });
-    } else {
-      // Fiel y equilibrista: destellos y ondas.
-      stars(18);
-      for (i = 0; i < 5; i += 1) {
-        path('M0 ' + (62 + i * 12) + 'Q50 ' + (40 + i * 12) + ' 100 ' + (62 + i * 12) + 'T200 ' + (62 + i * 12) +
-          'V120H0Z', '#000', 0.12);
-      }
-    }
-    return '<svg viewBox="0 0 200 120" preserveAspectRatio="xMidYMid slice" aria-hidden="true">' + out + '</svg>';
-  }
 
   function number(value) {
     return String(Math.round(value)).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
@@ -438,13 +131,6 @@
     var element = node(tag, className, text);
     parent.appendChild(element);
     return element;
-  }
-
-  function icon(name) {
-    var holder = node('span', 'wx-icon');
-    holder.setAttribute('aria-hidden', 'true');
-    holder.innerHTML = '<svg viewBox="0 0 100 100">' + ICONS[name] + '</svg>';
-    return holder;
   }
 
   var creating = Object.create(null);
@@ -1607,60 +1293,109 @@
       return (main ? [[main[1], main[2]]] : []).concat(rest).slice(0, 3);
     }
 
-    // La tarjeta se inclina y refleja la luz según por dónde se toca.
-    function tilt(card) {
-      if (still) return;
-      card.addEventListener('pointermove', function (event) {
-        var area = card.getBoundingClientRect();
-        var x = (event.clientX - area.left) / (area.width || 1) - 0.5;
-        var y = (event.clientY - area.top) / (area.height || 1) - 0.5;
-        card.style.setProperty('--rx', (-y * 12).toFixed(1) + 'deg');
-        card.style.setProperty('--ry', (x * 16).toFixed(1) + 'deg');
-        card.style.setProperty('--gx', Math.round((x + 0.5) * 100) + '%');
-        card.style.setProperty('--gy', Math.round((y + 0.5) * 100) + '%');
-        card.classList.add('is-held');
-      });
-      card.addEventListener('pointerleave', function () { card.classList.remove('is-held'); });
-    }
-
-    function relicCard(status, state) {
+    // Una sola composición para la revelación y el PNG vertical.
+    function animalCard(status, state) {
       var keys = Object.keys(CHEST_STATES);
-      // Cuanto más marcado el rasgo, más estrellas.
       var strength = status.strength === undefined ? 0.5 : Math.max(0, Math.min(1, status.strength));
       var stars = 3 + Math.round(strength * 2);
-      var relic = node('div', 'wx-relic is-' + status.key);
-      relic.style.setProperty('--s1', state.colors[0]);
-      relic.style.setProperty('--s2', state.colors[1]);
-      var face = add(relic, 'div', 'wx-relic-face');
-      var head = add(face, 'div', 'wx-relic-head');
-      add(head, 'span', 'wx-relic-seal', 'RELIQUIA SONARIS');
-      add(head, 'span', 'wx-relic-stars', new Array(stars + 1).join('★') + new Array(6 - stars).join('☆'));
-      var picture = add(face, 'div', 'wx-relic-art');
-      add(picture, 'span', 'wx-relic-scene').innerHTML = sceneArt(status.key);
-      var medal = add(picture, 'div', 'wx-medal');
-      add(medal, 'span', 'wx-medal-ring');
-      medal.appendChild(icon(state.icon));
-      add(face, 'h2', 'wx-title', state.name);
-      add(face, 'p', 'wx-relic-motto', state.motto);
-      add(face, 'p', 'wx-artist', reason(status));
-      var figures = add(face, 'div', 'wx-stats');
-      stats(status).forEach(function (figure, position) {
-        var tile = rise(add(figures, 'p', ''), 4 + position);
-        add(tile, 'strong', '', figure[0]);
-        add(tile, 'span', '', figure[1]);
+      var figures = stats(status);
+      var explanation = reason(status);
+      var accent = state.accent;
+      var canvas = node('canvas', 'wx-animal');
+      canvas.width = 1080;
+      canvas.height = 1920;
+      canvas.textContent = state.name;
+      canvas.setAttribute('role', 'img');
+      canvas.setAttribute('aria-label', [state.name, state.motto, explanation].concat(
+        figures.map(function (pair) { return pair.join(' '); }), stars + ' de 5 estrellas').join('. '));
+      var ctx = canvas.getContext && canvas.getContext('2d');
+      if (!ctx) return canvas;
+
+      function font(size) {
+        ctx.font = '900 ' + size + 'px "DejaVu Sans", Arial, sans-serif';
+      }
+      function label(value, x, y, size, color, width, centered) {
+        font(size);
+        ctx.fillStyle = color;
+        ctx.textAlign = centered ? 'center' : 'left';
+        ctx.fillText(value, x, y, width);
+      }
+      function headline(value, base, height) {
+        font(190);
+        var metrics = ctx.measureText(value);
+        ctx.save();
+        ctx.translate(540, base);
+        ctx.scale(Math.min(993 / metrics.width, 1.3), height / (metrics.actualBoundingBoxAscent || 144));
+        ctx.fillStyle = ctx.strokeStyle = accent;
+        ctx.textAlign = 'center';
+        ctx.lineWidth = 5;
+        ctx.strokeText(value, 0, 0);
+        ctx.fillText(value, 0, 0);
+        ctx.restore();
+      }
+
+      ctx.fillStyle = '#000';
+      ctx.fillRect(0, 0, 1080, 1920);
+      ctx.strokeStyle = '#fff';
+      ctx.lineWidth = 10;
+      ctx.lineJoin = ctx.lineCap = 'round';
+      ctx.beginPath();
+      [0, 0, -13, 15, -26, 24, -10, 0, 0].forEach(function (offset, i) {
+        ctx.lineTo(48 + 10 * i, 74 + offset);
       });
-      var foot = add(face, 'div', 'wx-relic-foot');
-      add(foot, 'span', '', 'N.º ' + ('0' + (keys.indexOf(status.key) + 1)).slice(-2) + '/' + keys.length);
-      add(foot, 'span', '', 'WRAPPED ' + data.year);
-      add(relic, 'span', 'wx-relic-shine');
-      add(relic, 'span', 'wx-relic-glare');
-      tilt(relic);
-      return relic;
+      ctx.stroke();
+      label('SONARIS', 146, 92, 52, '#fff', 262);
+      label('WRAPPED ' + data.year, 652, 92, 47, '#fff', 380);
+      label('T U   A N I M A L   M U S I C A L', 540, 184, 39, '#fff', 960, true);
+      var words = state.name.split(' ');
+      if (state.name.length <= 12) headline(state.name, 438, 205);
+      else {
+        headline(words[0], 320, 105);
+        headline(words[1], 450, 115);
+      }
+      label('♫', 540, 1100, 500, accent, 900, true);
+      label(state.motto, 47, 1467, 74, '#fff', 986);
+      font(45);
+      var lines = [''];
+      explanation.split(' ').forEach(function (word) {
+        var last = lines.length - 1;
+        var line = (lines[last] + ' ' + word).trim();
+        if (lines[last] && ctx.measureText(line).width > 972) lines.push(word);
+        else lines[last] = line;
+      });
+      var step = Math.min(51, 147 / lines.length);
+      lines.forEach(function (line, i) {
+        label(line, 49, 1534 + step * i, Math.min(45, step), '#fff', 984);
+      });
+      var unit = 987 / Math.max(1, figures.length);
+      figures.forEach(function (pair, i) {
+        var x = 46 + (i + 0.5) * unit;
+        label(pair[0], x, 1760, 91, accent, unit - 50, true);
+        label(pair[1], x, 1813, 38, '#fff', unit - 34, true);
+      });
+      label(new Array(stars + 1).join('★') + new Array(6 - stars).join('☆'), 46, 1887, 42, accent, 260);
+      label(('0' + (keys.indexOf(status.key) + 1)).slice(-2) + ' / ' + keys.length, 870, 1886, 40, '#fff', 164);
+      return canvas;
     }
+
 
     function statusStory(page, slide) {
       var status = slide.status;
       var state = CHEST_STATES[status.key];
+      var picture = node('img');
+      var ready = false;
+      var card;
+      // El cofre puede abrirse antes de que termine de cargar la ilustración.
+      function finishPicture() {
+        ready = true;
+        if (!card || closed || page.parentNode !== stage) return;
+        if (picture.naturalWidth) {
+          card.getContext('2d').drawImage(picture, 0, 24, 800, 760, 40, 460, 1000, 950);
+        }
+        share({ animal: card });
+      }
+      picture.onload = picture.onerror = finishPicture;
+      picture.src = 'assets/wrapped-animals/' + status.key + '.webp';
       var kicker = text(page, 'wx-kicker', 'Tu estado musical está aquí dentro', 0);
       var chest = add(page, 'div', 'wx-chest');
       chest.setAttribute('aria-hidden', 'true');
@@ -1684,11 +1419,12 @@
         }]], { at: 4300, run: function () {
         chest.classList.remove('is-shaking');
         ['is-open', 'is-unlocked', 'is-gone'].forEach(function (name) { chest.classList.add(name); });
-        kicker.textContent = 'Tu estado musical';
-        page.insertBefore(relicCard(status, state), chest);
+        kicker.textContent = state.name;
+        page.classList.add('is-animal');
+        card = animalCard(status, state);
+        page.insertBefore(card, chest);
         confetti(40);
-        share({ kicker: 'Mi estado musical', icon: state.icon, colors: state.colors, title: state.name,
-          subtitle: reason(status), chips: stats(status).map(function (figure) { return figure.join(' '); }) });
+        if (ready) finishPicture();
       } });
     }
 
@@ -1751,12 +1487,16 @@
       if (!spec || panel) return;
       var story = { year: data.year };
       Object.keys(spec).forEach(function (key) { story[key] = spec[key]; });
-      var icons = spec.icon ? 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(
-        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="300" height="300">' +
-        ICONS[spec.icon] + '</svg>') : null;
       var name = 'sonaris-wrapped-' + data.year + '-' + slides[index].type + '.png';
       preview(function () {
-        return root.SonarisWrappedCard.renderStory(story, urlOf, logoUrl, icons);
+        if (story.animal) {
+          var copy = node('canvas');
+          copy.width = story.animal.width;
+          copy.height = story.animal.height;
+          copy.getContext('2d').drawImage(story.animal, 0, 0);
+          return Promise.resolve(copy);
+        }
+        return root.SonarisWrappedCard.renderStory(story, urlOf, logoUrl, null);
       }, 'vertical', name);
     }
 

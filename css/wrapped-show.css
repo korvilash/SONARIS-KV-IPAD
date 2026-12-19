@@ -124,31 +124,13 @@
 .wx-chest.is-gone { width: calc(var(--u) * 24); height: calc(var(--u) * 20); flex-shrink: 0; }
 .wx-chest.is-gone .wx-spark { width: calc(var(--u) * 1.2); height: calc(var(--u) * 1.2); }
 .wx-chest.is-gone .wx-chest-rays { opacity: .3; }
-.wx-relic { --s1: #ff6b8f; --s2: #a4245c; --rx: 0deg; --ry: 0deg; --gx: 30%; --gy: 20%; position: relative; width: calc(var(--u) * 78); flex-shrink: 0; padding: calc(var(--u) * 1.8); border-radius: calc(var(--u) * 6); background: linear-gradient(135deg, #6a430a 0%, #ffe9a3 14%, #b8851f 30%, #fff6cf 48%, #9a6a12 64%, #f4cd62 82%, #6a430a 100%); box-shadow: 0 0 calc(var(--u) * 14) rgba(255, 214, 102, .45), 0 calc(var(--u) * 7) calc(var(--u) * 14) rgba(0, 0, 0, .7), inset 0 0 0 calc(var(--u) * .35) rgba(255, 255, 255, .7); text-align: center; transform: perspective(calc(var(--u) * 260)) rotateX(var(--rx)) rotateY(var(--ry)); transition: transform .35s ease; touch-action: none; animation: wx-emerge 1s cubic-bezier(.18, 1.15, .35, 1) backwards; }
-.wx-relic.is-held { transition: transform .08s linear; }
-.wx-relic-face { position: relative; display: flex; flex-direction: column; align-items: center; gap: calc(var(--u) * 1.3); overflow: hidden; padding: calc(var(--u) * 2.2) calc(var(--u) * 2.6) calc(var(--u) * 2); border-radius: calc(var(--u) * 4.4); background: radial-gradient(circle at 50% 24%, var(--s2), #171027 58%, #0b0716); box-shadow: inset 0 0 0 calc(var(--u) * .5) #3a2503, inset 0 0 calc(var(--u) * 8) rgba(0, 0, 0, .8); }
-.wx-relic-head, .wx-relic-foot { display: flex; width: 100%; align-items: center; justify-content: space-between; gap: calc(var(--u) * 2); }
-.wx-relic-seal { color: #ffe29a; font-size: calc(var(--u) * 2.7); font-weight: 900; letter-spacing: .2em; }
-.wx-relic-stars { color: #ffd666; font-size: calc(var(--u) * 3.4); letter-spacing: .08em; }
-.wx-relic-foot { color: rgba(255, 255, 255, .55); font-size: calc(var(--u) * 2.4); font-weight: 700; letter-spacing: .14em; }
-.wx-relic-art { position: relative; display: flex; width: 100%; height: calc(var(--u) * 38); flex-shrink: 0; align-items: center; justify-content: center; overflow: hidden; border: calc(var(--u) * .7) solid #d8a93f; border-radius: calc(var(--u) * 2.6); background: linear-gradient(var(--s2), var(--s1)); box-shadow: inset 0 0 calc(var(--u) * 5) rgba(0, 0, 0, .6); }
-.wx-relic-scene { position: absolute; top: 0; right: 0; bottom: 0; left: 0; }
-.wx-relic-scene svg { display: block; width: 100%; height: 100%; }
-.wx-medal { position: relative; display: flex; width: calc(var(--u) * 33); height: calc(var(--u) * 33); flex-shrink: 0; align-items: center; justify-content: center; border-radius: 50%; box-shadow: 0 calc(var(--u) * 2) calc(var(--u) * 4) rgba(0, 0, 0, .6); }
-.wx-medal-ring { position: absolute; top: 0; right: 0; bottom: 0; left: 0; border-radius: 50%; background: conic-gradient(#8a5a08, #fff3c4, #c8962c, #7a5010, #ffe9a3, #b8851f, #8a5a08); }
-.wx-medal .wx-icon { position: relative; width: 87%; height: 87%; padding: calc(var(--u) * 1.4); background: radial-gradient(circle at 40% 30%, #fff6dc, var(--s1) 42%, var(--s2) 88%); box-shadow: inset 0 calc(var(--u) * .8) calc(var(--u) * 2) rgba(0, 0, 0, .55), 0 0 0 calc(var(--u) * .5) #5f3b06; animation: wx-pop .7s cubic-bezier(.2, 1.6, .4, 1) .35s backwards; }
-.wx-medal .wx-icon svg { filter: drop-shadow(0 2px 2px rgba(0, 0, 0, .55)); }
-.wx-relic .wx-title { width: 100%; margin: calc(var(--u) * .4) 0 0; padding: calc(var(--u) * 1) 0; border-top: calc(var(--u) * .35) solid #d8a93f; border-bottom: calc(var(--u) * .35) solid #d8a93f; background: linear-gradient(90deg, transparent, rgba(0, 0, 0, .45), transparent); font-size: calc(var(--u) * 6.6); text-shadow: 0 calc(var(--u) * .5) 0 #3a2503; }
-.wx-relic-motto { color: var(--s1); font-size: calc(var(--u) * 3.8); font-style: italic; font-weight: 800; }
-.wx-relic .wx-artist { font-size: calc(var(--u) * 3.4); }
-.wx-relic-shine { position: absolute; top: 0; right: 0; bottom: 0; left: 0; border-radius: inherit; background: linear-gradient(115deg, transparent 40%, rgba(255, 255, 255, .22) 50%, transparent 60%); background-size: 280% 100%; pointer-events: none; animation: wx-foil 3.4s linear infinite; }
-.wx-relic-glare { position: absolute; top: 0; right: 0; bottom: 0; left: 0; border-radius: inherit; background: radial-gradient(circle at var(--gx) var(--gy), rgba(255, 255, 255, .34), rgba(255, 255, 255, 0) 55%); pointer-events: none; }
+.wx-page.is-status.is-animal { padding: 0; gap: 0; overflow: hidden; }
+.wx-page.is-animal > :not(.wx-animal) { display: none; }
+.wx-animal { max-height: 100%; max-width: 100%; width: auto; height: auto; border-radius: 12px; animation: wx-rise .48s ease-out backwards; }
 .wx-stats { display: flex; width: 100%; gap: calc(var(--u) * 1.6); }
 .wx-stats p { display: flex; min-width: 0; flex: 1; flex-direction: column; justify-content: center; padding: calc(var(--u) * 1.4) calc(var(--u) * 1); border-radius: calc(var(--u) * 2.4); background: rgba(255, 255, 255, .1); box-shadow: inset 0 0 0 calc(var(--u) * .25) rgba(255, 226, 154, .35); }
 .wx-stats strong { font-family: "Arial Black", "Roboto", Arial, sans-serif; font-size: calc(var(--u) * 5); line-height: 1.1; }
 .wx-stats span { color: rgba(255, 255, 255, .74); font-size: calc(var(--u) * 2.7); line-height: 1.2; }
-.wx-icon { display: block; width: calc(var(--u) * 38); height: calc(var(--u) * 38); padding: calc(var(--u) * 5); border-radius: 50%; background: radial-gradient(circle, rgba(var(--c1), .5), rgba(var(--c2), .35)); box-shadow: 0 0 calc(var(--u) * 12) rgba(var(--accent-wx), .6); }
-.wx-icon svg { width: 100%; height: 100%; fill: #fff; }
 
 /* Podio */
 .wx-plate { display: flex; width: 100%; flex-direction: column; align-items: center; gap: calc(var(--u) * 1.8); }
@@ -404,7 +386,7 @@
 .wx-hello, .wx-hello i, .wx-giant { font-style: italic; }
 .wx-hello { letter-spacing: -.055em; }
 .wx-hello span, .wx-date, .is-farewell .wx-title, .is-empty .wx-title, .is-first .wx-title,
-.wx-plate .wx-title, .is-playlist .wx-title, .wx-page.is-list .wx-title, .wx-relic-motto {
+.wx-plate .wx-title, .is-playlist .wx-title, .wx-page.is-list .wx-title {
   font-family: var(--serif); font-weight: 700; letter-spacing: -.04em;
 }
 .wx-year:not(.is-small) { color: var(--paper); -webkit-text-stroke: 0; letter-spacing: -.085em; text-shadow: .04em .04em 0 var(--edition-shadow), .08em .08em 0 var(--ink); }
@@ -416,7 +398,6 @@
 .wx-cloud span { max-width: 47%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border-radius: .18em; }
 .wx-cloud .is-1, .wx-cloud .is-3 { background: var(--ink); }
 .wx-cloud .is-2 { font-family: var(--serif); background: var(--paper); font-style: italic; }
-.wx-relic-face { border: 1px solid #ffe29a; }
 .wx-card-name { font-family: var(--serif); font-style: italic; overflow-wrap: anywhere; }
 .wx-card:not(.is-gold) .wx-card-strip { background: var(--paper); color: var(--ink); }
 .wx-sticker, .wx-fan .wx-art, .wx-sleeve .wx-art, .wx-record .wx-art, .wx-shelf-item .wx-art, .wx-champion .wx-art {

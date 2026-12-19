@@ -205,3 +205,33 @@ test('both Wrapped exports keep the five ranked entries per column without cover
       artists.map(item => item.name).concat(songs.map(item => item.title)));
   }
 });
+
+test('each Listen status keeps its position and has a local animal illustration', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const animals = [
+    ['fiel', 'Lobo Fiel'],
+    ['superfan', 'Perro Incondicional'],
+    ['bucle', 'Loro Repetidor'],
+    ['albumero', 'Búho Melómano'],
+    ['explorador', 'Zorro Explorador'],
+    ['estrenos', 'Guepardo Cazaestrenos'],
+    ['nostalgico', 'Elefante Nostálgico'],
+    ['eclectico', 'Camaleón Musical'],
+    ['coleccionista', 'Ardilla Coleccionista'],
+    ['incansable', 'Hormiga Incansable'],
+    ['noctambulo', 'Murciélago Nocturno'],
+    ['madrugador', 'Gallo Madrugador'],
+    ['finde', 'Delfín Festivo'],
+    ['equilibrio', 'Panda Equilibrado'],
+    ['estreno', 'Pollito Debutante']
+  ];
+  assert.deepEqual(Object.keys(Stories.states), animals.map(([key]) => key));
+  for (const [key, name] of animals) {
+    const state = Stories.states[key];
+    assert.equal(state.name, name);
+    assert.ok(state.motto && /^#[0-9a-f]{6}$/.test(state.accent));
+    const file = path.join(__dirname, '../assets/wrapped-animals', key + '.webp');
+    assert.equal(fs.readFileSync(file).toString('ascii', 8, 12), 'WEBP');
+  }
+});
