@@ -99,14 +99,14 @@
 
 /* Cofre y estado musical */
 .wx-chest { position: relative; width: calc(var(--u) * 82); height: calc(var(--u) * 69); }
-.wx-chest svg { position: relative; display: block; width: 100%; height: 100%; overflow: visible; }
-.wx-chest::before { content: ""; position: absolute; inset: -10%; background: radial-gradient(closest-side, rgba(var(--accent-wx), .45), transparent); }
+.wx-chest svg { position: relative; display: block; width: 100%; height: 100%; overflow: visible; color: rgb(var(--accent-wx)); transform: rotate(-5deg); }
+.wx-page.is-farewell .wx-artist { display: block; max-width: 100%; overflow-wrap: anywhere; line-height: 1.28; }
 .wx-chest .wx-lid { transform-origin: 50px 130px; }
 .wx-chest .wx-lock { transform-origin: 160px 158px; }
-.wx-chest .wx-vinyl { opacity: 0; transform-origin: 160px 85px; }
+.wx-chest .wx-chest-disc { opacity: 0; transform-origin: 160px 85px; }
 .wx-chest.is-unlocked .wx-lock { animation: wx-unlatch .48s ease-in both; }
 .wx-chest.is-open .wx-lid { transform: translateY(-17px) rotate(-10deg); transition: transform .6s cubic-bezier(.22, 1.25, .42, 1); }
-.wx-chest.is-open .wx-vinyl { animation: wx-play-disc .88s .18s cubic-bezier(.18, .8, .3, 1) both; }
+.wx-chest.is-open .wx-chest-disc { animation: wx-play-disc .88s .18s cubic-bezier(.18, .8, .3, 1) both; }
 .wx-chest.is-leaving { animation: wx-put-away .36s ease-in both; }
 @keyframes wx-unlatch {
   45% { transform: translateY(-6px) rotate(-12deg); }
@@ -431,7 +431,7 @@
 .wx-careers span { color: var(--paper); }
 .wx-hello b { max-height: 3em; overflow: hidden; padding: 0 .1em; }
 .wx-summary-top li span { min-width: 0; overflow-wrap: anywhere; }
-.wx-summary-figure strong, .is-first .wx-artist, .is-first .wx-title, .is-farewell .wx-artist {
+.wx-summary-figure strong, .is-first .wx-artist, .is-first .wx-title {
   display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; padding: 0 .1em;
 }
 .wx-hint:not(:empty) { padding: .18em .6em; background: rgba(16,8,37,.68); border-radius: 4px; }

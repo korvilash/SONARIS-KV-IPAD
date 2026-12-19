@@ -95,8 +95,9 @@
       context.beginPath();
       context.arc(x + size / 2, y + size / 2, size / 2, 0, Math.PI * 2);
     } else box(context, x, y, size, size, size * 0.06);
-    context.fillStyle = 'rgba(255,255,255,0.12)';
+    context.fillStyle = image ? 'rgba(255,255,255,0.12)' : '#31274e';
     context.fill();
+    if (!image) write(context, '♫', x + size / 2, y + size * 0.68, size * 0.53, '#fff', size * 0.8, 'center');
     if (image) {
       context.clip();
       photo(context, image, x, y, size, size);
@@ -104,42 +105,38 @@
     context.restore();
   }
 
+  // La tinta y las ondas de la edición en ambos formatos de exportación.
   function background(context, width, height, year) {
     var palette = theme(year);
-    context.fillStyle = palette.middle;
+    context.fillStyle = palette.bottom;
     context.fillRect(0, 0, width, height);
-    [[width, 0, palette.primary], [0, height, palette.secondary], [width * 0.9, height * 0.75, palette.secondary]]
-      .forEach(function (glow) {
-        var fill = context.createRadialGradient(glow[0], glow[1], 0, glow[0], glow[1], width * 0.85);
-        fill.addColorStop(0, 'rgba(' + glow[2] + ',0.55)');
-        fill.addColorStop(1, 'rgba(' + glow[2] + ',0)');
-        context.fillStyle = fill;
-        context.fillRect(0, 0, width, height);
-      });
-    // Filetes de la edición y marca de imprenta en el margen.
-    context.fillStyle = SOFT;
-    context.fillRect(32, 24, width - 64, 3);
-    context.fillRect(32, height - 27, width - 64, 3);
-    for (var mark = 0; mark < 24; mark += 1) {
-      context.fillRect(width - 230 + mark * 8, height - 51, 2 + mark % 4, 18);
-    }
-    // Las ondas de sonar, la firma de Sonaris.
-    context.strokeStyle = 'rgba(255,255,255,0.09)';
-    for (var ring = 1; ring < 9; ring += 1) {
-      context.beginPath();
-      context.lineWidth = ring === 6 ? 38 : 4;
-      context.arc(width, 0, ring * 110, 0, Math.PI * 2);
-      context.stroke();
-    }
+    [[0, height * 0.3, palette.primary], [width, height * 0.75, palette.secondary]].forEach(function (spot) {
+      var wash = context.createRadialGradient(spot[0], spot[1], 0, spot[0], spot[1], width);
+      wash.addColorStop(0, 'rgba(' + spot[2] + ',.43)');
+      wash.addColorStop(1, 'rgba(' + spot[2] + ',0)');
+      context.fillStyle = wash;
+      context.fillRect(0, 0, width, height);
+    });
+    [0, 1].forEach(function (corner) {
+      for (var i = 0; i < 5; i += 1) {
+        context.beginPath();
+        context.lineWidth = i === 1 ? 36 : 8;
+        context.strokeStyle = 'rgba(' + (corner ? palette.accent : palette.primary) + ',.23)';
+        context.arc(corner ? -90 : width + 90, corner ? height + 140 : -190, 305 + i * 48, 0, Math.PI * 2);
+        context.stroke();
+      }
+    });
   }
 
-  // El logo de Sonaris y su rótulo.
-  function brand(context, logo, year, x, y, size) {
-    if (logo) cover(context, logo, x, y, size, false);
-    var left = logo ? x + size + 28 : x;
-    write(context, 'SONARIS KV', left, y + size * 0.48, Math.round(size * 0.38), '#ffffff', 600);
-    write(context, 'WRAPPED ' + year, left, y + size * 0.86, Math.round(size * 0.25), accent(year), 600);
+  function brand(context, logo, year, x, y) {
+    var ink = accent(year);
+    if (logo) cover(context, logo, x, y, 72, false);
+    write(context, 'SONARIS', x + (logo ? 90 : 0), y + 54, 51, '#fff', 395);
+    write(context, 'WRAPPED ' + year, 1080 - x, y + 54, 46, ink, 460, 'right');
+    context.fillStyle = ink;
+    context.fillRect(x, y + 100, 1080 - 2 * x, 4);
   }
+
 
   // ---------- El resumen del año ----------
 
@@ -152,23 +149,25 @@
     }));
   }
 
-  function chart(context, title, list, images, x, y, width, row, thumbs) {
-    context.fillStyle = SOFT;
-    context.fillRect(x - 16, y - 46, width + 32, 5 * row + 88);
-    write(context, title, x, y, 34, '#a33222', width);
+  function chart(context, title, list, images, x, y, width, row, thumbs, year) {
+    context.fillStyle = 'rgba(9,6,20,.78)';
+    box(context, x - 16, y - 55, width + 32, 5 * row + 98, 18);
+    context.fill();
+    write(context, title, x, y, 34, accent(year), width);
     list.forEach(function (entry, position) {
       var top = y + 30 + position * row;
       var side = row - 18;
       var left = x;
-      write(context, String(entry.rank), left, top + side * 0.66, thumbs ? 46 : 36, '#a33222', 60);
+      write(context, String(entry.rank), left, top + side * 0.66, thumbs ? 46 : 36, accent(year), 60);
       left += thumbs ? 62 : 48;
-      if (thumbs) {
-        cover(context, images[position], left, top, side, entry.kind === 'artists');
-        left += side + 26;
+      if (thumbs || images[position]) {
+        var thumb = thumbs ? side : 64;
+        cover(context, images[position], left, top + (side - thumb) / 2, thumb, entry.kind === 'artists');
+        left += thumb + (thumbs ? 26 : 14);
       }
       var room = x + width - left;
-      write(context, entry.name, left, top + side * (entry.detail ? 0.46 : 0.66), thumbs ? 42 : 34, '#211431', room);
-      if (entry.detail) write(context, entry.detail, left, top + side * 0.86, thumbs ? 28 : 24, '#503952', room);
+      write(context, entry.name, left, top + side * (entry.detail ? 0.46 : 0.66), thumbs ? 42 : 34, '#fff', room);
+      if (entry.detail) write(context, entry.detail, left, top + side * 0.86, thumbs ? 28 : 24, SOFT, room);
     });
   }
 
@@ -188,13 +187,13 @@
     var artists = list.filter(function (entry) { return entry.kind === 'artists'; });
     var songs = list.filter(function (entry) { return entry.kind === 'tracks'; });
     var songImages = images.slice(artists.length);
-    brand(context, logo, numbers.year, 70, 60, square ? 110 : 140);
+    brand(context, logo, numbers.year, 70, 60);
     if (square) {
-      chart(context, 'TOP ARTISTAS', artists, images, 70, 290, 440, 108, false);
-      chart(context, 'TOP CANCIONES', songs, songImages, 570, 290, 440, 108, false);
+      chart(context, 'TOP ARTISTAS', artists, images, 70, 290, 440, 108, false, numbers.year);
+      chart(context, 'TOP CANCIONES', songs, songImages, 570, 290, 440, 108, false, numbers.year);
     } else {
-      chart(context, 'TOP ARTISTAS', artists, images, 70, 300, 940, 108, true);
-      chart(context, 'TOP CANCIONES', songs, songImages, 70, 950, 940, 108, true);
+      chart(context, 'TOP ARTISTAS', artists, images, 70, 300, 940, 108, true, numbers.year);
+      chart(context, 'TOP CANCIONES', songs, songImages, 70, 950, 940, 108, true, numbers.year);
     }
     var base = square ? 920 : 1660;
     var big = square ? 90 : 130;
@@ -221,7 +220,7 @@
   // ---------- Una historia ----------
 
   // `spec`: { year, kicker, rank, hero, title, subtitle, pill, note, image: {kind, item},
-  //   covers: [{kind, item}], rows: [{rank, name, detail, kind, item}], chips: [], icon, card: {item, rank} }
+  //   covers: [{kind, item}], rows: [{rank, name, detail, kind, item}], chips: [], ranking, icon, card: {item, rank} }
   function wanted(spec) {
     var list = [spec.image || null, spec.card ? { kind: 'artists', item: spec.card.item } : null];
     return list.concat(spec.covers || [], spec.rows || [], (spec.cards || []).map(function (card) {
@@ -229,52 +228,60 @@
     }));
   }
 
-  // El cromo se dibuja a 700×1000 y se escala al hueco.
-  function artistCard(context, card, image, left, top, size) {
-    var width = 700;
-    var height = 1000;
-    var gold = card.rank === 1;
-    var strip = 170;
+  function artistCard(context, card, image, left, top, size, year) {
+    var ink = accent(year);
     context.save();
     context.translate(left, top);
-    context.scale(size / width, size / width);
-    context.save();
-    box(context, 0, 0, width, height, 90);
+    context.scale(size / 700, size / 700);
+    box(context, 0, 0, 700, 1000, 24);
     context.clip();
-    context.fillStyle = '#1b1040';
-    context.fillRect(0, 0, width, height);
-    if (image) photo(context, image, 0, 0, width - strip, height);
-    var shade = context.createLinearGradient(0, height * 0.55, 0, height);
-    shade.addColorStop(0, 'rgba(10,5,24,0)');
-    shade.addColorStop(1, 'rgba(10,5,24,0.96)');
+    context.fillStyle = theme(year).top;
+    context.fillRect(0, 0, 700, 1000);
+    if (image) photo(context, image, 0, 0, 700, 1000);
+    else write(context, '♫', 350, 560, 280, ink, 580, 'center');
+    var shade = context.createLinearGradient(0, 440, 0, 1000);
+    shade.addColorStop(0, 'rgba(0,0,0,0)');
+    shade.addColorStop(0.65, 'rgba(0,0,0,.78)');
+    shade.addColorStop(1, '#090712');
     context.fillStyle = shade;
-    context.fillRect(0, 0, width - strip, height);
-    context.fillStyle = gold ? '#e9b53a' : '#7c5cff';
-    context.fillRect(width - strip, 0, strip, height);
-    context.restore();
-    box(context, 0, 0, width, height, 90);
-    context.strokeStyle = gold ? '#ffd666' : '#e9e4ff';
-    context.lineWidth = 14;
-    context.stroke();
-    write(context, '#' + card.rank, 50, 140, 110, '#ffffff', 300);
-    // La palabra más larga tiene que caber entera.
-    var title = String(card.item.name).toUpperCase();
-    var room = width - strip - 70;
-    var points = 70;
-    context.font = '900 ' + points + 'px ' + FONT;
-    while (points > 36 && title.split(/\s+/).some(function (word) { return context.measureText(word).width > room; })) {
-      points -= 2;
-      context.font = '900 ' + points + 'px ' + FONT;
-    }
-    wrap(context, title, points, room, 3).forEach(function (line, position, lines) {
-      write(context, line, 40, height - 60 - (lines.length - 1 - position) * (points + 6), points, '#ffffff', room);
+    context.fillRect(0, 440, 700, 560);
+    context.fillStyle = ink;
+    context.fillRect(0, 0, 182, 136);
+    write(context, '#' + card.rank, 91, 100, 92, '#100b18', 158, 'center');
+    wrap(context, card.item.name, 86, 630, 3).forEach(function (line, i, lines) {
+      write(context, line, 35, 941 - (lines.length - 1 - i) * 92, 86, '#fff', 630);
     });
-    context.translate(width - strip / 2, height / 2);
-    context.rotate(Math.PI / 2);
-    write(context, 'SONARIS  WRAPPED', -135, 20, 58, '#120b1c', 620, 'center');
-    write(context, 'ARTISTA N.º ' + card.rank, 335, 10, 30, '#120b1c', 230, 'center');
+    context.fillStyle = ink;
+    context.fillRect(35, 965, 136, 8);
     context.restore();
   }
+
+
+  // Un único titular. El número se ajusta a las listas cortas.
+  function ranking(context, spec, images) {
+    var ink = accent(spec.year);
+    var count = spec.rows.length;
+    var category = spec.ranking === 'albums' ? 'álbum' : 'canción';
+    if (count > 1) category = spec.ranking === 'albums' ? 'álbumes' : 'canciones';
+    var top = 220 + (5 - count) * 94;
+    write(context, 'Top ' + count + ' ' + category, 66, top + 132, 144, '#fff', 948);
+    spec.rows.forEach(function (row, i) {
+      var y = top + 213 + i * 283;
+      context.fillStyle = i ? 'rgba(9,6,20,.78)' : ink;
+      box(context, 64, y, 952, 257, 20);
+      context.fill();
+      var color = i ? '#fff' : '#100b18';
+      cover(context, images[2 + i], 85, y + 21, 215, false);
+      write(context, '#' + row.rank, 334, y + 67, 48, i ? ink : color, 156);
+      var lines = wrap(context, row.name, 58, 652, 2);
+      lines.forEach(function (line, index) {
+        var two = lines.length === 2;
+        write(context, line, 334, y + (two ? 122 + index * 52 : 147), two ? 49 : 65, color, 652);
+      });
+      if (row.detail) write(context, row.detail, 334, y + 224, 40, color, 652);
+    });
+  }
+
 
   // Cada pieza dice cuánto ocupa y cómo se dibuja; juntas se centran en la hoja.
   function pieces(context, spec, images, icon) {
@@ -291,7 +298,7 @@
     }
     var single = images[0];
     var rest = images.slice(2);
-    if (spec.kicker) paragraph(String(spec.kicker).toUpperCase(), 44, accent(spec.year), 3, 36);
+    if (spec.kicker) paragraph(spec.kicker, 72, SOFT, 3, 64);
     if (icon) {
       piece(470, function (y) {
         var colors = spec.colors || ['#7c5cff', '#241552'];
@@ -313,8 +320,8 @@
         context.drawImage(icon, middle - 150, y + 60, 300, 300);
       });
     }
-    if (spec.image) piece(660, function (y) { cover(context, single, middle - 310, y, 620, false); });
-    if (spec.card) piece(1040, function (y) { artistCard(context, spec.card, images[1], 190, y, 700); });
+    if (spec.image) piece(850, function (y) { cover(context, single, middle - 400, y, 800, false); });
+    if (spec.card) piece(1240, function (y) { artistCard(context, spec.card, images[1], 120, y, 840, spec.year); });
     if (spec.cards) {
       // La número uno arriba y en grande; las otras, de dos en dos.
       var first = 2 + (spec.covers || []).length + (spec.rows || []).length;
@@ -322,17 +329,17 @@
       piece(620 + rows * 400, function (y) {
         spec.cards.forEach(function (card, position) {
           var image = images[first + position];
-          if (!position) return artistCard(context, card, image, middle - 200, y + 10, 400);
+          if (!position) return artistCard(context, card, image, middle - 200, y + 10, 400, spec.year);
           var alone = position % 2 === 1 && position === spec.cards.length - 1;
           var x = alone ? middle - 130 : middle - 285 + ((position - 1) % 2) * 310;
-          artistCard(context, card, image, x, y + 610 + Math.floor((position - 1) / 2) * 400, 260);
+          artistCard(context, card, image, x, y + 610 + Math.floor((position - 1) / 2) * 400, 260, spec.year);
         });
       });
     }
     if (spec.covers) {
       piece(440, function (y) {
         var count = spec.covers.length;
-        var side = 360;
+        var side = 385;
         var step = count > 1 ? Math.min(side, (940 - side) / (count - 1)) : 0;
         var left = middle - (side + step * (count - 1)) / 2;
         for (var position = count - 1; position >= 0; position -= 1) {
@@ -340,12 +347,29 @@
         }
       });
     }
-    if (spec.rank) paragraph(spec.rank, 130, accent(spec.year), 1, 0);
-    if (spec.hero) {
-      piece(380, function (y) { write(context, spec.hero, middle, y + 320, 340, '#ffffff', 940, 'center'); });
+    if (spec.rank) {
+      piece(118, function (y) {
+        context.fillStyle = accent(spec.year);
+        context.fillRect(438, y, 204, 100);
+        write(context, spec.rank, middle, y + 77, 78, '#100b18', 188, 'center');
+      });
     }
-    if (spec.title) paragraph(spec.title, 84, '#ffffff', 3, 16);
-    if (spec.subtitle) paragraph(spec.subtitle, 44, SOFT, 4, 24);
+    if (spec.hero) {
+      // La onda enmarca la cifra sin taparla ni depender de las portadas.
+      piece(590, function (y) {
+        var ink = accent(spec.year);
+        for (var bar = 0; bar < 47; bar += 1) {
+          var wave = 0.5 + 0.5 * Math.cos(bar * 0.51);
+          var height = 18 + wave * (48 + 48 * Math.sin(bar * 0.83));
+          context.fillStyle = bar % 5 === 0 ? SOFT : ink;
+          box(context, 74 + bar * 20, y + 78 - height / 2, 12, height, 6);
+          context.fill();
+        }
+        write(context, spec.hero, middle, y + 476, 396, ink, 950, 'center');
+      });
+    }
+    if (spec.title) paragraph(spec.title, 94, '#ffffff', 3, 16);
+    if (spec.subtitle) paragraph(spec.subtitle, 52, SOFT, 4, 24);
     if (spec.pill) {
       piece(130, function (y) {
         context.font = '900 46px ' + FONT;
@@ -359,18 +383,18 @@
     if (spec.rows) {
       var offset = (spec.covers || []).length;
       spec.rows.forEach(function (row, position) {
-        piece(142, function (y) {
+        piece(158, function (y) {
           var left = 70;
           if (row.rank) {
-            write(context, String(row.rank), left, y + 80, 52, '#ff8fa3', 70);
+            write(context, String(row.rank), left, y + 80, 52, accent(spec.year), 70);
             left += 80;
           }
           if (row.item) {
-            cover(context, rest[offset + position], left, y + 6, 112, row.kind === 'artists');
-            left += 142;
+            cover(context, rest[offset + position], left, y + 2, 128, row.kind === 'artists');
+            left += 158;
           }
           write(context, row.name, left, y + (row.detail ? 58 : 80), 46, '#ffffff', 1010 - left);
-          if (row.detail) write(context, row.detail, left, y + 104, 32, SOFT, 1010 - left);
+          if (row.detail) write(context, row.detail, left, y + 111, 36, SOFT, 1010 - left);
         });
       });
     }
@@ -398,7 +422,7 @@
         });
       });
     }
-    if (spec.note) paragraph(spec.note, 32, SOFT, 3, 0);
+    if (spec.note) paragraph(spec.note, 42, SOFT, 3, 0);
     return found;
   }
 
@@ -407,7 +431,11 @@
     canvas.height = SIZES.vertical[1];
     var context = canvas.getContext('2d');
     background(context, 1080, 1920, spec.year);
-    brand(context, logo, spec.year, 70, 60, 110);
+    brand(context, logo, spec.year, 70, 60);
+    if (spec.ranking && spec.rows && spec.rows.length) {
+      ranking(context, spec, images);
+      return;
+    }
     var list = pieces(context, spec, images, icon);
     var total = list.reduce(function (sum, piece) { return sum + piece.height; }, 0);
     var top = 220;

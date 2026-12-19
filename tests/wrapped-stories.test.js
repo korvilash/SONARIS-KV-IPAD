@@ -235,3 +235,24 @@ test('each Listen status keeps its position and has a local animal illustration'
     assert.equal(fs.readFileSync(file).toString('ascii', 8, 12), 'WEBP');
   }
 });
+
+test('shared song and album rankings have a single heading and keep the original order', () => {
+  for (const [ranking, heading] of [['tracks', 'Top 5 canciones'], ['albums', 'Top 5 álbumes'],
+    ['tracks', 'Top 1 canción'], ['albums', 'Top 1 álbum']]) {
+    const labels = [];
+    const context = {
+      createRadialGradient: () => ({ addColorStop() {} }),
+      fillRect() {}, beginPath() {}, arc() {}, stroke() {}, save() {}, restore() {},
+      moveTo() {}, arcTo() {}, closePath() {}, fill() {},
+      measureText: text => ({ width: text.length * 10 }),
+      fillText: text => labels.push(text)
+    };
+    const rows = named(heading.includes('5') ? 5 : 1).map((item, index) => ({
+      item, name: item.name, rank: index + 1, detail: item.artist
+    }));
+    Card.paintStory({ getContext: () => context }, { year: 2026, ranking, rows }, [], null, null);
+    assert.deepEqual(labels.filter(label => label.startsWith('Top ')), [heading]);
+    assert.deepEqual(labels.filter(label => /^N\d+$/.test(label)), rows.map(row => row.name));
+    assert.ok(!labels.some(label => /banda sonora|mis canciones|mis álbumes|discos que/i.test(label)));
+  }
+});

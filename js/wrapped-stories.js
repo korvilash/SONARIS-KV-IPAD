@@ -1114,77 +1114,28 @@
 
     // ---------- Cofre y estado musical ----------
 
-    // El disco sale entre la tapa y el frontal, que oculta su borde inferior.
+    // Tres tintas y una cinta que recorre el frontal como una onda sonora.
     function chestArt() {
-      function finish(id, colors) {
-        return '<linearGradient id="wx-' + id + '" x2="0" y2="1">' + colors.map(function (color, i) {
-          return '<stop offset="' + i / (colors.length - 1) + '" stop-color="' + color + '"/>';
-        }).join('') + '</linearGradient>';
-      }
-      function mirror(side) {
-        return side + '<g transform="translate(320 0) scale(-1 1)">' + side + '</g>';
-      }
-      function speaker(x) {
-        return '<g transform="translate(' + x + ' 182)">' +
-          '<circle r="28" fill="url(#wx-gold)" stroke-width="3"/>' +
-          '<circle r="23" stroke-width="2" fill="url(#wx-cone)"/>' +
-          '<circle r="17" stroke="#18122f" stroke-width="2" fill="none"/>' +
-          '<path d="M-19-3Q-17-15-6-18M6 18Q16 15 19 3" stroke="#ac8bff" stroke-width="2" fill="none"/>' +
-          '<circle r="10" stroke-width="3" fill="url(#wx-plum)"/>' +
-          '<path d="M-5-3Q-3-7 2-6" fill="none" stroke="#fff" stroke-width="2"/></g>';
-      }
-      function sparkle(x, y, size) {
-        return '<path transform="translate(' + x + ' ' + y + ') scale(' + size + ')" stroke="none" ' +
-          'fill="#fff8b6" d="M0-15Q1-1 12 0Q1 1 0 15Q-1 1-12 0Q-1-1 0-15"/>';
-      }
-      return '<svg viewBox="0 0 320 268" aria-hidden="true"><defs>' +
-        finish('gold', ['#fff8c4', '#ffce55', '#ff9e28', '#cb5817', '#ffbc40']) +
-        finish('plum', ['#f2ceff', '#bd89ff', '#8944ff', '#5924c9', '#351577']) +
-        finish('cone', ['#0c0921', '#23163f', '#594386']) +
-        finish('lime', ['#ffffbd', '#dbff44', '#87dc22']) +
-        '</defs><g fill="#19132e" stroke="#120b25" stroke-width="5" stroke-linecap="round" stroke-linejoin="round">' +
-        '<ellipse cx="160" cy="236" rx="129" ry="9" stroke="none" fill="#100c20" opacity=".46"/>' +
-        '<path d="M37 145L54 116H266L283 145Z" fill="url(#wx-lime)"/>' +
+      return '<svg viewBox="0 0 320 268" aria-hidden="true">' +
+        '<g stroke="#0c0815" stroke-width="5" stroke-linejoin="round" fill="#0c0815">' +
+        '<path d="M37 150L59 112H267L291 149Z" fill="#fff9ee"/>' +
         '<g class="wx-lid">' +
-        '<path d="M36 145V123Q36 72 81 72H239Q284 72 284 123V145Z" fill="url(#wx-plum)"/>' +
-        '<path d="M44 111Q51 79 82 79H238Q267 79 275 111" fill="none" stroke="#fff1fd" stroke-width="3"/>' +
-        '<path d="M41 122H279M47 98H273" stroke="#3b166a" stroke-width="2" opacity=".55"/>' +
-        mirror('<path d="M45 134V118Q45 89 73 72H98Q69 89 69 118V134Z" fill="url(#wx-gold)" stroke-width="4"/>' +
-          '<path d="M50 122Q49 93 77 76H85" fill="none" stroke="#fff4af" stroke-width="3"/>' +
-          '<circle cx="58" cy="115" r="4" fill="#ffdb6a" stroke-width="2"/>' +
-          '<path d="M83 106h5m5-5v10m6-14v18m6-13v8m6-4h5" stroke="#fff5ac" stroke-width="3"/>') +
-        '<rect x="121" y="84" width="78" height="41" rx="19" fill="url(#wx-gold)" stroke-width="3"/>' +
-        '<rect x="126" y="89" width="68" height="31" rx="15" stroke="none"/>' +
-        '<path d="M134 105h8l5-8 7 15 8-18 7 16 4-5h12" stroke="#d7ff41" stroke-width="3.8" fill="none"/>' +
-        '<rect x="31" y="130" width="258" height="17" rx="6" fill="url(#wx-gold)"/>' +
-        '<path d="M41 135H279" stroke="#fff5b9" stroke-width="2"/></g>' +
-        '<g class="wx-vinyl">' +
-        '<circle cx="160" cy="85" r="68" fill="#12101f" stroke="#dcff50" stroke-width="4"/>' +
-        '<g fill="none" stroke="#574580" stroke-width="1.5">' +
-        '<circle cx="160" cy="85" r="59"/><circle cx="160" cy="85" r="54"/>' +
-        '<circle cx="160" cy="85" r="49"/><circle cx="160" cy="85" r="44"/><circle cx="160" cy="85" r="39"/></g>' +
-        '<path d="M160 85L97 73Q102 51 130 29ZM160 85L223 97Q218 119 190 141Z" fill="#c1afff" opacity=".35" stroke="none"/>' +
-        '<path d="M104 71Q111 46 136 34M216 99Q209 124 184 136" fill="none" stroke="#eee5ff" stroke-width="4"/>' +
-        '<circle cx="160" cy="85" r="29" fill="url(#wx-lime)"/><circle cx="160" cy="85" r="5" stroke="none"/>' +
-        '<path d="M146 78Q160 62 174 78M155 103h10" stroke-width="3" fill="none"/></g>' +
-        '<path d="M37 146H283V210Q283 228 264 228H56Q37 228 37 210Z" fill="url(#wx-plum)"/>' +
-        '<path d="M41 154H279V163H41Z" stroke="none" fill="#5129ab"/>' +
-        mirror('<rect x="45" y="223" width="31" height="12" rx="4" fill="url(#wx-gold)" stroke-width="4"/>' +
-          '<rect x="44" y="148" width="19" height="71" fill="url(#wx-gold)" stroke-width="3"/>' +
-          '<path d="M49 155v51" stroke="#fff6ae" stroke-width="2"/>' +
-          '<circle cx="54" cy="161" r="3" stroke="none"/><circle cx="54" cy="201" r="3" stroke="none"/>') +
-        '<rect x="35" y="211" width="250" height="17" rx="7" fill="url(#wx-gold)"/>' +
-        '<path d="M43 216H277" stroke="#fff2a1" stroke-width="2"/>' +
-        speaker(96) + speaker(224) +
-        '<rect x="133" y="155" width="54" height="46" rx="8" stroke-width="3"/>' +
-        '<path d="M141 185v-8m6 8v-15m6 15v-22m7 22v-13m7 13v-17m6 17v-8m6 8v-11" stroke="#ccff42" stroke-width="3"/>' +
-        '<path d="M141 193h38" stroke="#996aff" stroke-width="3"/>' +
-        '<g class="wx-lock"><path d="M128 130L160 118L192 130V164Q192 188 160 199Q128 188 128 164Z" fill="url(#wx-gold)"/>' +
-        '<path d="M135 135L160 126L185 135V164Q185 181 160 191Q135 181 135 164Z" fill="url(#wx-lime)" stroke-width="3"/>' +
-        '<path d="M142 143L160 136L178 143" stroke="#ffffcb" fill="none" stroke-width="3"/>' +
-        '<circle cx="160" cy="155" r="9" stroke="none"/><path d="M157 158h6l4 17h-14Z" stroke="none"/></g>' +
-        sparkle(22, 81, .9) + sparkle(42, 55, .46) + sparkle(280, 46, 1.15) + sparkle(300, 91, .55) +
-        '</g></svg>';
+        '<path d="M34 145V124Q34 70 87 70H236Q286 70 286 124V145Z" fill="currentColor"/>' +
+        '<path d="M37 115Q41 75 82 73H126Q94 91 96 138H37ZM205 73H239Q284 77 284 125V140H241Q245 95 205 73Z" fill="#9d78ff"/>' +
+        '<path d="M35 134H286V146H35Z"/>' +
+        '<path d="M123 107h15l7-12 9 23 10-34 10 29 6-12 5 6h13" fill="none" stroke-width="7" stroke-linecap="round"/></g>' +
+        '<g class="wx-chest-disc"><circle cx="160" cy="85" r="67" stroke="#fff9ee"/>' +
+        '<path d="M106 78Q109 51 139 35M214 92Q211 119 181 135" fill="none" stroke="#9d78ff" stroke-width="10"/>' +
+        '<circle cx="160" cy="85" r="25" fill="currentColor"/><circle cx="160" cy="85" r="4"/></g>' +
+        '<path d="M34 145H286V212L266 232H52L34 214Z"/>' +
+        '<path d="M34 145H286V211H34Z" fill="#9d78ff"/>' +
+        '<path d="M36 193Q62 121 106 174T187 178Q224 125 284 180V207Q235 153 197 197Q187 209 171 209H127Q116 209 95 191Q62 156 51 209H36Z" fill="currentColor" stroke="none"/>' +
+        '<path d="M36 158L70 206M56 148L99 209M225 149L270 208M254 149L283 188" fill="none" stroke-width="8"/>' +
+        '<path d="M110 219H210" stroke="currentColor" stroke-width="4"/>' +
+        '<g class="wx-lock"><circle cx="160" cy="149" r="37" fill="#fff9ee"/>' +
+        '<circle cx="160" cy="149" r="29" fill="currentColor" stroke-width="3"/>' +
+        '<path d="M155 151a10 10 0 1 1 10 0l4 14h-18Z" stroke="none"/></g>' +
+        '<path d="M35 42Q37 64 58 65Q37 67 35 89Q33 67 12 65Q33 64 35 42M276 26Q278 51 300 52Q278 54 276 78Q274 54 252 52Q274 51 276 26" stroke="none" fill="#fff9ee"/></g></svg>';
     }
 
 
@@ -1614,7 +1565,7 @@
         text(page, 'wx-kicker', 'La banda sonora de ' + data.year, 0);
         add(page, 'h2', 'wx-title is-medium', 'Tus canciones');
         rows(page, 'tracks', slide.items.slice(0, 5), false);
-        share({ kicker: 'La banda sonora de mi ' + data.year, title: 'Mis canciones',
+        share({ ranking: 'tracks',
           rows: rankedRows('tracks', slide.items) });
         if (slide.items.length > 5) {
           action(page, 'Ver Top ' + slide.items.length, function () {
@@ -1642,7 +1593,7 @@
             showList('Tus ' + slide.items.length + ' álbumes', 'albums', slide.items);
           });
         }
-        share({ kicker: 'Discos que se quedaron conmigo', title: 'Mis álbumes',
+        share({ ranking: 'albums',
           rows: rankedRows('albums', slide.items) });
         playLookup(options.albumSong, slide.items[0]);
       },
@@ -1656,8 +1607,8 @@
           for (var ring = 0; ring < 4; ring += 1) add(rings, 'span', '').style.animationDelay = (ring * 0.7) + 's';
         }
         text(page, 'wx-title', 'Gracias por sonar con nosotros', 1);
-        text(page, 'wx-artist', (options.userName ? options.userName + ', cuando' : 'Cuando') +
-          ' quieras volver a ' + data.year + ', solo tienes que darle al play.', 5);
+        text(page, 'wx-artist', (options.userName ? options.userName + ', ¿qué' : '¿Qué') +
+          ' canción te llevarás de ' + data.year + '?', 5);
         text(page, 'wx-artist', 'Nos vemos en la próxima canción.', 10);
         equalizer(page, 24).classList.add('is-calm');
         text(page, 'wx-year is-small', 'SONARIS', 13);
