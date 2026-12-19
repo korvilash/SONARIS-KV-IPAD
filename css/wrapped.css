@@ -194,6 +194,31 @@
 .wrapped-admin-teaser { display: flex; flex-direction: column; gap: .5rem; padding-top: .8rem; border-top: 1px solid rgba(var(--tone), .25); }
 .wrapped-admin-date { display: flex; align-items: center; gap: .5rem; }
 .wrapped-admin-date input { min-height: 40px; padding: .3rem .6rem; border: 1px solid rgba(var(--tone), .45); border-radius: 10px; color: inherit; background: transparent; color-scheme: dark; }
+
+/* Wrapped · portada de la edición y acceso a los años anteriores. */
+.wrapped-locked::after { background: radial-gradient(ellipse, #180e32 12%, rgba(32,10,57,.83) 54%, rgba(134,40,85,.52)); }
+.wrapped-launch { background: radial-gradient(ellipse at 100% 0, #b83e5c, transparent 52%), linear-gradient(145deg, #491b96, #170d32 62%); border-color: #ffecd2; }
+.wrapped-headline, .wrapped-locked-copy h2 { font-family: Georgia, "Times New Roman", serif; font-style: italic; color: #fff3dc; letter-spacing: -.035em; overflow-wrap: anywhere; }
+.wrapped-locked-tagline, .wrapped-fact strong { color: #dbff65; }
+.wrapped-locked-note, .wrapped-fact span { color: #fff3dc; }
+.wrapped-badge { border-radius: 2px; background: #fff3dc; color: #912b22; letter-spacing: .1em; }
+.wrapped-fact { border-radius: 4px; background: #211431; border-color: #fff3dc; }
+.wrapped-launch .wrapped-play { color: #211431; background: #dbff65; border-radius: 9px; box-shadow: 0 4px 0 #1a102a; animation: none; }
+.wrapped-year-picker { flex-wrap: wrap; border-bottom: 1px solid currentColor; padding-bottom: .65rem; }
+.wrapped-admin { border-left: 4px solid #d65347; }
+.wrapped-admin h3 { font-family: Georgia, "Times New Roman", serif; font-style: italic; font-size: 1.3rem; }
+@media (prefers-reduced-motion: reduce) {
+  .wrapped-launch *, .wrapped-locked *, .wrapped-altar::before { animation: none !important; transition: none !important; }
+}
+.wrapped-secret { border-color: #fff3dc; color: #dbff65; text-shadow: none; background: radial-gradient(circle, #351259 0 34%, transparent 35%), repeating-radial-gradient(circle, #101023 0 3px, #28243a 3px 5px); }
+.wrapped-whispers { color: #fff3dc; }
+@media (max-width: 500px) {
+  .wrapped-launch { padding: 1.2rem .75rem; }
+  .wrapped-altar { height: 245px; }
+  .wrapped-facts { width: 100%; gap: .35rem; }
+  .wrapped-fact { flex: 1; min-width: 0; padding: .5rem .15rem; }
+  .wrapped-fact span { font-size: .78rem; }
+}
 @keyframes flotar {
   0%, 100% { opacity: .35; transform: translateY(0) scale(.96); }
   50% { opacity: .75; transform: translateY(-14px) scale(1.03); }

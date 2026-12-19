@@ -185,3 +185,23 @@ test('a failed next page leaves the library untouched', async () => {
   await assert.rejects(Stories.savePlaylist(options), /offline/);
   assert.equal(writes.length, 0);
 });
+
+test('both Wrapped exports keep the five ranked entries per column without cover art', () => {
+  const songs = full.top_tracks.slice(0, 5);
+  const artists = full.top_artists.slice(0, 5);
+  for (const shape of ['vertical', 'square']) {
+    const labels = [];
+    const context = {
+      createRadialGradient: () => ({ addColorStop() {} }),
+      fillRect() {}, beginPath() {}, arc() {}, stroke() {}, save() {}, restore() {},
+      moveTo() {}, arcTo() {}, closePath() {}, fill() {},
+      measureText: text => ({ width: text.length * 10 }),
+      fillText: text => labels.push(text)
+    };
+    const canvas = { getContext: () => context };
+    Card.paint(canvas, { year: 2026, minutes: 45, artists, songs }, [], shape);
+    assert.deepEqual([canvas.width, canvas.height], [1080, shape === 'square' ? 1080 : 1920]);
+    assert.deepEqual(labels.filter(label => /^[NT][0-9]+$/.test(label)),
+      artists.map(item => item.name).concat(songs.map(item => item.title)));
+  }
+});

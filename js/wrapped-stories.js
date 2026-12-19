@@ -583,10 +583,11 @@
     back.setAttribute('aria-hidden', 'true');
     ['wx-blob is-a', 'wx-blob is-b', 'wx-sonar'].forEach(function (name) { add(back, 'span', name); });
     var bars = add(frame, 'div', 'wx-bars');
-    var fills = slides.map(function () { return add(add(bars, 'span', 'wx-bar'), 'span', 'wx-bar-fill'); });
+    var segments = slides.map(function () { return add(bars, 'span', 'wx-bar'); });
+    var fills = segments.map(function (segment) { return add(segment, 'span', 'wx-bar-fill'); });
     var top = add(frame, 'div', 'wx-top');
     var brand = add(top, 'span', 'wx-brand', 'SONARIS');
-    add(brand, 'em', '', ' WRAPPED ' + data.year);
+    var edition = add(brand, 'em', '');
     var stage = add(frame, 'div', 'wx-stage');
 
     function control(label, text, run) {
@@ -743,7 +744,7 @@
     // Hasta que llega la portada (o si no existe) se ve la inicial.
     function picture(kind, item, className) {
       var holder = node('span', 'wx-art ' + (className || ''));
-      add(holder, 'i', '', String(nameOf(kind, item) || '?').charAt(0).toUpperCase());
+      add(holder, 'i', '', Array.from(String(nameOf(kind, item) || '?'))[0].toUpperCase());
       urlOf(kind, item).then(function (url) {
         if (!url) return;
         var image = node('img', '');
@@ -853,7 +854,7 @@
     function rows(parent, kind, items, counts) {
       var list = add(parent, 'ol', 'wx-list');
       items.forEach(function (item, position) {
-        var row = rise(add(list, 'li', 'wx-row'), position < 8 ? position + 1 : 0);
+        var row = rise(add(list, 'li', 'wx-row'), Math.min(position + 1, 8) * 0.5);
         add(row, 'span', 'wx-rank', String(position + 1));
         row.appendChild(picture(kind, item, kind === 'artists' ? 'is-round' : ''));
         var copy = add(row, 'span', 'wx-row-copy');
@@ -1798,9 +1799,9 @@
         var hello = add(page, 'h2', 'wx-hello');
         add(hello, 'span', '', 'Hola,');
         var name = add(hello, 'b', '');
-        String(options.userName || 'melómano').split('').forEach(function (letter, position) {
+        Array.from(String(options.userName || 'melómano')).forEach(function (letter, position) {
           var piece = add(name, 'i', '', letter);
-          piece.style.animationDelay = (0.5 + position * 0.07) + 's';
+          piece.style.animationDelay = (0.35 + Math.min(position, 16) * 0.055) + 's';
         });
         name.style.setProperty('--fit', fit(options.userName || '', 7));
         text(page, 'wx-year', String(data.year), 6);
@@ -2001,7 +2002,12 @@
       refit = null;
       index = Math.max(0, Math.min(slides.length - 1, target));
       elapsed = 0;
-      fills.forEach(function (fill, position) { fill.style.width = position < index ? '100%' : '0%'; });
+      var manual = still || !DURATIONS[slides[index].type];
+      edition.textContent = ' WRAPPED ' + data.year + ' · ' + (index + 1) + '/' + slides.length;
+      fills.forEach(function (fill, position) {
+        segments[position].className = position === index ? 'wx-bar is-current' : 'wx-bar';
+        fill.style.transform = position < index || (position === index && manual) ? 'scaleX(1)' : 'scaleX(0)';
+      });
       render();
     }
 
@@ -2013,7 +2019,7 @@
       if (audio && asleep() && !audio.paused) audio.pause();
       if (held || panel || !duration || index >= slides.length - 1 || document.hidden) return;
       elapsed += 100;
-      fills[index].style.width = Math.min(100, elapsed / duration * 100) + '%';
+      fills[index].style.transform = 'scaleX(' + Math.min(1, elapsed / duration) + ')';
       if (elapsed >= duration) go(index + 1);
     }, 100);
 

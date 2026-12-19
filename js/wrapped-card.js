@@ -6,7 +6,7 @@
   var FONT = '"Arial Black", "Roboto", Arial, sans-serif';
   var SIZES = { vertical: [1080, 1920], square: [1080, 1080] };
   var ACCENT = '#d7ff5f';
-  var SOFT = '#cfc6e6';
+  var SOFT = '#fff3dc';
 
   function number(value) {
     return String(Math.round(value)).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
@@ -103,9 +103,9 @@
   }
 
   function background(context, width, height) {
-    context.fillStyle = '#0b0714';
+    context.fillStyle = '#190b38';
     context.fillRect(0, 0, width, height);
-    [[width, 0, '255,92,122'], [0, height, '124,92,255'], [width * 0.9, height * 0.75, '64,224,190']]
+    [[width, 0, '255,85,88'], [0, height, '124,92,255'], [width * 0.9, height * 0.75, '132,71,248']]
       .forEach(function (glow) {
         var fill = context.createRadialGradient(glow[0], glow[1], 0, glow[0], glow[1], width * 0.85);
         fill.addColorStop(0, 'rgba(' + glow[2] + ',0.55)');
@@ -113,11 +113,18 @@
         context.fillStyle = fill;
         context.fillRect(0, 0, width, height);
       });
+    // Filetes de la edición y marca de imprenta en el margen.
+    context.fillStyle = SOFT;
+    context.fillRect(32, 24, width - 64, 3);
+    context.fillRect(32, height - 27, width - 64, 3);
+    for (var mark = 0; mark < 24; mark += 1) {
+      context.fillRect(width - 230 + mark * 8, height - 51, 2 + mark % 4, 18);
+    }
     // Las ondas de sonar, la firma de Sonaris.
     context.strokeStyle = 'rgba(255,255,255,0.09)';
-    context.lineWidth = 3;
     for (var ring = 1; ring < 9; ring += 1) {
       context.beginPath();
+      context.lineWidth = ring === 6 ? 38 : 4;
       context.arc(width, 0, ring * 110, 0, Math.PI * 2);
       context.stroke();
     }
@@ -143,20 +150,22 @@
   }
 
   function chart(context, title, list, images, x, y, width, row, thumbs) {
-    write(context, title, x, y, 34, ACCENT, width);
+    context.fillStyle = SOFT;
+    context.fillRect(x - 16, y - 46, width + 32, 5 * row + 88);
+    write(context, title, x, y, 34, '#a33222', width);
     list.forEach(function (entry, position) {
       var top = y + 30 + position * row;
       var side = row - 18;
       var left = x;
-      write(context, String(entry.rank), left, top + side * 0.66, thumbs ? 46 : 36, '#ff8fa3', 60);
+      write(context, String(entry.rank), left, top + side * 0.66, thumbs ? 46 : 36, '#a33222', 60);
       left += thumbs ? 62 : 48;
       if (thumbs) {
         cover(context, images[position], left, top, side, entry.kind === 'artists');
         left += side + 26;
       }
       var room = x + width - left;
-      write(context, entry.name, left, top + side * (entry.detail ? 0.46 : 0.66), thumbs ? 42 : 34, '#ffffff', room);
-      if (entry.detail) write(context, entry.detail, left, top + side * 0.86, thumbs ? 28 : 24, SOFT, room);
+      write(context, entry.name, left, top + side * (entry.detail ? 0.46 : 0.66), thumbs ? 42 : 34, '#211431', room);
+      if (entry.detail) write(context, entry.detail, left, top + side * 0.86, thumbs ? 28 : 24, '#503952', room);
     });
   }
 
