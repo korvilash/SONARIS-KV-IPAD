@@ -13,7 +13,7 @@
     return from + '. Deja de contar el ' + day(edition.to) + '.';
   }
 
-  var LAST_YEAR = 3000;
+  var LAST_YEAR = 9998;
 
   // Botones disponibles para la edición que se está viendo. `confirm` pide pulsar dos veces.
   function actions(editions, edition) {
@@ -24,7 +24,7 @@
     }];
     // Ya lo han visto: pasar a la espera del siguiente, que empieza a contar.
     var next = editions[editions.indexOf(edition) + 1];
-    if (edition.unlocked && (edition === latest ||
+    if (edition.year < LAST_YEAR && edition.unlocked && (edition === latest ||
         (next === latest && !latest.unlocked && !latest.announced))) {
       list.push({ label: 'Finalizar Wrapped ' + edition.year, confirm: true,
         payload: { action: 'finish', year: edition.year } });
@@ -34,7 +34,7 @@
       ? { label: 'Reabrir el recuento de ' + latest.year, payload: { action: 'reopen', year: latest.year } }
       : { label: 'Cerrar el recuento de ' + latest.year, confirm: true,
         payload: { action: 'close', year: latest.year } });
-    // El siguiente se crea solo cada año; a mano se puede adelantar hasta el 3000.
+    // El siguiente se crea solo cada año; a mano se puede adelantar hasta el 9998.
     if (latest.year < LAST_YEAR) {
       list.push({ label: 'Crear Wrapped ' + (latest.year + 1), confirm: true,
         payload: { action: 'create', year: latest.year + 1 } });

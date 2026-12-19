@@ -579,6 +579,10 @@
     overlay.setAttribute('aria-modal', 'true');
     overlay.setAttribute('aria-label', 'Sonaris Wrapped ' + data.year);
     var frame = add(overlay, 'div', 'wx-frame');
+    var palette = root.SonarisWrappedTheme(data.year);
+    Object.keys(palette).forEach(function (key) {
+      overlay.style.setProperty('--edition-' + key, palette[key]);
+    });
     var back = add(frame, 'div', 'wx-back');
     back.setAttribute('aria-hidden', 'true');
     ['wx-blob is-a', 'wx-blob is-b', 'wx-sonar'].forEach(function (name) { add(back, 'span', name); });
@@ -757,6 +761,25 @@
       return holder;
     }
 
+    // Solo imágenes del perfil. El fondo no revela las cartas ni el podio antes de tiempo.
+    function backdrop(kind, item) {
+      if (!item) return;
+      var layer = effect('wx-photo');
+      layer.setAttribute('aria-hidden', 'true');
+      layer.appendChild(picture(kind, item));
+    }
+
+    function gallery(page, kind, items, style) {
+      if (!items.length) return;
+      var group = add(page, 'div', 'wx-gallery ' + style);
+      group.setAttribute('aria-hidden', 'true');
+      items.forEach(function (item, position) {
+        var tile = picture(kind, item);
+        tile.style.animationDelay = (position * 0.045) + 's';
+        group.appendChild(tile);
+      });
+    }
+
     function poolImage(position) {
       var image = node('span', 'wx-art');
       if (pool.length) {
@@ -887,6 +910,7 @@
     // ---------- Podio de canciones ----------
 
     function songPlate(page, slide) {
+      if (slide.place !== 1) backdrop('tracks', slide.song);
       var plate = add(page, 'div', 'wx-plate');
       rise(add(plate, 'p', 'wx-place', '#' + slide.place), 0);
       rise(add(plate, 'h2', 'wx-title', slide.song.title), 2);
@@ -1069,6 +1093,9 @@
         var front = sleeves.slice().reverse().filter(function (sleeve) { return !sleeve.moved; })[0] || sleeves[0];
         if (front !== heard) {
           heard = front;
+          var previous = frame.querySelector('.wx-photo');
+          if (previous) previous.remove();
+          backdrop('albums', front.album);
           playLookup(options.albumSong, front.album);
         }
         caption.textContent = '';
@@ -1214,6 +1241,7 @@
         clear();
         var gold = rank === 1;
         frame.classList.toggle('is-gold', gold);
+        backdrop('artists', artist);
         text(page, 'wx-kicker', gold ? 'Tu artista del año' : 'Carta ' + (total - position) + ' de ' + total, 0);
         var deck = add(page, 'div', 'wx-deck');
         if (gold) {
@@ -1314,6 +1342,7 @@
     function playlist(page, slide) {
       var name = PLAYLIST + data.year;
       text(page, 'wx-kicker', 'Llévate tu año puesto', 0);
+      backdrop('tracks', slide.items[0]);
       var fan = add(page, 'div', 'wx-fan');
       slide.items.slice(0, 5).forEach(function (song, position) {
         var cover = picture('tracks', song, 'is-' + position);
@@ -1743,12 +1772,14 @@
         minutes: Math.floor(data.listened_seconds / 60),
         genre: genre ? genre.name : ''
       };
+      backdrop('artists', numbers.artists[0]);
       var sheet = rise(add(page, 'div', 'wx-summary'), 0);
       var head = add(sheet, 'div', 'wx-summary-head');
       var logo = add(head, 'img', 'wx-summary-logo');
       logo.alt = 'Sonaris';
       logo.src = logoUrl;
       add(head, 'p', 'wx-summary-brand', 'SONARIS KV · WRAPPED ' + data.year);
+      gallery(sheet, 'artists', numbers.artists, 'is-lineup');
       var columns = add(sheet, 'div', 'wx-summary-columns');
       [['Top artistas', 'artists', numbers.artists], ['Top canciones', 'tracks', numbers.songs]]
         .forEach(function (column) {
@@ -1796,6 +1827,8 @@
       },
       intro: function (page) {
         text(page, 'wx-kicker', 'Sonaris presenta', 0);
+        var covers = data.top_tracks || [];
+        gallery(page, 'tracks', covers.length >= 6 ? covers.slice(3, 6) : covers.slice(0, 3), 'is-sleeves');
         var hello = add(page, 'h2', 'wx-hello');
         add(hello, 'span', '', 'Hola,');
         var name = add(hello, 'b', '');
@@ -1804,12 +1837,19 @@
           piece.style.animationDelay = (0.35 + Math.min(position, 16) * 0.055) + 's';
         });
         name.style.setProperty('--fit', fit(options.userName || '', 7));
-        text(page, 'wx-year', String(data.year), 6);
+        add(name, 'i', '', '.');
+        text(page, 'wx-welcome', 'Bienvenido al', 5);
+        var year = text(page, 'wx-year', '', 6);
+        add(year, 'span', '', 'WRAPPED ');
+        year.appendChild(document.createTextNode(String(data.year)));
         equalizer(page, 24);
-        text(page, 'wx-artist', 'Tu año ha sonado. Vamos a escucharlo otra vez.', 9);
+        var note = text(page, 'wx-artist', 'Ya hemos contado cada canción y cada minuto.\n¿Cómo crees que ha sonado tu año?', 9);
+        refit = function () { shrinkToFit(page, note); };
+        refit();
       },
       first: function (page, slide) {
         var song = slide.song;
+        backdrop('tracks', song);
         var when = new Date(song.started_at);
         text(page, 'wx-kicker', 'Todo empezó con esta', 0);
         var date = rise(add(page, 'p', 'wx-date'), 1);
@@ -1827,6 +1867,7 @@
           note: when.toLocaleDateString('es-ES', { day: 'numeric', month: 'long', year: 'numeric' }) });
       },
       minutes: function (page, slide) {
+        backdrop('tracks', (data.top_tracks || [])[6] || data.first_listen);
         var minutes = Math.floor(slide.seconds / 60);
         text(page, 'wx-kicker', 'Has escuchado', 0);
         countUp(giant(page, minutes), minutes, 3200);
@@ -1871,6 +1912,9 @@
         var list = add(page, 'div', 'wx-careers');
         age.artists.slice(0, 3).forEach(function (artist, position) {
           var row = rise(add(list, 'p', ''), 7 + position);
+          var portrait = picture('artists', artist, 'wx-portrait');
+          portrait.setAttribute('aria-hidden', 'true');
+          row.appendChild(portrait);
           add(row, 'strong', '', artist.name);
           add(row, 'span', '', 'empezó en ' + artist.debut +
             (artist.latest ? ' · último álbum en ' + artist.latest : ''));
@@ -1885,6 +1929,7 @@
       },
       genres: function (page, slide) {
         var genres = slide.genres;
+        backdrop('tracks', (data.top_tracks || [])[7]);
         text(page, 'wx-kicker', 'Has viajado por', 0);
         countUp(giant(page, genres.count), genres.count, 2200);
         text(page, 'wx-title is-medium', plural(genres.count, 'género distinto', 'géneros distintos'), 2);
@@ -1907,13 +1952,11 @@
         text(page, 'wx-kicker', 'Por tus oídos han pasado', 0);
         countUp(giant(page, slide.tracks), slide.tracks, 2800);
         text(page, 'wx-title is-medium', plural(slide.tracks, 'canción distinta', 'canciones distintas'), 2);
-        var mosaic = add(page, 'div', 'wx-mosaic');
-        mosaic.setAttribute('aria-hidden', 'true');
-        var tiles = Math.min(slide.tracks, 98);
-        for (var tile = 0; tile < tiles; tile += 1) {
-          var square = add(mosaic, 'span', 'is-' + (tile * 5 % 4));
-          square.style.animationDelay = (tile * 0.022) + 's';
-        }
+        var selection = (data.top_tracks || []).slice(0, 15);
+        // Mezclar las columnas visualmente sin cambiar el orden del ranking.
+        var wall = selection.filter(function (_, i) { return i % 2; }).concat(
+          selection.filter(function (_, i) { return !(i % 2); }));
+        gallery(page, 'tracks', wall, 'is-wall');
         share({ kicker: 'Por mis oídos han pasado', hero: number(slide.tracks),
           title: plural(slide.tracks, 'canción distinta', 'canciones distintas'),
           pill: number(slide.plays) + plural(slide.plays, ' reproducción', ' reproducciones') });
@@ -1924,6 +1967,7 @@
       second: second,
       winner: winner,
       topsongs: function (page, slide) {
+        backdrop('tracks', slide.items[0]);
         text(page, 'wx-kicker', 'La banda sonora de ' + data.year, 0);
         add(page, 'h2', 'wx-title is-medium', 'Tus canciones');
         rows(page, 'tracks', slide.items.slice(0, 5), false);
@@ -1938,6 +1982,7 @@
       playlist: playlist,
       crate: crate,
       topalbums: function (page, slide) {
+        backdrop('albums', slide.items[0]);
         text(page, 'wx-kicker', 'Discos que se quedaron contigo', 0);
         add(page, 'h2', 'wx-title is-medium', 'Tus álbumes');
         var shelf = add(page, 'div', 'wx-shelf');
@@ -1960,9 +2005,13 @@
       },
       artists: artistsStory,
       farewell: function (page) {
-        var rings = add(page, 'div', 'wx-rings');
-        rings.setAttribute('aria-hidden', 'true');
-        for (var ring = 0; ring < 4; ring += 1) add(rings, 'span', '').style.animationDelay = (ring * 0.7) + 's';
+        if (data.top_artists && data.top_artists.length) {
+          gallery(page, 'artists', data.top_artists.slice(0, 5), 'is-portraits');
+        } else {
+          var rings = add(page, 'div', 'wx-rings');
+          rings.setAttribute('aria-hidden', 'true');
+          for (var ring = 0; ring < 4; ring += 1) add(rings, 'span', '').style.animationDelay = (ring * 0.7) + 's';
+        }
         text(page, 'wx-title', 'Gracias por sonar con nosotros', 1);
         text(page, 'wx-artist', (options.userName ? options.userName + ', cada' : 'Cada') +
           ' canción que pusiste dejó aquí un poco de tu año.', 5);

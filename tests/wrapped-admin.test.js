@@ -18,12 +18,16 @@ test('only the latest wrapped can be closed, followed or undone', () => {
   ]);
 });
 
-test('years can be created ahead one by one, up to 3000', () => {
+test('years can be created ahead one by one, up to 9998', () => {
   const labels = (year) => {
     const editions = [{ year, closed: false, unlocked: false }];
     return Admin.actions(editions, editions[0]).map((a) => a.label);
   };
   assert.ok(labels(2027).includes('Crear Wrapped 2028'));
   assert.ok(labels(2999).includes('Crear Wrapped 3000'));
-  assert.ok(!labels(3000).includes('Crear Wrapped 3001'));
+  assert.ok(labels(3000).includes('Crear Wrapped 3001'));
+  assert.ok(labels(9997).includes('Crear Wrapped 9998'));
+  assert.ok(!labels(9998).includes('Crear Wrapped 9999'));
+  const last = { year: 9998, unlocked: true };
+  assert.ok(!Admin.actions([last], last).some(a => a.payload.action === 'finish'));
 });

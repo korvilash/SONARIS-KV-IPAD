@@ -5,7 +5,9 @@
 
   var FONT = '"Arial Black", "Roboto", Arial, sans-serif';
   var SIZES = { vertical: [1080, 1920], square: [1080, 1080] };
-  var ACCENT = '#d7ff5f';
+  var theme = root.SonarisWrappedTheme || require('./wrapped-theme.js');
+
+  function accent(year) { return 'rgb(' + theme(year).accent + ')'; }
   var SOFT = '#fff3dc';
 
   function number(value) {
@@ -102,10 +104,11 @@
     context.restore();
   }
 
-  function background(context, width, height) {
-    context.fillStyle = '#190b38';
+  function background(context, width, height, year) {
+    var palette = theme(year);
+    context.fillStyle = palette.middle;
     context.fillRect(0, 0, width, height);
-    [[width, 0, '255,85,88'], [0, height, '124,92,255'], [width * 0.9, height * 0.75, '132,71,248']]
+    [[width, 0, palette.primary], [0, height, palette.secondary], [width * 0.9, height * 0.75, palette.secondary]]
       .forEach(function (glow) {
         var fill = context.createRadialGradient(glow[0], glow[1], 0, glow[0], glow[1], width * 0.85);
         fill.addColorStop(0, 'rgba(' + glow[2] + ',0.55)');
@@ -135,7 +138,7 @@
     if (logo) cover(context, logo, x, y, size, false);
     var left = logo ? x + size + 28 : x;
     write(context, 'SONARIS KV', left, y + size * 0.48, Math.round(size * 0.38), '#ffffff', 600);
-    write(context, 'WRAPPED ' + year, left, y + size * 0.86, Math.round(size * 0.25), ACCENT, 600);
+    write(context, 'WRAPPED ' + year, left, y + size * 0.86, Math.round(size * 0.25), accent(year), 600);
   }
 
   // ---------- El resumen del año ----------
@@ -169,8 +172,8 @@
     });
   }
 
-  function figure(context, value, label, x, y, size, width) {
-    write(context, label, x, y, 34, ACCENT, width);
+  function figure(context, year, value, label, x, y, size, width) {
+    write(context, label, x, y, 34, accent(year), width);
     write(context, value, x, y + size * 1.06, size, '#ffffff', width);
   }
 
@@ -180,7 +183,7 @@
     canvas.width = size[0];
     canvas.height = size[1];
     var context = canvas.getContext('2d');
-    background(context, size[0], size[1]);
+    background(context, size[0], size[1], numbers.year);
     var list = entries(numbers);
     var artists = list.filter(function (entry) { return entry.kind === 'artists'; });
     var songs = list.filter(function (entry) { return entry.kind === 'tracks'; });
@@ -195,8 +198,8 @@
     }
     var base = square ? 920 : 1660;
     var big = square ? 90 : 130;
-    figure(context, number(numbers.minutes), 'MINUTOS ESCUCHADOS', 70, base, big, 440);
-    if (numbers.genre) figure(context, numbers.genre, 'GÉNERO TOP', 570, base, square ? 64 : 84, 440);
+    figure(context, numbers.year, number(numbers.minutes), 'MINUTOS ESCUCHADOS', 70, base, big, 440);
+    if (numbers.genre) figure(context, numbers.year, numbers.genre, 'GÉNERO TOP', 570, base, square ? 64 : 84, 440);
   }
 
   function resolveImages(list, urlOf) {
@@ -288,7 +291,7 @@
     }
     var single = images[0];
     var rest = images.slice(2);
-    if (spec.kicker) paragraph(String(spec.kicker).toUpperCase(), 44, ACCENT, 3, 36);
+    if (spec.kicker) paragraph(String(spec.kicker).toUpperCase(), 44, accent(spec.year), 3, 36);
     if (icon) {
       piece(470, function (y) {
         var colors = spec.colors || ['#7c5cff', '#241552'];
@@ -337,7 +340,7 @@
         }
       });
     }
-    if (spec.rank) paragraph(spec.rank, 130, ACCENT, 1, 0);
+    if (spec.rank) paragraph(spec.rank, 130, accent(spec.year), 1, 0);
     if (spec.hero) {
       piece(380, function (y) { write(context, spec.hero, middle, y + 320, 340, '#ffffff', 940, 'center'); });
     }
@@ -348,7 +351,7 @@
         context.font = '900 46px ' + FONT;
         var width = Math.min(940, context.measureText(spec.pill).width + 110);
         box(context, middle - width / 2, y + 10, width, 100, 50);
-        context.fillStyle = ACCENT;
+        context.fillStyle = accent(spec.year);
         context.fill();
         write(context, spec.pill, middle, y + 76, 46, '#120b1c', width - 60, 'center');
       });
@@ -403,7 +406,7 @@
     canvas.width = SIZES.vertical[0];
     canvas.height = SIZES.vertical[1];
     var context = canvas.getContext('2d');
-    background(context, 1080, 1920);
+    background(context, 1080, 1920, spec.year);
     brand(context, logo, spec.year, 70, 60, 110);
     var list = pieces(context, spec, images, icon);
     var total = list.reduce(function (sum, piece) { return sum + piece.height; }, 0);
