@@ -256,3 +256,20 @@ test('shared song and album rankings have a single heading and keep the original
     assert.ok(!labels.some(label => /banda sonora|mis canciones|mis álbumes|discos que/i.test(label)));
   }
 });
+
+test('sharing keeps the canvas export when the viewer cannot be captured', async () => {
+  const viewer = { querySelector() { throw new Error('Unsupported viewer'); } };
+  for (const shape of ['square', 'vertical']) {
+    const expected = { shape };
+    let calls = 0;
+    const result = await Card.fromViewer(viewer, shape, { year: 2026 }, () => {
+      calls += 1;
+      return Promise.resolve(expected);
+    });
+    assert.equal(result, expected);
+    assert.equal(calls, 1);
+  }
+  await assert.rejects(Card.fromViewer(viewer, 'vertical', {}, () => {
+    throw new Error('Export failed');
+  }), /Export failed/);
+});

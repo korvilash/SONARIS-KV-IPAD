@@ -257,14 +257,19 @@
   }
 
 
+  function rankingTitle(spec) {
+    var count = spec.rows.length;
+    var category = spec.ranking === 'albums' ? 'álbum' : 'canción';
+    if (count > 1) category = spec.ranking === 'albums' ? 'álbumes' : 'canciones';
+    return 'Top ' + count + ' ' + category;
+  }
+
   // Un único titular. El número se ajusta a las listas cortas.
   function ranking(context, spec, images) {
     var ink = accent(spec.year);
     var count = spec.rows.length;
-    var category = spec.ranking === 'albums' ? 'álbum' : 'canción';
-    if (count > 1) category = spec.ranking === 'albums' ? 'álbumes' : 'canciones';
     var top = 220 + (5 - count) * 94;
-    write(context, 'Top ' + count + ' ' + category, 66, top + 132, 144, '#fff', 948);
+    write(context, rankingTitle(spec), 66, top + 132, 144, '#fff', 948);
     spec.rows.forEach(function (row, i) {
       var y = top + 213 + i * 283;
       context.fillStyle = i ? 'rgba(9,6,20,.78)' : ink;
@@ -462,6 +467,136 @@
       });
   }
 
+  // La lámina utiliza la misma historia y la misma hoja de estilos que el visor.
+  // El navegador dibuja el HTML a resolución de impresión dentro de un SVG local.
+  function storySheet() {
+    var link = document.querySelector('link[href*="wrapped-show.css"]');
+    if (!link || !link.sheet) throw new Error('Estilos del Wrapped no disponibles');
+    var sheet = link.sheet;
+    return Array.prototype.map.call(sheet.cssRules, function (rule) {
+      // La lámina tiene tamaño fijo, independiente de la ventana y su orientación.
+      return rule.type === 1 ? rule.cssText : '';
+    }).join('\n');
+  }
+
+  // Solo se incrustan píxeles. Nunca se serializan enlaces de portadas del servidor.
+  function embeddedCover(url, logo) {
+    return loadImage(url).then(function (image) {
+      if (!image || !image.width || !image.height) return '';
+      var tile = document.createElement('canvas');
+      var scale = Math.min(1, 1080 / Math.max(image.width, image.height));
+      tile.width = Math.max(1, Math.round(image.width * scale));
+      tile.height = Math.max(1, Math.round(image.height * scale));
+      tile.getContext('2d').drawImage(image, 0, 0, tile.width, tile.height);
+      return logo ? tile.toDataURL('image/png') : tile.toDataURL('image/jpeg', 0.94);
+    }).catch(function () { return ''; });
+  }
+
+  function printStory(viewer, shape, spec) {
+    var square = shape === 'square';
+    var height = square ? 378 : 672;
+    var type = viewer.querySelector('.wx-frame').getAttribute('data-story');
+    var omit = '.wx-bars,.wx-volume,.wx-sheet,.wx-actions,button,.wx-wipe,.wx-flash,.wx-confetti,.wx-rays,.wx-card-shine,' +
+      '.is-playlist .wx-hint,.is-artists .wx-hint,.is-crate .wx-hint,.wx-card.is-back';
+    var cache = Object.create(null);
+    var pending = [];
+
+    function placeImage(address, className) {
+      var image = document.createElement('img');
+      image.className = className || '';
+      var pixels = Promise.resolve(address).then(function (url) {
+        if (!url) return '';
+        if (!cache[url]) cache[url] = embeddedCover(url, !!className);
+        return cache[url];
+      });
+      pending.push(pixels.then(function (data) {
+        if (data) image.src = data;
+        else image.remove();
+      }));
+      return image;
+    }
+
+    function copy(source) {
+      if (source.nodeType === 3) return document.createTextNode(source.data);
+      if (source.nodeType !== 1 || source.matches(omit)) return null;
+      if (source.tagName === 'IMG') return placeImage(source.src, source.className);
+      var target = source.cloneNode(false);
+      Array.prototype.forEach.call(source.childNodes, function (child) {
+        if (source.wrappedCover && child.tagName === 'IMG') return;
+        var item = copy(child);
+        if (item) target.appendChild(item);
+      });
+      if (source.wrappedCover) target.appendChild(placeImage(source.wrappedCover));
+      return target;
+    }
+
+    var poster = copy(viewer);
+    poster.className = 'wx is-still';
+    var page = poster.querySelector('.wx-page');
+    page.style.removeProperty('--u');
+    var brand = poster.querySelector('.wx-brand em');
+    brand.textContent = 'WRAPPED ' + spec.year;
+    if (type === 'summary') poster.querySelector('.wx-top').remove();
+    var counter = page.querySelector('.wx-giant, .wx-dial strong');
+    if (counter && spec.hero != null) counter.textContent = spec.hero;
+    if (spec.ranking) {
+      page.querySelector('.wx-kicker').remove();
+      page.querySelector('.wx-title').textContent = rankingTitle(spec);
+    }
+    var styles = document.createElement('style');
+    styles.textContent = storySheet() +
+      '.wx{position:relative;width:378px;height:' + height + 'px;color:white;text-align:left;}' +
+      '.wx .wx-frame{padding:0;width:100%;height:100%;border-radius:0;}' +
+      '.wx .wx-brand{display:flex;align-items:center;justify-content:space-between;width:100%;}' +
+      '.wx .wx-top{padding:16px 0 12px}.wx .wx-brand em{color:rgb(var(--accent-wx));}' +
+      '.wx .wx-page{overflow:hidden;justify-content:center}.wx .wx-page ol{margin:0;}' +
+      '.wx .wx-page.is-summary{padding:10px}.wx .wx-card-holder{transform:none!important}';
+    poster.insertBefore(styles, poster.firstChild);
+    var timer;
+    var limit = new Promise(function (resolve) { timer = root.setTimeout(resolve, 6000); });
+    return Promise.race([Promise.all(pending), limit]).then(function () {
+      root.clearTimeout(timer);
+      Array.prototype.forEach.call(poster.querySelectorAll('img:not([src])'), function (image) { image.remove(); });
+      // Ajustar las líneas largas en una copia aislada sin mover la historia activa.
+      var host = document.createElement('div');
+      host.style.cssText = 'position:fixed;left:-2000px;top:0;visibility:hidden;pointer-events:none';
+      host.attachShadow({ mode: 'closed' }).appendChild(poster);
+      document.body.appendChild(host);
+      try {
+        var unit = square ? 3.2 : 3.78;
+        for (var step = 0; step < 8; step += 1) {
+          poster.style.setProperty('--u', unit + 'px');
+          if (page.scrollHeight <= page.clientHeight + 1) break;
+          unit *= 0.94;
+        }
+      } finally {
+        host.remove();
+      }
+      var xml = new XMLSerializer().serializeToString(poster);
+      var svg = '<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="' + SIZES[shape][1] +
+        '" viewBox="0 0 378 ' + height + '"><foreignObject width="378" height="' + height + '">' +
+        xml + '</foreignObject></svg>';
+      return loadImage('data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg));
+    }).then(function (image) {
+      if (!image) throw new Error('No se pudo dibujar la historia');
+      var canvas = document.createElement('canvas');
+      canvas.width = 1080;
+      canvas.height = SIZES[shape][1];
+      var context = canvas.getContext('2d');
+      context.drawImage(image, 0, 0);
+      if (!context.getImageData(540, 10, 1, 1).data[3]) throw new Error('Imagen vacía');
+      return canvas;
+    });
+  }
+
+  // Si el motor no permite exportar HTML, conservar la alternativa de Canvas.
+  function fromViewer(viewer, shape, spec, fallback) {
+    return Promise.resolve().then(function () {
+      return printStory(viewer, shape, spec);
+    }).catch(fallback);
+  }
+
+
   function bridge() {
     return root.SonarisAndroid && root.SonarisAndroid.bridge;
   }
@@ -515,7 +650,7 @@
     return Promise.resolve();
   }
 
-  root.SonarisWrappedCard = { entries: entries, paint: paint, render: render, paintStory: paintStory,
+  root.SonarisWrappedCard = { fromViewer: fromViewer, entries: entries, paint: paint, render: render, paintStory: paintStory,
     renderStory: renderStory, canShare: canShare, share: share, download: download };
   if (typeof module !== 'undefined' && module.exports) module.exports = root.SonarisWrappedCard;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

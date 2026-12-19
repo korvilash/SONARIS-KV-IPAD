@@ -435,7 +435,9 @@
     function picture(kind, item, className) {
       var holder = node('span', 'wx-art ' + (className || ''));
       add(holder, 'i', '', Array.from(String(nameOf(kind, item) || '?'))[0].toUpperCase());
-      urlOf(kind, item).then(function (url) {
+      // Compartir también puede pulsarse antes de recibir la URL de la portada.
+      holder.wrappedCover = urlOf(kind, item);
+      holder.wrappedCover.then(function (url) {
         if (!url) return;
         var image = node('img', '');
         image.alt = '';
@@ -1350,7 +1352,9 @@
           copy.getContext('2d').drawImage(story.animal, 0, 0);
           return Promise.resolve(copy);
         }
-        return root.SonarisWrappedCard.renderStory(story, urlOf, logoUrl, null);
+        return root.SonarisWrappedCard.fromViewer(overlay, 'vertical', story, function () {
+          return root.SonarisWrappedCard.renderStory(story, urlOf, logoUrl, null);
+        });
       }, 'vertical', name);
     }
 
@@ -1397,7 +1401,11 @@
         var shapes = add(page, 'div', 'wx-actions');
         [['vertical', 'Imagen vertical', 'is-main'], ['square', 'Imagen cuadrada', '']].forEach(function (choice) {
           action(shapes, choice[1], function () {
-            preview(function () { return Card.render(numbers, urlOf, choice[0], logoUrl); }, choice[0],
+            preview(function () {
+              return Card.fromViewer(overlay, choice[0], numbers, function () {
+                return Card.render(numbers, urlOf, choice[0], logoUrl);
+              });
+            }, choice[0],
               'sonaris-wrapped-' + data.year + (choice[0] === 'square' ? '-cuadrada' : '') + '.png');
           }, choice[2]);
         });
