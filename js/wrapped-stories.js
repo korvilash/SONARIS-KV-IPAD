@@ -1114,159 +1114,79 @@
 
     // ---------- Cofre y estado musical ----------
 
-    // Dibujo propio: cofre de nogal con herrajes de latón, tapa abovedada, terciopelo y tesoro.
+    // El disco sale entre la tapa y el frontal, que oculta su borde inferior.
     function chestArt() {
-      var gradient = function (id, stops, across) {
-        return '<linearGradient id="' + id + '" x1="0" y1="0" x2="' + (across ? 1 : 0) + '" y2="' + (across ? 0 : 1) + '">' +
-          stops.map(function (stop) { return '<stop offset="' + stop[0] + '" stop-color="' + stop[1] + '"/>'; }).join('') +
-          '</linearGradient>';
-      };
-      var radial = function (id, stops, at) {
-        return '<radialGradient id="' + id + '"' + (at || '') + '>' +
-          stops.map(function (stop) {
-            return '<stop offset="' + stop[0] + '" stop-color="' + stop[1] + '" stop-opacity="' +
-              (stop[2] === undefined ? 1 : stop[2]) + '"/>';
-          }).join('') + '</radialGradient>';
-      };
-      var path = function (d, fill, extra) { return '<path d="' + d + '" fill="' + fill + '" ' + (extra || '') + '/>'; };
-      var brass = 'stroke="#4a2c05" stroke-width="1.4"';
-      var grain = function (top, bottom) {
-        var lines = '';
-        for (var line = 0; line < 22; line += 1) {
-          lines += 'M' + (36 + line * 53 % 128) + ' ' + (top + line * 37 % (bottom - top)) + 'q' + (9 + line % 5 * 3) + ' ' +
-            (line % 2 ? 2.4 : -2.4) + ' ' + (22 + line % 7 * 6) + ' 0';
-        }
-        return path(lines, 'none', 'stroke="#1d0b03" stroke-width="1" opacity=".5"');
-      };
-      var rivet = function (x, y) {
-        return '<circle cx="' + x + '" cy="' + (y + 0.8) + '" r="3.2" fill="#2a1602" opacity=".7"/>' +
-          '<circle cx="' + x + '" cy="' + y + '" r="2.9" fill="url(#wxcStud)"/>';
-      };
-      var band = function (x, y, height) {
-        var studs = '';
-        for (var at = y + 7; at < y + height - 3; at += 17) studs += rivet(x + 8, at);
-        return '<rect x="' + x + '" y="' + y + '" width="16" height="' + height + '" fill="url(#wxcBrass)" ' + brass + '/>' +
-          path('M' + (x + 3) + ' ' + y + 'v' + height, 'none', 'stroke="#fff6c8" stroke-width="1.4" opacity=".7"') + studs;
-      };
-      var coin = function (x, y, turn) {
-        return '<g transform="rotate(' + turn + ' ' + x + ' ' + y + ')">' +
-          '<ellipse cx="' + x + '" cy="' + (y + 2.2) + '" rx="10" ry="5.6" fill="#7a4d06"/>' +
-          '<ellipse cx="' + x + '" cy="' + y + '" rx="10" ry="5.6" fill="url(#wxcCoin)" stroke="#8a5a08" stroke-width=".8"/>' +
-          '<ellipse cx="' + x + '" cy="' + y + '" rx="6.4" ry="3.3" fill="none" stroke="#a86d0c" stroke-width=".8"/></g>';
-      };
-      var coins = '';
-      for (var i = 0; i < 40; i += 1) {
-        var x = 52 + i * 41 % 136;
-        var heap = Math.max(6, Math.round(24 - Math.abs(x - 120) / 4));
-        coins += coin(x, 104 - i * 17 % heap - i % 3 * 2, i * 23 % 40 - 20);
+      function finish(id, colors) {
+        return '<linearGradient id="wx-' + id + '" x2="0" y2="1">' + colors.map(function (color, i) {
+          return '<stop offset="' + i / (colors.length - 1) + '" stop-color="' + color + '"/>';
+        }).join('') + '</linearGradient>';
       }
-      var gem = function (x, y, size, color) {
-        return path('M' + (x - size) + ' ' + y + 'l' + size * 0.45 + ' ' + -size * 0.7 + 'h' + size * 1.1 + 'l' + size * 0.45 +
-          ' ' + size * 0.7 + 'l' + -size + ' ' + size * 1.1 + 'Z', color, 'stroke="#fff" stroke-width=".9"') +
-          path('M' + (x - size) + ' ' + y + 'h' + size * 2 + 'M' + (x - size * 0.55) + ' ' + (y - size * 0.7) + 'L' + x + ' ' +
-            (y + size * 1.1) + 'L' + (x + size * 0.55) + ' ' + (y - size * 0.7), 'none',
-            'stroke="#fff" stroke-width=".7" opacity=".75"');
-      };
-      // Voluta de filigrana; `side` -1 la refleja.
-      var scroll = function (x, y, side) {
-        var d = 'M' + x + ' ' + y + 'c' + 14 * side + ' -2 ' + 18 * side + ' 8 ' + 10 * side + ' 12c' + -7 * side + ' 3 ' +
-          -11 * side + ' -5 ' + -4 * side + ' -7M' + x + ' ' + y + 'c' + 10 * side + ' -12 ' + 24 * side + ' -9 ' +
-          26 * side + ' 0';
-        return path(d, 'none', 'stroke="#3a2002" stroke-width="3.4" stroke-linecap="round"') +
-          path(d, 'none', 'stroke="url(#wxcRail)" stroke-width="1.8" stroke-linecap="round"');
-      };
-      var jewel = function (x, y, r, color) {
-        return '<circle cx="' + x + '" cy="' + y + '" r="' + (r + 2) + '" fill="url(#wxcStud)" stroke="#4a2c05"/>' +
-          '<circle cx="' + x + '" cy="' + y + '" r="' + r + '" fill="' + color + '"/>' +
-          '<circle cx="' + (x - r * 0.35) + '" cy="' + (y - r * 0.35) + '" r="' + r * 0.32 + '" fill="#fff" opacity=".9"/>';
-      };
-      var note = function (x, y, color) {
-        var stem = 'M' + (x + 4.6) + ' ' + y + 'v-15q7 1 9 8';
-        return path(stem, 'none', 'stroke="#4a2c05" stroke-width="4.4" stroke-linecap="round"') +
-          path(stem, 'none', 'stroke="' + color + '" stroke-width="2.4" stroke-linecap="round"') +
-          '<ellipse cx="' + x + '" cy="' + (y + 1) + '" rx="5.4" ry="4" fill="' + color + '" stroke="#4a2c05"/>';
-      };
-      var crown = path('M88 80l-4-30 13 12 9-20 9 20 13-12-4 30Z', 'url(#wxcBrass)', 'stroke="#4a2c05" stroke-width="1.6"') +
-        '<rect x="87" y="76" width="38" height="9" rx="3" fill="url(#wxcRail)" ' + brass + '/>' +
-        jewel(84, 49, 2.4, '#ff4f78') + jewel(106, 40, 2.8, '#4fe0ff') + jewel(128, 49, 2.4, '#ff4f78') +
-        jewel(106, 80.5, 2.2, '#7ee04a');
-      var record = '<circle cx="170" cy="70" r="25" fill="url(#wxcCoin)" stroke="#7a4d06" stroke-width="1.6"/>' +
-        '<circle cx="170" cy="70" r="19" fill="none" stroke="#a86d0c"/><circle cx="170" cy="70" r="14" fill="none" stroke="#a86d0c"/>' +
-        '<circle cx="170" cy="70" r="8" fill="#a4245c" stroke="#4a2c05"/><circle cx="170" cy="70" r="2" fill="#fff6cf"/>' +
-        path('M153 60q6-12 18-13', 'none', 'stroke="#fff" stroke-width="2.4" stroke-linecap="round" opacity=".8"');
-      var spill = coin(44, 104, -18) + coin(58, 106, 12) + coin(184, 105, -8) + coin(197, 103, 22) +
-        coin(18, 182, -14) + coin(30, 186, 10) + coin(24, 177, 4) + coin(12, 189, 20) + coin(214, 184, -20) +
-        coin(228, 188, 8) + coin(221, 178, 16) + jewel(40, 188, 3.6, '#e8397f') + jewel(204, 190, 3.2, '#38d6ef');
-      var pearls = '';
-      for (var p = 0; p < 17; p += 1) {
-        pearls += '<circle cx="' + (150 + p * 3.4) + '" cy="' + (92 + Math.round(Math.sin(p / 5.2) * 24)) +
-          '" r="2.3" fill="url(#wxcPearl)"/>';
+      function mirror(side) {
+        return side + '<g transform="translate(320 0) scale(-1 1)">' + side + '</g>';
       }
-
-      return '<svg viewBox="0 0 240 200" aria-hidden="true"><defs>' +
-        gradient('wxcWood', [[0, '#8a4a20'], [0.45, '#6b3414'], [1, '#331505']]) +
-        gradient('wxcSide', [[0, '#5a2b10'], [1, '#1f0c02']]) +
-        gradient('wxcDome', [[0, '#3a1806'], [0.28, '#a9622c'], [0.55, '#71391a'], [1, '#2c1204']]) +
-        gradient('wxcBrass', [[0, '#7a5010'], [0.3, '#fbe39a'], [0.55, '#c8962c'], [1, '#6a420a']], true) +
-        gradient('wxcRail', [[0, '#ffeeb0'], [0.45, '#d4a237'], [1, '#6d450b']]) +
-        gradient('wxcVelvet', [[0, '#2c0414'], [1, '#8a1442']]) +
-        radial('wxcStud', [[0, '#fff8d8'], [0.5, '#d7a63c'], [1, '#5f3b06']], ' cx=".35" cy=".3" r=".8"') +
-        radial('wxcCoin', [[0, '#fffbe0'], [0.45, '#f4c445'], [1, '#a86d0c']], ' cx=".35" cy=".3" r=".9"') +
-        radial('wxcPearl', [[0, '#fff'], [1, '#b9a9c9']], ' cx=".35" cy=".3" r=".8"') +
-        gradient('wxcBeam', [[0, '#ffe9a000'], [1, '#fff3c4cc']]) +
-        radial('wxcGlow', [[0, '#fffbe6'], [0.5, '#ffd666', 0.75], [1, '#ffd666', 0]]) +
-        '</defs>' +
-        '<ellipse cx="122" cy="188" rx="108" ry="10" fill="#000" opacity=".55"/>' +
-        // Tapa abierta, vista por dentro.
-        '<g class="wx-lid-open">' +
-        path('M34 104L26 40Q28 12 62 12H178Q212 12 214 40L206 104Z', 'url(#wxcDome)', 'stroke="url(#wxcRail)" stroke-width="7"') +
-        path('M47 102L40 45Q43 25 68 25H172Q197 25 200 45L193 102Z', 'url(#wxcVelvet)', 'stroke="#2a1602" stroke-width="2"') +
-        path('M72 28L68 100M104 26V100M136 26V100M168 28l4 72', 'none', 'stroke="#b8316a" stroke-width="2" opacity=".55"') +
-        rivet(52, 30) + rivet(188, 30) + rivet(120, 18) +
-        '<circle cx="120" cy="48" r="17" fill="none" stroke="url(#wxcRail)" stroke-width="2.4"/>' +
-        note(115, 56, '#f4c445') + scroll(99, 46, -1) + scroll(141, 46, 1) + '</g>' +
-        '<g class="wx-treasure"><ellipse cx="120" cy="92" rx="104" ry="44" fill="url(#wxcGlow)"/>' +
-        path('M52 100L8 0H232L188 100Z', 'url(#wxcBeam)', 'opacity=".7"') + record + crown + coins +
-        gem(76, 84, 11, '#38d6ef') + gem(150, 78, 13, '#e8397f') + gem(116, 76, 9, '#7ee04a') + gem(178, 92, 7, '#9b6bff') +
-        pearls + note(52, 52, '#ffd666') + note(196, 34, '#ff8ac8') + note(78, 22, '#6ef0ff') + '</g>' +
-        // Cuerpo: frente de tres tablas y un costado en sombra.
-        path('M206 104l18-10v66l-18 18Z', 'url(#wxcSide)', 'stroke="#1a0901" stroke-width="2"') +
-        path('M34 104H206V172Q206 178 200 178H40Q34 178 34 172Z', 'url(#wxcWood)', 'stroke="#1a0901" stroke-width="2"') +
-        grain(110, 170) +
-        path('M34 128H206M34 152H206M206 128l18-11M206 152l18-13', 'none', 'stroke="#180801" stroke-width="2.4"') +
-        path('M34 130H206M34 154H206', 'none', 'stroke="#c58046" stroke-width="1" opacity=".5"') +
-        '<rect x="30" y="170" width="180" height="11" rx="3" fill="url(#wxcRail)" ' + brass + '/>' +
-        path('M210 171l16-15v8l-16 16Z', '#7a5010') +
-        '<rect x="34" y="181" width="18" height="8" rx="3" fill="url(#wxcRail)"/>' +
-        '<rect x="188" y="181" width="18" height="8" rx="3" fill="url(#wxcRail)"/>' +
-        '<rect x="30" y="100" width="180" height="11" rx="3" fill="url(#wxcRail)" ' + brass + '/>' +
-        path('M210 101l16-9v9l-16 10Z', '#7a5010') +
-        band(48, 110, 62) + band(176, 110, 62) +
-        scroll(94, 118, -1) + scroll(146, 118, 1) + scroll(94, 158, -1) + scroll(146, 158, 1) +
-        jewel(86, 175.5, 2.6, '#38d6ef') + jewel(120, 175.5, 3, '#e8397f') + jewel(154, 175.5, 2.6, '#38d6ef') +
-        path('M34 112h14v6h-8v10h-6ZM206 112h-14v6h8v10h6ZM34 170h14v-6h-8v-10h-6ZM206 170h-14v-6h8v-10h6Z',
-          'url(#wxcRail)', brass) +
-        // Tapa cerrada: medio barril de tablas.
+      function speaker(x) {
+        return '<g transform="translate(' + x + ' 182)">' +
+          '<circle r="28" fill="url(#wx-gold)" stroke-width="3"/>' +
+          '<circle r="23" stroke-width="2" fill="url(#wx-cone)"/>' +
+          '<circle r="17" stroke="#18122f" stroke-width="2" fill="none"/>' +
+          '<path d="M-19-3Q-17-15-6-18M6 18Q16 15 19 3" stroke="#ac8bff" stroke-width="2" fill="none"/>' +
+          '<circle r="10" stroke-width="3" fill="url(#wx-plum)"/>' +
+          '<path d="M-5-3Q-3-7 2-6" fill="none" stroke="#fff" stroke-width="2"/></g>';
+      }
+      function sparkle(x, y, size) {
+        return '<path transform="translate(' + x + ' ' + y + ') scale(' + size + ')" stroke="none" ' +
+          'fill="#fff8b6" d="M0-15Q1-1 12 0Q1 1 0 15Q-1 1-12 0Q-1-1 0-15"/>';
+      }
+      return '<svg viewBox="0 0 320 268" aria-hidden="true"><defs>' +
+        finish('gold', ['#fff8c4', '#ffce55', '#ff9e28', '#cb5817', '#ffbc40']) +
+        finish('plum', ['#f2ceff', '#bd89ff', '#8944ff', '#5924c9', '#351577']) +
+        finish('cone', ['#0c0921', '#23163f', '#594386']) +
+        finish('lime', ['#ffffbd', '#dbff44', '#87dc22']) +
+        '</defs><g fill="#19132e" stroke="#120b25" stroke-width="5" stroke-linecap="round" stroke-linejoin="round">' +
+        '<ellipse cx="160" cy="236" rx="129" ry="9" stroke="none" fill="#100c20" opacity=".46"/>' +
+        '<path d="M37 145L54 116H266L283 145Z" fill="url(#wx-lime)"/>' +
         '<g class="wx-lid">' +
-        path('M206 102V70Q204 42 180 34l16-8q26 8 28 38v30Z', 'url(#wxcSide)', 'stroke="#1a0901" stroke-width="2"') +
-        path('M34 102V74Q34 34 76 34H164Q206 34 206 74V102Z', 'url(#wxcDome)', 'stroke="#1a0901" stroke-width="2"') +
-        grain(44, 92) +
-        path('M37 62H203M35 80H205M48 46H192', 'none', 'stroke="#180801" stroke-width="2.2"') +
-        path('M76 34l16-8h104l-16 8Z', '#8a4a20', 'stroke="#1a0901" stroke-width="1.4"') +
-        band(48, 38, 58) + band(176, 38, 58) +
-        '<rect x="30" y="91" width="180" height="12" rx="3" fill="url(#wxcRail)" ' + brass + '/>' +
-        scroll(99, 66, -1) + scroll(141, 66, 1) +
-        '<circle cx="120" cy="64" r="20" fill="url(#wxcBrass)" stroke="#4a2c05" stroke-width="1.8"/>' +
-        '<circle cx="120" cy="64" r="15" fill="url(#wxcVelvet)" stroke="#4a2c05"/>' + note(115, 72, '#ffd666') +
-        jewel(120, 41, 3.4, '#38d6ef') + jewel(64, 96.5, 2.8, '#e8397f') + jewel(176, 96.5, 2.8, '#e8397f') + '</g>' +
-        '<path class="wx-seam" d="M34 103H206" stroke="#fff6cf" stroke-width="4" stroke-linecap="round"/>' +
-        '<g class="wx-lock">' +
-        path('M100 92h40v30q0 12-20 18-20-6-20-18Z', 'url(#wxcBrass)', 'stroke="#4a2c05" stroke-width="2"') +
-        path('M105 97h30v24q0 8-15 13-15-5-15-13Z', 'none', 'stroke="#7a5010" stroke-width="1.2"') +
-        '<circle cx="120" cy="108" r="5.6" fill="#190901"/>' + path('M117 110h6l2.4 13h-10.8Z', '#190901') +
-        rivet(106, 98) + rivet(134, 98) + '</g>' +
-        '<g class="wx-treasure">' + spill + '</g></svg>';
+        '<path d="M36 145V123Q36 72 81 72H239Q284 72 284 123V145Z" fill="url(#wx-plum)"/>' +
+        '<path d="M44 111Q51 79 82 79H238Q267 79 275 111" fill="none" stroke="#fff1fd" stroke-width="3"/>' +
+        '<path d="M41 122H279M47 98H273" stroke="#3b166a" stroke-width="2" opacity=".55"/>' +
+        mirror('<path d="M45 134V118Q45 89 73 72H98Q69 89 69 118V134Z" fill="url(#wx-gold)" stroke-width="4"/>' +
+          '<path d="M50 122Q49 93 77 76H85" fill="none" stroke="#fff4af" stroke-width="3"/>' +
+          '<circle cx="58" cy="115" r="4" fill="#ffdb6a" stroke-width="2"/>' +
+          '<path d="M83 106h5m5-5v10m6-14v18m6-13v8m6-4h5" stroke="#fff5ac" stroke-width="3"/>') +
+        '<rect x="121" y="84" width="78" height="41" rx="19" fill="url(#wx-gold)" stroke-width="3"/>' +
+        '<rect x="126" y="89" width="68" height="31" rx="15" stroke="none"/>' +
+        '<path d="M134 105h8l5-8 7 15 8-18 7 16 4-5h12" stroke="#d7ff41" stroke-width="3.8" fill="none"/>' +
+        '<rect x="31" y="130" width="258" height="17" rx="6" fill="url(#wx-gold)"/>' +
+        '<path d="M41 135H279" stroke="#fff5b9" stroke-width="2"/></g>' +
+        '<g class="wx-vinyl">' +
+        '<circle cx="160" cy="85" r="68" fill="#12101f" stroke="#dcff50" stroke-width="4"/>' +
+        '<g fill="none" stroke="#574580" stroke-width="1.5">' +
+        '<circle cx="160" cy="85" r="59"/><circle cx="160" cy="85" r="54"/>' +
+        '<circle cx="160" cy="85" r="49"/><circle cx="160" cy="85" r="44"/><circle cx="160" cy="85" r="39"/></g>' +
+        '<path d="M160 85L97 73Q102 51 130 29ZM160 85L223 97Q218 119 190 141Z" fill="#c1afff" opacity=".35" stroke="none"/>' +
+        '<path d="M104 71Q111 46 136 34M216 99Q209 124 184 136" fill="none" stroke="#eee5ff" stroke-width="4"/>' +
+        '<circle cx="160" cy="85" r="29" fill="url(#wx-lime)"/><circle cx="160" cy="85" r="5" stroke="none"/>' +
+        '<path d="M146 78Q160 62 174 78M155 103h10" stroke-width="3" fill="none"/></g>' +
+        '<path d="M37 146H283V210Q283 228 264 228H56Q37 228 37 210Z" fill="url(#wx-plum)"/>' +
+        '<path d="M41 154H279V163H41Z" stroke="none" fill="#5129ab"/>' +
+        mirror('<rect x="45" y="223" width="31" height="12" rx="4" fill="url(#wx-gold)" stroke-width="4"/>' +
+          '<rect x="44" y="148" width="19" height="71" fill="url(#wx-gold)" stroke-width="3"/>' +
+          '<path d="M49 155v51" stroke="#fff6ae" stroke-width="2"/>' +
+          '<circle cx="54" cy="161" r="3" stroke="none"/><circle cx="54" cy="201" r="3" stroke="none"/>') +
+        '<rect x="35" y="211" width="250" height="17" rx="7" fill="url(#wx-gold)"/>' +
+        '<path d="M43 216H277" stroke="#fff2a1" stroke-width="2"/>' +
+        speaker(96) + speaker(224) +
+        '<rect x="133" y="155" width="54" height="46" rx="8" stroke-width="3"/>' +
+        '<path d="M141 185v-8m6 8v-15m6 15v-22m7 22v-13m7 13v-17m6 17v-8m6 8v-11" stroke="#ccff42" stroke-width="3"/>' +
+        '<path d="M141 193h38" stroke="#996aff" stroke-width="3"/>' +
+        '<g class="wx-lock"><path d="M128 130L160 118L192 130V164Q192 188 160 199Q128 188 128 164Z" fill="url(#wx-gold)"/>' +
+        '<path d="M135 135L160 126L185 135V164Q185 181 160 191Q135 181 135 164Z" fill="url(#wx-lime)" stroke-width="3"/>' +
+        '<path d="M142 143L160 136L178 143" stroke="#ffffcb" fill="none" stroke-width="3"/>' +
+        '<circle cx="160" cy="155" r="9" stroke="none"/><path d="M157 158h6l4 17h-14Z" stroke="none"/></g>' +
+        sparkle(22, 81, .9) + sparkle(42, 55, .46) + sparkle(280, 46, 1.15) + sparkle(300, 91, .55) +
+        '</g></svg>';
     }
+
 
     // Tres cifras que respaldan el estado: la que lo define y dos de contexto.
     function stats(status) {
@@ -1399,31 +1319,14 @@
       var kicker = text(page, 'wx-kicker', 'Tu estado musical está aquí dentro', 0);
       var chest = add(page, 'div', 'wx-chest');
       chest.setAttribute('aria-hidden', 'true');
-      add(chest, 'span', 'wx-chest-aura');
-      add(chest, 'span', 'wx-chest-rays');
-      var art = add(chest, 'span', 'wx-chest-art');
-      art.innerHTML = chestArt();
-      for (var spark = 0; spark < 14; spark += 1) {
-        var mote = add(chest, 'span', 'wx-spark');
-        var angle = spark * 2.4;
-        mote.style.setProperty('--x', (Math.cos(angle) * (24 + spark * 7 % 20)).toFixed(1));
-        mote.style.setProperty('--y', (-Math.abs(Math.sin(angle)) * (22 + spark * 11 % 26) - 6).toFixed(1));
-        mote.style.animationDelay = (spark % 7) * 0.13 + 's';
-      }
+      chest.innerHTML = chestArt();
       var phase = function (name) { return function () { chest.classList.add(name); }; };
-      sequence(page, 'Abrir el cofre', [[600, phase('is-shaking')], [1900, phase('is-unlocked')],
-        [2500, function () {
-          chest.classList.remove('is-shaking');
-          chest.classList.add('is-open');
-          if (!still) effect('wx-flash is-soft');
-        }]], { at: 4300, run: function () {
-        chest.classList.remove('is-shaking');
-        ['is-open', 'is-unlocked', 'is-gone'].forEach(function (name) { chest.classList.add(name); });
+      sequence(page, 'Abrir el cofre', [[850, phase('is-unlocked')], [1300, phase('is-open')],
+        [2720, phase('is-leaving')]], { at: 3080, run: function () {
         kicker.textContent = state.name;
         page.classList.add('is-animal');
         card = animalCard(status, state);
         page.insertBefore(card, chest);
-        confetti(40);
         if (ready) finishPicture();
       } });
     }
@@ -1753,8 +1656,8 @@
           for (var ring = 0; ring < 4; ring += 1) add(rings, 'span', '').style.animationDelay = (ring * 0.7) + 's';
         }
         text(page, 'wx-title', 'Gracias por sonar con nosotros', 1);
-        text(page, 'wx-artist', (options.userName ? options.userName + ', cada' : 'Cada') +
-          ' canción que pusiste dejó aquí un poco de tu año.', 5);
+        text(page, 'wx-artist', (options.userName ? options.userName + ', cuando' : 'Cuando') +
+          ' quieras volver a ' + data.year + ', solo tienes que darle al play.', 5);
         text(page, 'wx-artist', 'Nos vemos en la próxima canción.', 10);
         equalizer(page, 24).classList.add('is-calm');
         text(page, 'wx-year is-small', 'SONARIS', 13);
