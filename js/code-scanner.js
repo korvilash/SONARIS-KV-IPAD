@@ -51,11 +51,29 @@
   }
 
   function camera(page, video, accept) {
-    var stopped = false, timer, stream;
+    var stopped = false, timer, stream, worker, pending = false;
+    try {
+      worker = new Worker(document.getElementById('wave-reader').src);
+      worker.onmessage = function (event) {
+        pending = false;
+        if (stopped || !page.current()) return;
+        if (event.data) accept(null, event.data);
+        else timer = setTimeout(frame, 155);
+      };
+      worker.onerror = function () {
+        if (worker) worker.terminate();
+        worker = null;
+        if (!stopped && pending) {
+          clearTimeout(timer);
+          timer = setTimeout(frame, 155);
+        }
+      };
+    } catch (error) { worker = null; }
     var canvas = document.createElement('canvas');
     var ctx = canvas.getContext('2d', { willReadFrequently: true });
     function stop() {
       stopped = true;
+      if (worker) worker.terminate();
       clearTimeout(timer);
       release(stream);
       video.pause();
@@ -79,8 +97,16 @@
             canvas.height = h;
           }
           ctx.drawImage(video, 0, 0, w, h);
-          var hit = root.jsQR(ctx.getImageData(0, 0, w, h).data, w, h, { inversionAttempts: 'dontInvert' });
+          var pixels = ctx.getImageData(0, 0, w, h);
+          var hit = root.jsQR(pixels.data, w, h, { inversionAttempts: 'dontInvert' });
           if (hit) return accept(hit.data);
+          if (worker) {
+            pending = true;
+            worker.postMessage(pixels, [pixels.data.buffer]);
+            return;
+          }
+          var id = code.waves.decode(pixels);
+          if (id) return accept(null, id);
         }
         timer = setTimeout(frame, 155);
       } catch (error) { failed(); }
@@ -88,7 +114,7 @@
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return failed();
     video.hidden = false;
     video.setAttribute('data-camera', 'active');
-    page.status.textContent = 'Apunta al código Sonaris.';
+    page.status.textContent = 'Apunta a las ondas o al QR de Sonaris.';
     var capture;
     try {
       capture = navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' } } });
@@ -132,13 +158,16 @@
         if (e.key === 'Enter') accept(field.value);
       });
       field.addEventListener('focus', function () { if (page.stop) page.stop(); });
-      function accept(value) {
+      function accept(value, waveId) {
         if (!page.current() || submit.disabled) return;
         page.stop();
         submit.disabled = retry.disabled = true;
         page.status.textContent = 'Buscando en tu biblioteca…';
-        code.read(page.api, value).then(function (result) {
-          if (!page.current()) return;
+        var reference = waveId ? code.waves.resolve(waveId) : Promise.resolve(value);
+        reference.then(function (link) {
+          if (page.current()) return code.read(page.api, link);
+        }).then(function (result) {
+          if (!page.current() || !result) return;
           var item = result.item;
           if (result.kind === 's') {
             body.textContent = '';

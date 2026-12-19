@@ -13,9 +13,9 @@
     });
   }
 
-  function paint(canvas, text, kind, item, portrait, cover, logo) {
+  function paint(canvas, text, kind, item, portrait, cover, logo, waveId) {
     var w = canvas.width = portrait ? 1080 : 1920;
-    var h = canvas.height = portrait ? 1880 : 1080;
+    var h = canvas.height = portrait ? (waveId ? 1510 : 1880) : 1080;
     var cw = portrait ? w : 960;
     var ch = portrait ? 1050 : h;
     var ctx = canvas.getContext('2d');
@@ -76,7 +76,7 @@
     ctx.fillStyle = shade;
     ctx.fillRect(0, 0, cw, ch);
     if (logo) ctx.drawImage(logo, 58, 52, 80, 80);
-    label('Sonaris Codes', logo ? 158 : 62, 109, 49, 'white', 650);
+    label(waveId ? 'Sonaris Waves' : 'Sonaris Codes', logo ? 158 : 62, 109, 49, 'white', 650);
     dot(98, ch - 292, 36, '#f2dcbc');
     dot(98, ch - 292, 34, '#151515');
     dot(98, ch - 292, 13, '#ff733a');
@@ -87,10 +87,10 @@
     ctx.restore();
 
     var cx = portrait ? 540 : 1440, cy = portrait ? 1400 : 432;
-    if (portrait) {
+    if (!waveId && portrait) {
       wave(18, cy, 190, 18);
       wave(875, cy, 190, 18);
-    } else wave(1080, 978, 720, 74);
+    } else if (!waveId) wave(1080, 978, 720, 74);
     ctx.setLineDash([14, 12]);
     ctx.strokeStyle = '#af9078';
     ctx.lineWidth = 5;
@@ -103,6 +103,13 @@
     dot(portrait ? w : cw, portrait ? ch : h, 38, 'black');
     ctx.globalCompositeOperation = 'source-over';
 
+    if (waveId) {
+      var width = portrait ? 1020 : 940;
+      root.SonarisCode.waves.draw(ctx, waveId, cx - width / 2, portrait ? 1082 : 326, width);
+      ctx.textAlign = 'center';
+      label('Escanea con Sonaris', cx, portrait ? 1460 : 724, 44, '#281e15', 840);
+      return;
+    }
     // Módulos enteros y cuatro módulos blancos libres a cada lado.
     var qr = root.qrcode(0, 'M');
     qr.addData(text, 'Byte');
@@ -132,7 +139,10 @@
     if (!url && kind === 'r' && /^https:\/\//i.test(item.artistImageUrl)) url = item.artistImageUrl;
     return Promise.all([image(url), image(icon && icon.src)]).then(function (images) {
       var canvas = document.createElement('canvas');
-      paint(canvas, text, kind, item, portrait, images[0], images[1]);
+      canvas.setWave = function (id) {
+        paint(canvas, text, kind, item, portrait, images[0], images[1], id);
+      };
+      canvas.setWave(null);
       return canvas;
     });
   };

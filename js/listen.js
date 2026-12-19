@@ -665,6 +665,9 @@
     social: function (change) {
       return shared('/api/v1/social', change);
     },
+    waves: function (change) {
+      return shared('/api/v1/waves', change);
+    },
     ritmo: function (change) {
       return shared('/api/v1/ritmo', change);
     },

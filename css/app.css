@@ -686,3 +686,6 @@ img.lyric-share-image:not([src]), canvas.lyric-share-image:not([width]) { visibi
 .search-form input { min-width: 0; }
 .code-mobile .code-landscape { max-width: min(1120px, 120vh); }
 .code-mobile .code-landscape canvas { max-width: 100%; }
+
+.code-layer .wave-toggle { margin-top: .65rem; background: #352a23; color: #fff1d9; min-height: 44px; }
+.code-mobile.has-waves .code-box:not(.code-landscape) canvas { max-width: max(256px, 38vh); }
