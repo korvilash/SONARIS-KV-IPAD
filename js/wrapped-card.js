@@ -505,6 +505,10 @@
     var type = viewer.querySelector('.wx-frame').getAttribute('data-story');
     var omit = '.wx-bars,.wx-volume,.wx-sheet,.wx-actions,button,.wx-wipe,.wx-flash,.wx-confetti,.wx-rays,.wx-card-shine,' +
       '.is-first .wx-hint,.is-age .wx-hint,.is-genres .wx-hint,.is-artists .wx-hint,.is-crate .wx-hint,.wx-card.is-back';
+    // Dejar visible el fondo anual sin quitar las portadas del contenido.
+    if (type === 'first' || type === 'minutes' || type === 'topsongs' || type === 'topalbums') {
+      omit += ',.wx-photo';
+    }
     var cache = Object.create(null);
     var pending = [];
 
@@ -565,12 +569,15 @@
       if (spec.ranking === 'albums') {
         var shelf = page.querySelector('.wx-shelf');
         var list = document.createElement('ol');
-        list.className = 'wx-list';
+        list.className = 'wx-list wx-album-list';
         Array.prototype.forEach.call(shelf.children, function (album) {
           var row = document.createElement('li');
           row.className = 'wx-row';
           row.appendChild(album.querySelector('.wx-rank'));
-          row.appendChild(album.querySelector('.wx-art'));
+          var sleeve = document.createElement('span');
+          sleeve.className = 'wx-sleeve-mini';
+          sleeve.appendChild(album.querySelector('.wx-art'));
+          row.appendChild(sleeve);
           row.appendChild(album.querySelector('.wx-row-copy'));
           list.appendChild(row);
         });
@@ -590,6 +597,25 @@
       '.wx .is-topsongs .wx-row-copy strong{font-size:calc(var(--u) * 4.4)}' +
       '.wx .is-topsongs .wx-row-copy span{font-size:calc(var(--u) * 3.5)}' +
       '.wx .wx-page.is-summary{padding:10px}.wx .wx-card-holder{transform:none!important}';
+    if (spec.ranking === 'albums') {
+      styles.textContent +=
+        '.wx .wx-page .wx-album-list{background:#1b102aea;color:var(--paper);border:1px solid #ffffff47;border-radius:12px;overflow:hidden}' +
+        '.wx .wx-album-list .wx-row{padding:calc(var(--u)*2.1) calc(var(--u)*2.6);border-bottom:1px solid #ffffff30;gap:calc(var(--u)*2.3)}' +
+        '.wx .wx-album-list .wx-row:last-child{border-bottom:0}' +
+        '.wx .wx-album-list .wx-row:first-child{background:linear-gradient(115deg,#ffffff22,#ffffff08);border-bottom:2px solid rgb(var(--accent-wx))}' +
+        '.wx .wx-album-list .wx-rank{color:rgb(var(--accent-wx));min-width:calc(var(--u)*6)}' +
+        '.wx .wx-album-list .wx-row-copy span{color:#e2cfe7;margin-top:3px}' +
+        '.wx .wx-album-list .wx-row:first-child .wx-row-copy strong{font:italic 700 calc(var(--u)*6)/1.05 var(--serif)}' +
+        '.wx .wx-album-list .wx-row:first-child .wx-rank{font-size:calc(var(--u)*8)}' +
+        '.wx .wx-album-list .wx-row:first-child{--disc:calc(var(--u)*23)}' +
+        '.wx .wx-album-list .wx-row{--disc:calc(var(--u)*15)}' +
+        '.wx .wx-album-list .wx-sleeve-mini{position:relative;width:var(--disc);height:var(--disc);margin-right:calc(var(--disc)*.38);flex:none}' +
+        '.wx .wx-album-list .wx-sleeve-mini .wx-art{width:100%;height:100%;border-radius:3px;box-shadow:2px 2px 6px #0008}' +
+        '.wx .wx-album-list .wx-sleeve-mini::before{content:"";position:absolute;inset:2% -38% 2% 42%;border-radius:50%;box-shadow:0 0 0 1px #ffffff80;background:' +
+        'radial-gradient(circle,#111 0 4%,rgb(var(--accent-wx)) 5% 22%,transparent 23%),' +
+        'conic-gradient(transparent 8%,#ffffff66 23%,transparent 32%,transparent 60%,#ffffff33 74%,transparent 85%),' +
+        'repeating-radial-gradient(circle,#090710 0 5%,#302939 6% 8%)}';
+    }
     poster.insertBefore(styles, poster.firstChild);
     var timer;
     var limit = new Promise(function (resolve) { timer = root.setTimeout(resolve, 6000); });
