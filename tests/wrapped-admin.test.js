@@ -31,3 +31,20 @@ test('years can be created ahead one by one, up to 9998', () => {
   const last = { year: 9998, unlocked: true };
   assert.ok(!Admin.actions([last], last).some(a => a.payload.action === 'finish'));
 });
+
+test('published periods stay closed, scheduled periods cannot be unlocked early', () => {
+  const prior = { year: 2026, published: true, unlocked: false, closed: true,
+    from: '2026-01-01T00:00:00Z', to: '2026-11-29T00:00:00Z' };
+  const next = { year: 2027, scheduled: true, published: false, can_undo: false, announced: true,
+    from: '2027-01-01T00:00:00Z', to: '2027-11-29T00:00:00Z', unlocked: false };
+  assert.ok(!Admin.actions([prior], prior).some(a => a.payload.action === 'reopen'));
+  assert.deepEqual(Admin.actions([prior, next], next), []);
+  assert.match(Admin.period(next), /Descanso hasta el 01.01.2027 00:00:00 UTC/);
+  assert.match(Admin.period(next), /28 de noviembre de 2027 incluido/);
+  next.scheduled = false;
+  const actions = Admin.actions([prior, next], next);
+  assert.ok(actions.find(a => a.payload.unlocked).confirm);
+  assert.ok(!actions.some(a => a.payload.action === 'delete'));
+  next.to = '2027-03-28T01:15:00+02:00';
+  assert.match(Admin.period(next), /27.03.2027 23:15:00 UTC/);
+});

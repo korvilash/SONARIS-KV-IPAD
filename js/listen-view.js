@@ -71,7 +71,7 @@
     var SonarisListen = root.SonarisListen;
     var listenPeriod = 'this_month';
     var listenRequestGeneration = 0;
-    // null = la app elige: el último Wrapped abierto.
+    // La selección manual dura solo mientras se navega entre años.
     var wrappedYear = null;
     var wrappedRequestGeneration = 0;
     var unsavedAccount = null;
@@ -757,7 +757,10 @@
 
     return {
       loadListen: loadListen,
-      loadWrapped: loadWrapped,
+      loadWrapped: function (generation, state) {
+        wrappedYear = null;
+        return loadWrapped(generation, state);
+      },
       // Al cambiar de cuenta de Navidrome no debe quedar un token a la vista.
       reset: function () { unsavedAccount = null; }
     };

@@ -16,7 +16,7 @@ function texts(node) {
 }
 
 async function render(state) {
-  state.editions = [{ year: 2027, from: '2027-01-01T00:00:00Z', to: null, unlocked: false }];
+  state.editions = state.editions || [{ year: 2027, from: '2027-01-01T00:00:00Z', to: null, unlocked: false }];
   global.SonarisWrappedAdmin = require('../js/wrapped-admin.js');
   global.document = { createElement: element, querySelector: () => null };
   global.SonarisListen = {
@@ -82,4 +82,39 @@ test('opening another profile invalidates the first Wrapped and keeps playlist c
   assert.equal(second.data.playlist_tracks[0].track_id, 'bob');
   await second.moreTracks(100);
   assert.deepEqual(calls.at(-1), ['bob', 2025, 100]);
+});
+
+test('an announced year takes priority during a break and the admin can plan the following start', async () => {
+  const editions = [{ year: 2026, unlocked: true, closed: true },
+    { year: 2027, unlocked: false, scheduled: true, announced: true, published: false,
+      from: '2027-01-01T00:00:00Z', to: '2027-11-29T00:00:00Z', next_start: { days: 0 } }];
+  const user = await render({ editions, admin: false });
+  assert.ok(user.includes('Wrapped 2027 en camino') && user.includes('Año anterior'));
+  assert.ok(!user.includes('Guardar inicio'));
+  const admin = await render({ editions, admin: true });
+  assert.ok(admin.includes('Guardar inicio') && !admin.includes('Desbloquear Wrapped para todos'));
+  const changes = [];
+  const panel = global.SonarisWrappedAdmin.panel(editions, editions[1], (tag, cls, text) =>
+    Object.assign(element(), { tag, className: cls, textContent: text }), async change => changes.push(change));
+  const flatten = node => [node, ...node.children.flatMap(flatten)];
+  const all = flatten(panel);
+  const control = label => all.find(n => n.textContent === label);
+  const save = control('Guardar inicio');
+  control('7 días').handlers.click();
+  save.handlers.click();
+  control('Sin descanso').handlers.click();
+  save.handlers.click();
+  const field = all.find(n => n.tag === 'input' && n.type === 'date');
+  field.value = '2028-11-29';
+  field.handlers.input();
+  assert.ok(save.disabled);
+  field.value = '2028-01-01';
+  field.handlers.input();
+  assert.ok(!save.disabled);
+  save.handlers.click();
+  assert.deepEqual(changes, [
+    { action: 'schedule', year: 2027, days: 7 },
+    { action: 'schedule', year: 2027, days: 0 },
+    { action: 'schedule', year: 2027, at: '2028-01-01T00:00:00Z' }
+  ]);
 });
