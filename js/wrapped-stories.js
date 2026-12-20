@@ -1383,7 +1383,6 @@
         minutes: Math.floor(data.listened_seconds / 60),
         genre: genre ? genre.name : ''
       };
-      backdrop('artists', numbers.artists[0]);
       var sheet = rise(add(page, 'div', 'wx-summary'), 0);
       var head = add(sheet, 'div', 'wx-summary-head');
       var logo = add(head, 'img', 'wx-summary-logo');
