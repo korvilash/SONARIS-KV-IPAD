@@ -584,7 +584,10 @@
         items.appendChild(picker);
       }
       if (state.admin) {
-        items.appendChild(root.SonarisWrappedAdmin.panel(editions, edition, listenNode, changeWrapped));
+        var inspect = state.preview_available ? function () {
+          return showWrapped(navigation(), ++wrappedRequestGeneration, state, edition, true);
+        } : null;
+        items.appendChild(root.SonarisWrappedAdmin.panel(editions, edition, listenNode, changeWrapped, inspect));
       }
     }
 
@@ -632,7 +635,7 @@
       });
     }
 
-    function showWrapped(generation, requestGeneration, state, edition) {
+    function showWrapped(generation, requestGeneration, state, edition, preview) {
       title.textContent = 'Wrapped ' + edition.year;
       var next = state.editions[state.editions.length - 1];
       clearItems();
@@ -642,12 +645,64 @@
       function playlistCurrent() {
         return account() && client === options.playlistApi() && isCurrent(generation, requestGeneration);
       }
-      return SonarisListen.getWrapped(edition.year).then(function (wrapped) {
+      function exitPreview() {
+        if (!playlistCurrent()) return;
+        clearItems();
+        return loadWrapped(generation);
+      }
+      function refreshPreview() {
+        if (playlistCurrent()) return showWrapped(generation, ++wrappedRequestGeneration, state, edition, true);
+      }
+      var request = preview ? SonarisListen.previewWrapped(edition.year) : SonarisListen.getWrapped(edition.year);
+      return request.then(function (wrapped) {
         if (!playlistCurrent()) return;
         // Se completa en segundo plano y se espera antes de abrir las historias.
         var resolved = options.resolveTracks ?
           options.resolveTracks((wrapped.top_tracks || []).concat(wrapped.first_listen || [])) :
           Promise.resolve();
+        var label = preview ? 'Ver mis historias' : 'Desvelar mi Wrapped';
+        var play = listenNode('button', preview ? 'primary-button' : 'primary-button wrapped-play', label);
+        play.type = 'button';
+        function openStories() {
+          if (!playlistCurrent()) return;
+          root.SonarisWrappedStories.open({
+            data: wrapped,
+            onClose: preview ? exitPreview : null,
+            playlistApi: client,
+            playlistCurrent: playlistCurrent,
+            moreTracks: function (offset) { return SonarisListen.getWrapped(edition.year, offset); },
+            covers: options.covers,
+            extraSongs: options.extraSongs,
+            albumSong: options.albumSong,
+            artistSong: options.artistSong,
+            coverUrl: options.coverUrl,
+            userName: options.userName && options.userName(),
+            artwork: options.artwork,
+            streamUrl: options.streamUrl,
+            startUrl: options.startUrl,
+            logoUrl: 'icons/icon-192.png',
+            createAudio: options.createAudio,
+            pausePlayer: options.pausePlayer,
+            sleepDeadline: options.sleepDeadline
+          });
+        }
+        play.addEventListener('click', function () {
+          if (!options.resolveTracks) return openStories();
+          play.disabled = true;
+          play.textContent = 'Preparando tu año…';
+          resolved.catch(function () { /* Faltará la música de alguna. */ }).then(function () {
+            play.disabled = false;
+            play.textContent = label;
+            if (isCurrent(generation, requestGeneration)) openStories();
+          });
+        });
+        if (preview) {
+          if (!wrapped.preview) throw new Error('Actualiza Sonaris Listen para ver la vista previa.');
+          items.appendChild(root.SonarisWrappedAdmin.previewPanel(listenNode, wrapped, play, refreshPreview, exitPreview));
+          setMessage('');
+          if (play.focus) play.focus();
+          return;
+        }
         // Abierto: un disco misterioso, sin cifras ni ganadores a la vista.
         var hero = listenNode('section', 'wrapped-launch');
         hero.appendChild(listenNode('p', 'wrapped-badge', '✦ Ya disponible'));
@@ -689,40 +744,6 @@
           facts.appendChild(tile);
         });
         hero.appendChild(facts);
-        var play = listenNode('button', 'primary-button wrapped-play', 'Desvelar mi Wrapped');
-        play.type = 'button';
-        function openStories() {
-          if (!playlistCurrent()) return;
-          root.SonarisWrappedStories.open({
-            data: wrapped,
-            playlistApi: client,
-            playlistCurrent: playlistCurrent,
-            moreTracks: function (offset) { return SonarisListen.getWrapped(edition.year, offset); },
-            covers: options.covers,
-            extraSongs: options.extraSongs,
-            albumSong: options.albumSong,
-            artistSong: options.artistSong,
-            coverUrl: options.coverUrl,
-            userName: options.userName && options.userName(),
-            artwork: options.artwork,
-            streamUrl: options.streamUrl,
-            startUrl: options.startUrl,
-            logoUrl: 'icons/icon-192.png',
-            createAudio: options.createAudio,
-            pausePlayer: options.pausePlayer,
-            sleepDeadline: options.sleepDeadline
-          });
-        }
-        play.addEventListener('click', function () {
-          if (!options.resolveTracks) return openStories();
-          play.disabled = true;
-          play.textContent = 'Preparando tu año…';
-          resolved.catch(function () { /* Faltará la música de alguna. */ }).then(function () {
-            play.disabled = false;
-            play.textContent = 'Desvelar mi Wrapped';
-            if (isCurrent(generation, requestGeneration)) openStories();
-          });
-        });
         hero.appendChild(play);
         items.appendChild(hero);
         if (next !== edition && !next.unlocked) {
@@ -732,6 +753,9 @@
         setMessage('');
       }).catch(function (error) {
         if (generation !== navigation() || requestGeneration !== wrappedRequestGeneration) return;
+        if (preview) {
+          return showLocked(generation, requestGeneration, state, 'No se pudo abrir la vista previa. ' + error.message, edition);
+        }
         setMessage('No se pudo generar el Wrapped: ' + error.message);
       });
     }

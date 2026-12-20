@@ -29,11 +29,17 @@
   }
 
   // node(tag, className, text) crea elementos; run(payload) devuelve una promesa.
-  function panel(editions, edition, node, run) {
+  function panel(editions, edition, node, run, preview) {
     var box = node('section', 'wrapped-admin');
     box.appendChild(node('h3', '', 'Administrar Wrapped ' + edition.year));
     box.appendChild(node('p', 'wrapped-admin-period', period(edition)));
     var buttons = node('div', 'wrapped-admin-actions');
+    if (preview && !edition.unlocked) {
+      var inspect = node('button', 'secondary-button', 'Vista previa privada');
+      inspect.type = 'button';
+      inspect.addEventListener('click', preview);
+      buttons.appendChild(inspect);
+    }
     actions(editions, edition).forEach(function (action) {
       var button = node('button', 'secondary-button', action.label);
       var armed = false;
@@ -73,6 +79,32 @@
     return box;
   }
 
-  root.SonarisWrappedAdmin = { actions: actions, period: period, panel: panel };
+  function previewPanel(node, data, play, refresh, exit) {
+    var box = node('section', 'wrapped-admin');
+    box.appendChild(node('h3', '', 'Vista previa privada · Wrapped ' + data.year));
+    box.appendChild(node('p', 'wrapped-admin-period', 'Solo tú puedes verla. Las historias siguen bloqueadas para los demás.'));
+    box.appendChild(node('strong', '', data.listen_count + (data.listen_count === 1 ? ' escucha' : ' escuchas') +
+      ' · ' + Math.floor(data.listened_seconds / 60) + ' min'));
+    var last = data.last_listen;
+    var detail = node('p', 'wrapped-admin-period', last
+      ? 'Última escucha · ' + last.title + ' — ' + last.artist + ' · ' + new Date(last.started_at).toLocaleString('es-ES')
+      : 'Todavía no hay escuchas registradas en esta edición.');
+    detail.style.wordBreak = 'break-word';
+    box.appendChild(detail);
+    var buttons = node('div', 'wrapped-admin-actions');
+    function action(label, handler) {
+      var button = node('button', 'secondary-button', label);
+      button.type = 'button';
+      button.addEventListener('click', handler);
+      buttons.appendChild(button);
+    }
+    buttons.appendChild(play);
+    action('Actualizar recuento', refresh);
+    action('Salir de la vista previa', exit);
+    box.appendChild(buttons);
+    return box;
+  }
+
+  root.SonarisWrappedAdmin = { previewPanel: previewPanel, actions: actions, period: period, panel: panel };
   if (typeof module !== 'undefined' && module.exports) module.exports = root.SonarisWrappedAdmin;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

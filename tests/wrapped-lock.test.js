@@ -119,3 +119,49 @@ test('only hidden legacy trials have a removal action with confirmation', async 
   const restore = admin.actions([row], row)[0];
   assert.ok(restore.confirm && restore.payload.action === 'restore' && restore.payload.year === 2028);
 });
+
+test('private preview refreshes only on request and closing stories restores the lock', async () => {
+  const stories = require('../js/wrapped-stories.js');
+  const label = 'Vista previa privada';
+  assert.ok(!(await render({ admin: false, preview_available: true })).includes(label));
+  assert.ok(!(await render({ admin: true })).includes(label));
+  const items = element();
+  const state = { admin: true, preview_available: true, editions: [
+    { year: 2027, fixed_calendar: true, closed: false, unlocked: false }
+  ] };
+  let requests = 0;
+  let opened;
+  global.SonarisWrappedStories = { open(options) { opened = options; } };
+  global.SonarisListen = {
+    onStatus() {}, isConfigured: () => true, wrappedSession: () => () => true,
+    getWrappedState: async () => state,
+    async previewWrapped(year) {
+      assert.equal(year, 2027);
+      return { year, preview: true, listen_count: ++requests, listened_seconds: 180,
+        top_tracks: [{ title: 'Tema' }], last_listen: { title: 'Tema', artist: 'A', started_at: '2027-01-02T00:00:00Z' } };
+    }
+  };
+  const view = ListenView.create({
+    items, title: element(), setMessage() {}, navigation: () => 1, playlistApi: () => null,
+    clearItems() { items.children.length = 0; }
+  });
+  function find(text, node = items) {
+    return node.textContent === text ? node : node.children.map(child => find(text, child)).find(Boolean);
+  }
+  await view.loadWrapped(1);
+  assert.equal(requests, 0);
+  await find(label).handlers.click();
+  assert.ok(find('1 escucha · 3 min'));
+  assert.ok(texts(items).some(t => t.includes('Tema — A')));
+  await find('Actualizar recuento').handlers.click();
+  assert.ok(find('2 escuchas · 3 min'));
+  find('Ver mis historias').handlers.click();
+  assert.ok(!stories.buildSlides(opened.data).some(slide => slide.type === 'playlist'));
+  await opened.onClose();
+  assert.ok(find('Wrapped 2027 en camino'));
+  assert.ok(!find('Ver mis historias'));
+  await find(label).handlers.click();
+  await find('Salir de la vista previa').handlers.click();
+  assert.ok(find(label));
+  assert.equal(requests, 3);
+});

@@ -684,6 +684,9 @@
       var identity = currentIdentity;
       return function () { return account === config && identity === currentIdentity; };
     },
+    previewWrapped: function (year) {
+      return query('/api/v1/me/wrapped/' + encodeURIComponent(year), { preview: 1 });
+    },
     getWrapped: function (year, offset) {
       var path = '/api/v1/me/wrapped/' + encodeURIComponent(year);
       return offset ? query(path, { playlist_offset: offset }) : request(path);
