@@ -272,12 +272,27 @@
     write(context, rankingTitle(spec), 66, top + 132, 144, '#fff', 948);
     spec.rows.forEach(function (row, i) {
       var y = top + 213 + i * 283;
-      context.fillStyle = i ? 'rgba(9,6,20,.78)' : ink;
+      context.fillStyle = i ? 'rgba(27,16,42,.92)' : '#372840';
       box(context, 64, y, 952, 257, 20);
       context.fill();
-      var color = i ? '#fff' : '#100b18';
-      cover(context, images[2 + i], 85, y + 21, 215, false);
-      write(context, '#' + row.rank, 334, y + 67, 48, i ? ink : color, 156);
+      if (!i) {
+        context.fillStyle = ink;
+        context.fillRect(84, y + 252, 912, 5);
+      }
+      var album = spec.ranking === 'albums';
+      var side = album ? (i ? 145 : 172) : (i ? 178 : 215);
+      if (album) {
+        // El vinilo queda detrás de la funda, incluso sin portada.
+        [0.48, 0.46, 0.37, 0.36, 0.12, 0.03].forEach(function (radius, index) {
+          context.beginPath();
+          context.arc(85 + side * .88, y + 128, side * radius, 0, Math.PI * 2);
+          context.fillStyle = index === 4 ? ink : (index % 2 ? '#090710' : '#756985');
+          context.fill();
+        });
+      }
+      var color = '#fff';
+      cover(context, images[2 + i], 85, y + 128 - side / 2, side, false);
+      write(context, '#' + row.rank, 334, y + 67, 48, ink, 156);
       // Si falla la captura del visor, reservar hasta cuatro líneas para el título.
       var size = 58;
       var lines = wrap(context, row.name, size, 652, 4);
@@ -565,25 +580,6 @@
     if (spec.ranking) {
       page.querySelector('.wx-kicker').remove();
       page.querySelector('.wx-title').textContent = rankingTitle(spec);
-      // Reordenar solo la copia. El visor conserva la estantería de álbumes.
-      if (spec.ranking === 'albums') {
-        var shelf = page.querySelector('.wx-shelf');
-        var list = document.createElement('ol');
-        list.className = 'wx-list wx-album-list';
-        Array.prototype.forEach.call(shelf.children, function (album) {
-          var row = document.createElement('li');
-          row.className = 'wx-row';
-          row.appendChild(album.querySelector('.wx-rank'));
-          var sleeve = document.createElement('span');
-          sleeve.className = 'wx-sleeve-mini';
-          sleeve.appendChild(album.querySelector('.wx-art'));
-          row.appendChild(sleeve);
-          row.appendChild(album.querySelector('.wx-row-copy'));
-          list.appendChild(row);
-        });
-        shelf.parentNode.replaceChild(list, shelf);
-        page.classList.replace('is-topalbums', 'is-topsongs');
-      }
     }
     var styles = document.createElement('style');
     styles.textContent = storySheet() +
@@ -592,30 +588,7 @@
       '.wx .wx-brand{display:flex;align-items:center;justify-content:space-between;width:100%;}' +
       '.wx .wx-top{padding:16px 0 12px}.wx .wx-brand em{color:rgb(var(--accent-wx));}' +
       '.wx .wx-page{overflow:hidden;justify-content:center}.wx .wx-page ol{margin:0;}' +
-      '.wx .is-topsongs .wx-row-copy strong,.wx .is-topsongs .wx-row-copy span{' +
-      'white-space:normal;overflow-wrap:anywhere;line-height:1.12}' +
-      '.wx .is-topsongs .wx-row-copy strong{font-size:calc(var(--u) * 4.4)}' +
-      '.wx .is-topsongs .wx-row-copy span{font-size:calc(var(--u) * 3.5)}' +
       '.wx .wx-page.is-summary{padding:10px}.wx .wx-card-holder{transform:none!important}';
-    if (spec.ranking === 'albums') {
-      styles.textContent +=
-        '.wx .wx-page .wx-album-list{background:#1b102aea;color:var(--paper);border:1px solid #ffffff47;border-radius:12px;overflow:hidden}' +
-        '.wx .wx-album-list .wx-row{padding:calc(var(--u)*2.1) calc(var(--u)*2.6);border-bottom:1px solid #ffffff30;gap:calc(var(--u)*2.3)}' +
-        '.wx .wx-album-list .wx-row:last-child{border-bottom:0}' +
-        '.wx .wx-album-list .wx-row:first-child{background:linear-gradient(115deg,#ffffff22,#ffffff08);border-bottom:2px solid rgb(var(--accent-wx))}' +
-        '.wx .wx-album-list .wx-rank{color:rgb(var(--accent-wx));min-width:calc(var(--u)*6)}' +
-        '.wx .wx-album-list .wx-row-copy span{color:#e2cfe7;margin-top:3px}' +
-        '.wx .wx-album-list .wx-row:first-child .wx-row-copy strong{font:italic 700 calc(var(--u)*6)/1.05 var(--serif)}' +
-        '.wx .wx-album-list .wx-row:first-child .wx-rank{font-size:calc(var(--u)*8)}' +
-        '.wx .wx-album-list .wx-row:first-child{--disc:calc(var(--u)*23)}' +
-        '.wx .wx-album-list .wx-row{--disc:calc(var(--u)*15)}' +
-        '.wx .wx-album-list .wx-sleeve-mini{position:relative;width:var(--disc);height:var(--disc);margin-right:calc(var(--disc)*.38);flex:none}' +
-        '.wx .wx-album-list .wx-sleeve-mini .wx-art{width:100%;height:100%;border-radius:3px;box-shadow:2px 2px 6px #0008}' +
-        '.wx .wx-album-list .wx-sleeve-mini::before{content:"";position:absolute;inset:2% -38% 2% 42%;border-radius:50%;box-shadow:0 0 0 1px #ffffff80;background:' +
-        'radial-gradient(circle,#111 0 4%,rgb(var(--accent-wx)) 5% 22%,transparent 23%),' +
-        'conic-gradient(transparent 8%,#ffffff66 23%,transparent 32%,transparent 60%,#ffffff33 74%,transparent 85%),' +
-        'repeating-radial-gradient(circle,#090710 0 5%,#302939 6% 8%)}';
-    }
     poster.insertBefore(styles, poster.firstChild);
     var timer;
     var limit = new Promise(function (resolve) { timer = root.setTimeout(resolve, 6000); });

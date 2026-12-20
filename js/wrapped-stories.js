@@ -577,11 +577,12 @@
     }
 
     function rows(parent, kind, items, counts) {
-      var list = add(parent, 'ol', 'wx-list');
+      var list = add(parent, 'ol', counts ? 'wx-list' : 'wx-list wx-top-five');
       items.forEach(function (item, position) {
         var row = rise(add(list, 'li', 'wx-row'), Math.min(position + 1, 8) * 0.5);
         add(row, 'span', 'wx-rank', String(position + 1));
-        row.appendChild(picture(kind, item, kind === 'artists' ? 'is-round' : ''));
+        var holder = !counts && kind === 'albums' ? add(row, 'span', 'wx-sleeve-mini') : row;
+        holder.appendChild(picture(kind, item, kind === 'artists' ? 'is-round' : ''));
         var copy = add(row, 'span', 'wx-row-copy');
         add(copy, 'strong', '', nameOf(kind, item));
         if (kind !== 'artists') add(copy, 'span', '', item.artist);
@@ -590,8 +591,21 @@
       return list;
     }
 
+    function topFive(page, kind, items) {
+      var last = rows(page, kind, items.slice(0, 5), false);
+      if (items.length > 5) {
+        last = action(page, 'Ver Top ' + items.length, function () {
+          var title = kind === 'albums' ? 'Tus ' + items.length + ' álbumes' : 'Tu Top ' + items.length;
+          showList(title, kind, items);
+        });
+      }
+      refit = function () { shrinkToFit(page, last); };
+      refit();
+    }
+
     // La lista completa se abre encima de la historia.
     function showList(title, kind, items) {
+      refit = null;
       panel = true;
       share(null);
       clearEffects();
@@ -1569,14 +1583,9 @@
         backdrop('tracks', slide.items[0]);
         text(page, 'wx-kicker', 'La banda sonora de ' + data.year, 0);
         add(page, 'h2', 'wx-title is-medium', 'Tus canciones');
-        rows(page, 'tracks', slide.items.slice(0, 5), false);
+        topFive(page, 'tracks', slide.items);
         share({ ranking: 'tracks',
           rows: rankedRows('tracks', slide.items) });
-        if (slide.items.length > 5) {
-          action(page, 'Ver Top ' + slide.items.length, function () {
-            showList('Tu Top ' + slide.items.length, 'tracks', slide.items);
-          });
-        }
       },
       playlist: playlist,
       crate: crate,
@@ -1584,20 +1593,7 @@
         backdrop('albums', slide.items[0]);
         text(page, 'wx-kicker', 'Discos que se quedaron contigo', 0);
         add(page, 'h2', 'wx-title is-medium', 'Tus álbumes');
-        var shelf = add(page, 'div', 'wx-shelf');
-        slide.items.slice(0, 5).forEach(function (album, position) {
-          var item = rise(add(shelf, 'div', 'wx-shelf-item is-' + position), position + 1);
-          item.appendChild(picture('albums', album));
-          add(item, 'span', 'wx-rank', String(position + 1));
-          var copy = add(item, 'span', 'wx-row-copy');
-          add(copy, 'strong', '', album.name);
-          add(copy, 'span', '', album.artist);
-        });
-        if (slide.items.length > 5) {
-          action(page, 'Ver Top ' + slide.items.length, function () {
-            showList('Tus ' + slide.items.length + ' álbumes', 'albums', slide.items);
-          });
-        }
+        topFive(page, 'albums', slide.items);
         share({ ranking: 'albums',
           rows: rankedRows('albums', slide.items) });
         playLookup(options.albumSong, slide.items[0]);

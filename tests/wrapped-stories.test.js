@@ -240,9 +240,12 @@ test('shared song and album rankings have a single heading and keep the original
   for (const [ranking, heading] of [['tracks', 'Mi TOP 5 Canciones'], ['albums', 'Mi TOP 5 Álbumes'],
     ['tracks', 'Mi TOP 1 Canción'], ['albums', 'Mi TOP 1 Álbum']]) {
     const labels = [];
+    const discs = new Set();
     const context = {
       createRadialGradient: () => ({ addColorStop() {} }),
-      fillRect() {}, beginPath() {}, arc() {}, stroke() {}, save() {}, restore() {},
+      fillRect() {}, beginPath() {}, stroke() {}, save() {}, restore() {},
+      // Los arcos del fondo tienen el centro fuera de la lámina.
+      arc(x, y) { if (x > 0 && x < 1080 && y > 0 && y < 1920) discs.add(y); },
       moveTo() {}, arcTo() {}, closePath() {}, fill() {},
       measureText: text => ({ width: text.length * 10 }),
       fillText: text => labels.push(text)
@@ -251,6 +254,7 @@ test('shared song and album rankings have a single heading and keep the original
       item, name: item.name, rank: index + 1, detail: item.artist
     }));
     Card.paintStory({ getContext: () => context }, { year: 2026, ranking, rows }, [], null, null);
+    assert.equal(discs.size, ranking === 'albums' ? rows.length : 0);
     assert.deepEqual(labels.filter(label => label.startsWith('Mi TOP ')), [heading]);
     assert.deepEqual(labels.filter(label => /^N\d+$/.test(label)), rows.map(row => row.name));
     if (ranking === 'albums' && rows.length === 1) {

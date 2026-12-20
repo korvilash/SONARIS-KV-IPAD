@@ -251,17 +251,6 @@
 .wx-caption .wx-title,
 .wx-caption .wx-artist { display: -webkit-box; flex-shrink: 0; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 
-/* Estantería de cinco álbumes: el primero, grande */
-.wx-shelf { display: flex; width: calc(var(--u) * 86); flex-wrap: wrap; justify-content: center; gap: calc(var(--u) * 2.4); }
-.wx-shelf-item { position: relative; display: flex; width: calc(var(--u) * 19.6); min-width: 0; flex-direction: column; gap: calc(var(--u) * 1); }
-.wx-shelf-item .wx-art { width: 100%; padding-top: 100%; }
-.wx-shelf-item .wx-art i { position: absolute; top: 35%; }
-.wx-shelf-item .wx-rank { position: absolute; top: calc(var(--u) * 1.5); left: calc(var(--u) * 1.5); border-radius: calc(var(--u) * 2); color: #120b1c; background: rgb(var(--accent-wx)); }
-.wx-shelf-item.is-0 { width: calc(var(--u) * 45); margin: 0 calc(var(--u) * 20); }
-.wx-shelf-item:not(.is-0) .wx-row-copy strong { font-size: calc(var(--u) * 3); }
-.wx-shelf-item:not(.is-0) .wx-row-copy span { font-size: calc(var(--u) * 2.5); }
-.wx-shelf-item:not(.is-0) .wx-rank { min-width: calc(var(--u) * 5); font-size: calc(var(--u) * 3.8); }
-.wx-shelf-item.is-0 .wx-row-copy { text-align: center; }
 
 /* Sobres y cromos de artista */
 .wx button.wx-pack { position: relative; width: calc(var(--u) * 58); height: calc(var(--u) * 90); margin: 0; padding: 0; border: 0; color: #fff; background: none; font-family: "Arial Black", "Roboto", Arial, sans-serif; cursor: pointer; filter: drop-shadow(0 0 calc(var(--u) * 7) rgba(var(--c2), .85)) drop-shadow(0 calc(var(--u) * 5) calc(var(--u) * 8) rgba(0, 0, 0, .6)); animation: wx-pop .6s cubic-bezier(.2, 1.3, .4, 1), wx-float 3.2s ease-in-out .6s infinite; }
@@ -452,7 +441,7 @@
 .wx-cloud .is-2 { font-family: var(--serif); background: var(--paper); font-style: italic; }
 .wx-card-name { font-family: var(--serif); font-style: italic; overflow-wrap: anywhere; }
 .wx-card:not(.is-gold) .wx-card-strip { background: var(--paper); color: var(--ink); }
-.wx-fan .wx-art, .wx-sleeve .wx-art, .wx-record .wx-art, .wx-shelf-item .wx-art {
+.wx-fan .wx-art, .wx-sleeve .wx-art, .wx-record .wx-art {
   border-radius: calc(var(--u) * 1.3); box-shadow: 0 0 0 calc(var(--u) * .7) var(--paper), 0 calc(var(--u) * 3) calc(var(--u) * 7) rgba(9,4,22,.55);
 }
 .wx-plate { z-index: 1; }
@@ -466,10 +455,37 @@
 .wx-row-count { font-size: max(14px, calc(var(--u) * 4.5)); }
 .wx-list .wx-row-copy span { color: #503952; font-size: max(12px, calc(var(--u) * 3.5)); }
 .wx-list .wx-row-copy strong { font-size: max(14px, calc(var(--u) * 4.4)); }
-.wx-shelf-item.is-0 .wx-row-copy strong { font: italic 700 calc(var(--u) * 5.2) var(--serif); }
-.wx-shelf-item .wx-row-copy span { color: var(--paper); }
-.wx-shelf-item:not(.is-0) .wx-row-copy span { font-size: max(11px, calc(var(--u) * 3)); }
-.wx-shelf-item:not(.is-0) .wx-row-copy strong { font-size: max(12px, calc(var(--u) * 3.5)); }
+
+/* Tarjeta de los cinco primeros puestos. */
+.wx-page.is-topalbums, .wx-page.is-topsongs { gap: calc(var(--u) * 2); padding-bottom: calc(var(--u) * 2); }
+.wx-page .wx-top-five {
+  background: #1b102aea; color: var(--paper); border: 1px solid #ffffff47; border-radius: 12px; overflow: hidden;
+}
+.wx-top-five .wx-row {
+  --cover-size: calc(var(--u) * 15);
+  padding: calc(var(--u) * 2.1) calc(var(--u) * 2.6); gap: calc(var(--u) * 2.3); border-bottom: 1px solid #ffffff30;
+}
+.wx-top-five .wx-row:first-child {
+  --cover-size: calc(var(--u) * 23);
+  background: linear-gradient(115deg,#ffffff22,#ffffff08); border-bottom: 2px solid rgb(var(--accent-wx));
+}
+.wx-top-five .wx-row:last-child { border-bottom: 0; }
+.wx-top-five .wx-rank { color: rgb(var(--accent-wx)); min-width: calc(var(--u) * 6); }
+.wx-top-five .wx-row:first-child .wx-rank { font-size: calc(var(--u) * 8); }
+.wx-top-five .wx-row-copy strong, .wx-top-five .wx-row-copy span { white-space: normal; overflow-wrap: anywhere; line-height: 1.12; }
+.wx-top-five .wx-row-copy strong { font-size: calc(var(--u) * 4.4); }
+.wx-top-five .wx-row-copy span { color: #e2cfe7; margin-top: 3px; font-size: calc(var(--u) * 3.5); }
+.wx-top-five .wx-row:first-child .wx-row-copy strong { font: italic 700 calc(var(--u) * 6)/1.05 var(--serif); }
+.wx-top-five .wx-art, .wx-sleeve-mini { width: var(--cover-size); height: var(--cover-size); flex: none; }
+.wx-top-five .wx-art { border-radius: 3px; box-shadow: 2px 2px 6px #0008; }
+.wx-sleeve-mini { position: relative; margin-right: calc(var(--cover-size) * .38); }
+.wx-sleeve-mini::before {
+  content: ''; position: absolute; inset: 2% -38% 2% 42%; border-radius: 50%; box-shadow: 0 0 0 1px #ffffff80;
+  background: radial-gradient(circle,#111 0 4%,rgb(var(--accent-wx)) 5% 22%,transparent 23%),
+    conic-gradient(transparent 8%,#ffffff66 23%,transparent 32%,transparent 60%,#ffffff33 74%,transparent 85%),
+    repeating-radial-gradient(circle,#090710 0 5%,#302939 6% 8%);
+}
+
 .wx-summary { background: var(--paper); color: var(--ink); border-radius: 3px; box-shadow: 0 6px 0 #da5446; }
 .wx-summary-head { padding-bottom: calc(var(--u) * 2); border-bottom: 2px solid currentColor; }
 .wx-summary-top li b, .wx-page .wx-summary-label { color: var(--press); }
@@ -508,9 +524,14 @@
 .wx-sheet .wx-canvas { outline: 2px solid var(--paper); }
 .wx-bars, .wx-top { margin-inline: 0; padding-left: max(14px, env(safe-area-inset-left)); padding-right: max(14px, env(safe-area-inset-right)); }
 @media (max-height: 559px) and (orientation: landscape) {
+  .wx-page.is-topalbums, .wx-page.is-topsongs { gap: 4px; padding: 3px 12px; }
+  .wx-top-five .wx-row { padding: 3px 10px; }
+  .wx-top-five .wx-row-copy strong { font-size: 14px; }
+  .wx-top-five .wx-row-copy span { font-size: 12px; margin-top: 1px; }
+  .wx-top-five .wx-row:first-child .wx-row-copy strong { font-size: 17px; }
   .wx-top { padding: 2px 0; }
   .wx-page { width: min(100%, 130vh); margin: auto; }
-  .wx-page.is-list, .wx-page.is-topsongs, .wx-page.is-summary { width: min(100%, 155vh); }
+  .wx-page.is-list, .wx-page.is-topsongs, .wx-page.is-topalbums, .wx-page.is-summary { width: min(100%, 155vh); }
   .wx-page.is-age, .wx-page.is-crate { display: grid; grid-template-columns: 42% minmax(0, 1fr); align-content: center; justify-items: center; width: min(100%, 179vh); }
   .wx-page.is-age > *, .wx-page.is-crate > * { grid-column: 2; }
   .wx-page.is-age .wx-dial, .wx-page.is-crate .wx-crate { grid-column: 1; grid-row: 1 / span 6; }
@@ -519,10 +540,6 @@
   .wx-page.is-age .wx-careers p { padding: 1px; }
   .wx-page.is-age .wx-careers span, .wx-page.is-age .wx-careers strong { font-size: 11px; }
   .wx-page.is-age .wx-hint { grid-column: 1; grid-row: 6; }
-  .wx-page .wx-shelf-item.is-0 { width: calc(var(--u) * 34); }
-  .wx-page .wx-shelf-item.is-0 .wx-row-copy { margin: 0 -12px; }
-  .wx-page.is-topsongs .wx-row-copy span { line-height: 1; }
-  .wx-page.is-topsongs .wx-row-copy strong { line-height: 1.1; }
   .wx-page.is-summary .wx-summary { gap: 3px; padding: 6px; }
   .wx-page.is-summary .wx-summary-top ol { gap: 1px; }
   .wx-page.is-playlist { display: grid; grid-template-columns: 44% 1fr; align-content: center; align-content: safe center; justify-items: center; }
@@ -534,7 +551,7 @@
 @media (min-width: 720px) and (orientation: landscape) {
   .wx .wx-frame { width: min(90vw, 110vh); }
   .wx-page { width: min(100%, 78vh); margin: auto; }
-  .wx-page.is-topsongs, .wx-page.is-list, .wx-page.is-summary { width: 100%; }
+  .wx-page.is-topsongs, .wx-page.is-topalbums, .wx-page.is-list, .wx-page.is-summary { width: 100%; }
 }
 
 /* Fotografía de la edición. */
@@ -572,7 +589,6 @@
 .wx-deck .wx-card-photo img { object-position: 50% 30%; }
 .wx-card-face::after { height: 55%; }
 .wx-deck .wx-card-name { text-shadow: 0 2px 6px #14071e; }
-.wx-page.is-topsongs .wx-row .wx-art { width: calc(var(--u) * 15); height: calc(var(--u) * 15); }
 .wx-gallery.is-portraits { margin: calc(var(--u) * 5) 0; }
 .is-portraits .wx-art { width: calc(var(--u) * 20); height: calc(var(--u) * 20); border: 2px solid var(--paper); border-radius: 50%; }
 .is-portraits .wx-art + .wx-art { margin-left: calc(var(--u) * -4); }
