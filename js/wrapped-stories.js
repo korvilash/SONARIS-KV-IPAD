@@ -434,10 +434,10 @@
 
     // ---------- Portadas ----------
 
-    function urlOf(kind, item) {
-      var key = kind + '\n' + nameOf(kind, item) + '\n' + (item.artist || '');
+    function urlOf(kind, item, size) {
+      var key = (size || 600) + ':' + kind + '\n' + nameOf(kind, item) + '\n' + (item.artist || '');
       if (!urls[key]) {
-        urls[key] = options.coverUrl ? Promise.resolve(options.coverUrl(kind, item)).catch(function () {
+        urls[key] = options.coverUrl ? Promise.resolve(options.coverUrl(kind, item, size)).catch(function () {
           delete urls[key];
           return null;
         }) : Promise.resolve(null);
@@ -446,11 +446,11 @@
     }
 
     // Hasta que llega la portada (o si no existe) se ve la inicial.
-    function picture(kind, item, className) {
+    function picture(kind, item, className, size) {
       var holder = node('span', 'wx-art ' + (className || ''));
       add(holder, 'i', '', Array.from(String(nameOf(kind, item) || '?'))[0].toUpperCase());
       // Compartir también puede pulsarse antes de recibir la URL de la portada.
-      holder.wrappedCover = urlOf(kind, item);
+      holder.wrappedCover = urlOf(kind, item, size);
       holder.wrappedCover.then(function (url) {
         if (!url) return;
         var image = node('img', '');
@@ -464,11 +464,13 @@
     }
 
     // Solo imágenes del perfil. El fondo no revela las cartas ni el podio antes de tiempo.
+    var backdropSize = 1200;
     function backdrop(kind, item) {
       if (!item) return;
       var layer = effect('wx-photo');
       layer.setAttribute('aria-hidden', 'true');
-      layer.appendChild(picture(kind, item));
+      if (kind === 'artists') layer.appendChild(picture(kind, item));
+      else layer.appendChild(picture(kind, item, 'wx-soft-cover', backdropSize));
     }
 
     function gallery(page, kind, items, style) {
@@ -577,11 +579,11 @@
     }
 
     function rows(parent, kind, items, counts) {
-      var list = add(parent, 'ol', counts ? 'wx-list' : 'wx-list wx-top-five');
+      var list = add(parent, 'ol', 'wx-list wx-ranking');
       items.forEach(function (item, position) {
         var row = rise(add(list, 'li', 'wx-row'), Math.min(position + 1, 8) * 0.5);
         add(row, 'span', 'wx-rank', String(position + 1));
-        var holder = !counts && kind === 'albums' ? add(row, 'span', 'wx-sleeve-mini') : row;
+        var holder = kind === 'albums' ? add(row, 'span', 'wx-sleeve-mini') : row;
         holder.appendChild(picture(kind, item, kind === 'artists' ? 'is-round' : ''));
         var copy = add(row, 'span', 'wx-row-copy');
         add(copy, 'strong', '', nameOf(kind, item));
@@ -714,7 +716,7 @@
         page.textContent = '';
         var scene = effect('wx-scene');
         scene.setAttribute('aria-hidden', 'true');
-        scene.appendChild(picture('tracks', slide.song));
+        scene.appendChild(picture('tracks', slide.song, 'wx-soft-cover', backdropSize));
         if (!still) effect('wx-flash');
         urlOf('tracks', slide.song).then(tint);
         text(page, 'wx-kicker', 'Tu canción número 1 de ' + data.year, 0);
@@ -1475,7 +1477,7 @@
         text(page, 'wx-title', song.title, 6);
         text(page, 'wx-artist', song.artist, 7);
         text(page, 'wx-hint', 'La primera canción de ' + data.year + ' que guardó Sonaris', 8);
-        share({ kicker: 'Mi año empezó con esta', image: { kind: 'tracks', item: song }, title: song.title,
+        share({ kicker: 'Mi año empezó con esta', vinyl: true, image: { kind: 'tracks', item: song }, title: song.title,
           subtitle: song.artist,
           note: when.toLocaleDateString('es-ES', { day: 'numeric', month: 'long', year: 'numeric' }) });
       },
@@ -1514,30 +1516,27 @@
         countUp(add(dial, 'strong', ''), age.age, 2600);
         add(dial, 'span', '', plural(age.age, 'año', 'años'));
         text(page, 'wx-artist', 'Escuchas como alguien de ' + age.age + plural(age.age, ' año', ' años') + '.', 3);
-        var factors = add(page, 'div', 'wx-stats');
-        [[age.release_year, 'tus canciones'], [age.debut_year, 'debut de tus artistas'],
-          [age.latest_year, 'su último álbum']].forEach(function (factor, position) {
-          if (!factor[0]) return;
-          var tile = rise(add(factors, 'p', ''), 4 + position);
-          add(tile, 'strong', '', String(factor[0]));
-          add(tile, 'span', '', factor[1]);
-        });
-        var list = add(page, 'div', 'wx-careers');
-        age.artists.slice(0, 3).forEach(function (artist, position) {
-          var row = rise(add(list, 'p', ''), 7 + position);
-          var portrait = picture('artists', artist, 'wx-portrait');
-          portrait.setAttribute('aria-hidden', 'true');
-          row.appendChild(portrait);
-          add(row, 'strong', '', artist.name);
-          add(row, 'span', '', 'empezó en ' + artist.debut +
-            (artist.latest ? ' · último álbum en ' + artist.latest : ''));
-        });
+        // Los tres años son medias ponderadas, sin identificar a los artistas.
+        var milestones = [
+          { year: age.debut_year, name: 'Debut de artistas' },
+          { year: age.release_year, name: 'Lanzamiento de canciones' },
+          { year: age.latest_year, name: 'Últimos álbumes' }
+        ].filter(function (point) { return point.year; });
+        if (milestones.length) {
+          var timeline = add(page, 'div', 'wx-timeline');
+          add(timeline, 'strong', 'wx-timeline-title', 'Años medios');
+          milestones.forEach(function (point, position) {
+            var entry = rise(add(timeline, 'p', ''), 4 + position);
+            add(entry, 'b', '', String(point.year));
+            add(entry, 'span', '', point.name);
+          });
+        }
         text(page, 'wx-hint', 'Ponderado por escuchas · calculado con el ' + Math.round(age.coverage * 100) +
           ' % de ellas · fechas según MusicBrainz y tu biblioteca', 10);
         share({ kicker: 'Mi edad musical', hero: String(age.age), title: plural(age.age, 'año', 'años'),
-          subtitle: 'Según mis canciones, cuándo empezaron mis artistas y su último álbum',
-          rows: age.artists.slice(0, 3).map(function (artist) {
-            return { name: artist.name, detail: 'desde ' + artist.debut };
+          subtitle: milestones.length ? 'Años medios' : '',
+          rows: milestones.map(function (point) {
+            return { name: point.name, detail: String(point.year) };
           }) });
       },
       genres: function (page, slide) {
@@ -1550,15 +1549,22 @@
         share({ kicker: 'He viajado por', hero: number(genres.count),
           title: plural(genres.count, 'género distinto', 'géneros distintos'),
           chips: genres.items.slice(0, 10).map(function (genre) { return genre.name; }) });
+        var visibleGenres = genres.items.slice(0, 14);
+        var letters = visibleGenres.reduce(function (sum, genre) { return sum + String(genre.name).length; }, 0);
+        if (letters > 240) cloud.classList.add('is-dense');
         var most = genres.items[0].listen_count;
-        genres.items.slice(0, 14).forEach(function (genre, position) {
+        visibleGenres.forEach(function (genre, position) {
           var tag = rise(add(cloud, 'span', 'is-' + (position % 4), genre.name), 3 + position * 0.7);
-          tag.style.fontSize = 'calc(var(--u) * ' + (3.4 + 5 * genre.listen_count / most).toFixed(2) + ')';
+          var weight = 3.4 + 5 * genre.listen_count / Math.max(1, most);
+          var limit = Math.max(4, 140 / Math.max(1, String(genre.name).length));
+          tag.style.fontSize = 'calc(var(--u) * ' + Math.min(weight, limit).toFixed(2) + ')';
         });
         if (genres.coverage < 0.995) {
           text(page, 'wx-hint', 'Según el ' + Math.round(genres.coverage * 100) +
             ' % de tus escuchas, las que tienen género en tu biblioteca', 12);
         }
+        refit = function () { shrinkToFit(page, page.lastElementChild); };
+        refit();
       },
       status: statusStory,
       songs: function (page, slide) {

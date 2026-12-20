@@ -347,7 +347,29 @@
         context.drawImage(icon, middle - 150, y + 60, 300, 300);
       });
     }
-    if (spec.image) piece(850, function (y) { cover(context, single, middle - 400, y, 800, false); });
+    if (spec.image) piece(spec.vinyl ? 680 : 850, function (y) {
+      if (!spec.vinyl) return cover(context, single, middle - 400, y, 800, false);
+      var x = middle + 168;
+      var center = y + 312;
+      context.beginPath();
+      context.arc(x, center, 298, 0, Math.PI * 2);
+      context.fillStyle = '#090710';
+      context.fill();
+      context.lineWidth = 3;
+      context.strokeStyle = '#34303e';
+      for (var radius = 120; radius < 300; radius += 10) {
+        context.beginPath();
+        context.arc(x, center, radius, 0, Math.PI * 2);
+        context.stroke();
+      }
+      [114, 10].forEach(function (size, index) {
+        context.beginPath();
+        context.arc(x, center, size, 0, Math.PI * 2);
+        context.fillStyle = index ? '#090710' : accent(spec.year);
+        context.fill();
+      });
+      cover(context, single, middle - 462, y, 624, false);
+    });
     if (spec.card) piece(1240, function (y) { artistCard(context, spec.card, images[1], 120, y, 840, spec.year); });
     if (spec.cards) {
       // La número uno arriba y en grande; las otras, de dos en dos.
@@ -442,8 +464,10 @@
             box(context, left, y + 20 + row * 110, chip.width, 90, 45);
             context.fillStyle = (position + row) % 2 ? 'rgba(255,255,255,0.16)' : '#ffffff';
             context.fill();
-            write(context, chip.text, left + chip.width / 2, y + 80 + row * 110, 46,
-              (position + row) % 2 ? '#ffffff' : '#120b1c', chip.width - 40, 'center');
+            context.font = '900 46px ' + FONT;
+            context.textAlign = 'center';
+            context.fillStyle = (position + row) % 2 ? '#ffffff' : '#120b1c';
+            context.fillText(chip.text, left + chip.width / 2, y + 80 + row * 110, chip.width - 40);
             left += chip.width + 20;
           });
         });
@@ -521,7 +545,7 @@
     var omit = '.wx-bars,.wx-volume,.wx-sheet,.wx-actions,button,.wx-wipe,.wx-flash,.wx-confetti,.wx-rays,.wx-card-shine,' +
       '.is-first .wx-hint,.is-age .wx-hint,.is-genres .wx-hint,.is-artists .wx-hint,.is-crate .wx-hint,.wx-card.is-back';
     // Dejar visible el fondo anual sin quitar las portadas del contenido.
-    if (type === 'first' || type === 'minutes' || type === 'topsongs' || type === 'topalbums') {
+    if (type === 'first' || type === 'minutes' || type === 'genres' || type === 'topsongs' || type === 'topalbums') {
       omit += ',.wx-photo';
     }
     var cache = Object.create(null);
@@ -563,14 +587,9 @@
     // Solo en la copia y en textos de Sonaris, nunca en los metadatos de la biblioteca.
     var heading = page.querySelector('.wx-kicker');
     if (heading && spec.kicker) heading.textContent = spec.kicker;
-    function personalize(selector, pattern, replacement) {
-      Array.prototype.forEach.call(page.querySelectorAll(selector), function (label) {
-        label.textContent = label.textContent.replace(pattern, replacement);
-      });
-    }
     if (type === 'age') {
-      personalize('.wx-artist', /^Escuchas /, 'Escucho ');
-      personalize('.wx-stats span', /\btus /, 'mis ');
+      var description = page.querySelector('.wx-artist');
+      if (description) description.textContent = description.textContent.replace(/^Escuchas /, 'Escucho ');
     }
     var brand = poster.querySelector('.wx-brand em');
     brand.textContent = 'WRAPPED ' + spec.year;
@@ -589,6 +608,17 @@
       '.wx .wx-top{padding:16px 0 12px}.wx .wx-brand em{color:rgb(var(--accent-wx));}' +
       '.wx .wx-page{overflow:hidden;justify-content:center}.wx .wx-page ol{margin:0;}' +
       '.wx .wx-page.is-summary{padding:10px}.wx .wx-card-holder{transform:none!important}';
+    if (type === 'first') {
+      // En la lámina el disco queda fijo y la etiqueta asoma por la funda.
+      styles.textContent +=
+        '.wx .wx-record{margin-right:calc(var(--u) * 29)}' +
+        '.wx .wx-record .wx-vinyl{left:56%;box-shadow:0 0 0 1px #ffffff66,2px 6px 12px #100719aa;' +
+        'background:conic-gradient(transparent 8%,#ffffff66 18%,transparent 25%,#ffffff22 35%,transparent 42%,' +
+        'transparent 59%,#ffffff44 68%,transparent 78%),repeating-radial-gradient(circle,#080610 0 2%,#292634 2.4% 3%)}' +
+        '.wx .wx-vinyl::before{inset:30%;border:0;background:radial-gradient(circle,#080610 0 6%,#fff 7% 8%,' +
+        'rgb(var(--accent-wx)) 9% 62%,#21122c 63% 65%,rgb(var(--accent-wx)) 66%)}' +
+        '.wx .wx-vinyl::after{content:"";position:absolute;inset:4%;border:1px solid #ffffff44;border-radius:50%}';
+    }
     poster.insertBefore(styles, poster.firstChild);
     var timer;
     var limit = new Promise(function (resolve) { timer = root.setTimeout(resolve, 6000); });
@@ -602,7 +632,8 @@
       document.body.appendChild(host);
       try {
         var unit = square ? 3.2 : 3.78;
-        for (var step = 0; step < 8; step += 1) {
+        var attempts = type === 'genres' ? 16 : 8;
+        for (var step = 0; step < attempts; step += 1) {
           poster.style.setProperty('--u', unit + 'px');
           if (page.scrollHeight <= page.clientHeight + 1) break;
           unit *= 0.94;

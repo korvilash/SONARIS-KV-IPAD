@@ -236,6 +236,25 @@ test('each Listen status keeps its position and has a local animal illustration'
   }
 });
 
+test('fallback draws the opening record and preserves long genre labels', () => {
+  const labels = [];
+  const rings = new Set();
+  const context = {
+    createRadialGradient: () => ({ addColorStop() {} }),
+    fillRect() {}, beginPath() {}, stroke() {}, save() {}, restore() {},
+    translate() {}, scale() {}, moveTo() {}, arcTo() {}, closePath() {}, fill() {},
+    arc(x, y, radius) { if (x > 0 && x < 1080 && y > 0 && y < 1920) rings.add(radius); },
+    measureText: text => ({ width: text.length * 25 }),
+    fillText: text => labels.push(text)
+  };
+  const paint = spec => Card.paintStory({ getContext: () => context }, { year: 2026, ...spec }, [], null, null);
+  paint({ image: {}, vinyl: true });
+  assert.ok(rings.size > 10);
+  const genre = 'Música electrónica experimental y rock progresivo';
+  paint({ chips: [genre] });
+  assert.ok(labels.includes(genre));
+});
+
 test('shared song and album rankings have a single heading and keep the original order', () => {
   for (const [ranking, heading] of [['tracks', 'Mi TOP 5 Canciones'], ['albums', 'Mi TOP 5 Álbumes'],
     ['tracks', 'Mi TOP 1 Canción'], ['albums', 'Mi TOP 1 Álbum']]) {

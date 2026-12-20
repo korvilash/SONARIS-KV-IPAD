@@ -122,9 +122,9 @@
     },
     albumSong: function (album) { return wrappedAlbumSong(album); },
     artistSong: function (artist, skip) { return wrappedArtistSong(artist, skip); },
-    coverUrl: function (kind, item) {
+    coverUrl: function (kind, item, size) {
       return rankingMatch(kind, item).then(function (match) {
-        if (match && match.coverArt) return api.coverUrl(match.coverArt, 600);
+        if (match && match.coverArt) return api.coverUrl(match.coverArt, size || 600);
         // Un artista sin portada propia puede traer su foto.
         return (kind === 'artists' && match && match.artistImageUrl) || null;
       });
