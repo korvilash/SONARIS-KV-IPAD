@@ -613,6 +613,9 @@
 
     function songPlate(page, slide) {
       if (slide.place !== 1) backdrop('tracks', slide.song);
+      var sticker = add(page, 'div', 'wx-sticker');
+      sticker.appendChild(picture('tracks', slide.song));
+      add(sticker, 'span', 'wx-sticker-tag', 'CROMO N.º ' + slide.place);
       var plate = add(page, 'div', 'wx-plate');
       rise(add(plate, 'p', 'wx-place', '#' + slide.place), 0);
       rise(add(plate, 'h2', 'wx-title', slide.song.title), 2);
@@ -629,10 +632,13 @@
       text(page, 'wx-kicker', 'Buscando entre tus cromos…', 0);
       var album = add(page, 'div', 'wx-lanes');
       var cards = [];
+      var selected;
       for (var lane = 0; lane < 3; lane += 1) {
         var strip = add(add(album, 'div', 'wx-lane is-' + lane), 'div', 'wx-strip');
         for (var card = 0; card < 12; card += 1) {
-          var sticker = poolImage(lane * 4 + card % 6);
+          var center = lane === 1 && card === 6;
+          var sticker = center ? picture('tracks', slide.song) : poolImage(lane * 4 + card % 6);
+          if (center) selected = sticker;
           strip.appendChild(sticker);
           cards.push(sticker);
         }
@@ -642,80 +648,62 @@
         (function (turn) {
           steps.push([500 + turn * 170 + turn * turn * 9, function () {
             cards.forEach(function (item) { item.classList.remove('is-lit'); });
-            cards[(turn * 17 + 5) % cards.length].classList.add('is-lit');
+            var highlight = turn === 13 ? selected : cards[(turn * 17 + 5) % cards.length];
+            highlight.classList.add('is-lit');
           }]);
         })(flash);
       }
       sequence(page, 'Descubrir la número 3', steps, { at: 5000, run: function () {
         page.textContent = '';
         text(page, 'wx-kicker', 'Tu tercera canción más escuchada', 0);
-        var sticker = add(page, 'div', 'wx-sticker');
-        sticker.appendChild(picture('tracks', slide.song));
-        add(sticker, 'span', 'wx-sticker-tag', 'CROMO N.º 3');
         songPlate(page, slide);
         shareSong(slide, 'Mi tercera canción más escuchada');
         play(slide.song.track_id);
       } });
     }
 
-    // 2: un sonar que va apagando portadas hasta dejar una.
+    // Las cartas se abren en abanico y se recogen detrás de la segunda.
     function second(page, slide) {
       text(page, 'wx-kicker', 'Solo queda una por encima. ¿Quién es la segunda?', 0);
-      var radar = add(page, 'div', 'wx-radar');
-      add(radar, 'span', 'wx-sweep');
-      var dots = [];
-      for (var dot = 0; dot < 10; dot += 1) {
-        var echo = poolImage(dot + 3);
-        var angle = dot * 2.4;
-        var reach = 22 + (dot % 3) * 12;
-        echo.style.left = (50 + Math.cos(angle) * reach) + '%';
-        echo.style.top = (50 + Math.sin(angle) * reach) + '%';
-        radar.appendChild(echo);
-        dots.push(echo);
-      }
-      var core = add(radar, 'span', 'wx-core', '?');
-      var steps = dots.map(function (echo, position) {
-        return [900 + position * 330, function () { echo.classList.add('is-gone'); }];
+      var hand = add(page, 'div', 'wx-hand');
+      hand.setAttribute('aria-hidden', 'true');
+      [-2, 2, -1, 1, 0].forEach(function (position) {
+        var back = add(hand, 'div', 'wx-hand-card', position ? '✦' : '2');
+        back.style.setProperty('--tilt', position * 13 + 'deg');
+        back.style.setProperty('--shift', position * 18 + '%');
       });
+      var steps = [[3500, function () { hand.classList.add('is-picked'); }]];
       sequence(page, 'Descubrir la número 2', steps, { at: 4900, run: function () {
         page.textContent = '';
         text(page, 'wx-kicker', 'Tu segunda canción más escuchada', 0);
-        var disc = add(page, 'div', 'wx-record');
-        add(disc, 'span', 'wx-vinyl');
-        disc.appendChild(picture('tracks', slide.song));
         songPlate(page, slide);
         shareSong(slide, 'Mi segunda canción más escuchada');
         play(slide.song.track_id);
       } });
-      return core;
     }
 
-    // 1: sala a oscuras, 3-2-1, destello y la portada a toda pantalla.
+    // El disco de la cuenta atrás se abre para dar paso al cromo dorado.
     function winner(page, slide) {
-      frame.classList.add('is-cinema');
       text(page, 'wx-kicker', 'Y la que no pudiste soltar…', 0);
-      var count = add(page, 'p', 'wx-countdown', '');
+      var record = add(page, 'div', 'wx-count-record');
+      record.setAttribute('aria-hidden', 'true');
+      add(record, 'span', 'wx-rays');
+      add(record, 'p', 'wx-countdown', still ? '1' : '✦');
       play('');
       var steps = [3, 2, 1].map(function (value, position) {
         return [1400 + position * 1000, function () {
-          count.textContent = String(value);
-          count.classList.remove('is-beat');
-          void count.offsetWidth;
-          count.classList.add('is-beat');
+          var count = node('p', 'wx-countdown is-beat', String(value));
+          record.replaceChild(count, record.lastChild);
         }];
       });
       sequence(page, 'Descubrir tu número 1', steps, { at: 4500, run: function () {
         page.textContent = '';
-        frame.classList.remove('is-cinema');
         var scene = effect('wx-scene');
         scene.setAttribute('aria-hidden', 'true');
         scene.appendChild(picture('tracks', slide.song));
         if (!still) effect('wx-flash');
         urlOf('tracks', slide.song).then(tint);
         text(page, 'wx-kicker', 'Tu canción número 1 de ' + data.year, 0);
-        var crown = add(page, 'div', 'wx-champion');
-        add(crown, 'span', 'wx-rays');
-        crown.appendChild(picture('tracks', slide.song));
         songPlate(page, slide);
         confetti(60);
         shareSong(slide, 'Mi canción número 1 de ' + data.year);
@@ -1055,9 +1043,6 @@
       var subtitle = count > 1 ? 'Hasta ' + count + ' canciones en el orden de tu ranking' :
         (count ? 'Tu canción del año' : 'Tu música del año');
       text(page, 'wx-artist', subtitle, 3);
-      share({ kicker: 'Mi playlist del año', title: name,
-        covers: slide.items.slice(0, 5).map(function (song) { return { kind: 'tracks', item: song }; }),
-        rows: rankedRows('tracks', slide.items) });
       var status = add(page, 'p', 'wx-hint');
       status.setAttribute('role', 'status');
       if (!Array.isArray(data.playlist_tracks)) {

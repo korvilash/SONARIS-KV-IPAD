@@ -237,8 +237,8 @@ test('each Listen status keeps its position and has a local animal illustration'
 });
 
 test('shared song and album rankings have a single heading and keep the original order', () => {
-  for (const [ranking, heading] of [['tracks', 'Top 5 canciones'], ['albums', 'Top 5 álbumes'],
-    ['tracks', 'Top 1 canción'], ['albums', 'Top 1 álbum']]) {
+  for (const [ranking, heading] of [['tracks', 'Mi TOP 5 Canciones'], ['albums', 'Mi TOP 5 Álbumes'],
+    ['tracks', 'Mi TOP 1 Canción'], ['albums', 'Mi TOP 1 Álbum']]) {
     const labels = [];
     const context = {
       createRadialGradient: () => ({ addColorStop() {} }),
@@ -251,8 +251,15 @@ test('shared song and album rankings have a single heading and keep the original
       item, name: item.name, rank: index + 1, detail: item.artist
     }));
     Card.paintStory({ getContext: () => context }, { year: 2026, ranking, rows }, [], null, null);
-    assert.deepEqual(labels.filter(label => label.startsWith('Top ')), [heading]);
+    assert.deepEqual(labels.filter(label => label.startsWith('Mi TOP ')), [heading]);
     assert.deepEqual(labels.filter(label => /^N\d+$/.test(label)), rows.map(row => row.name));
+    if (ranking === 'albums' && rows.length === 1) {
+      labels.length = 0;
+      const title = 'Una colección de canciones para escuchar en los días de lluvia y en las noches de verano '.repeat(2).trim();
+      const longAlbum = { ...rows[0], name: title };
+      Card.paintStory({ getContext: () => context }, { year: 2026, ranking, rows: [longAlbum] }, [], null, null);
+      assert.equal(labels.slice(labels.indexOf('#1') + 1, labels.indexOf(longAlbum.detail)).join(' '), title);
+    }
     assert.ok(!labels.some(label => /banda sonora|mis canciones|mis álbumes|discos que/i.test(label)));
   }
 });

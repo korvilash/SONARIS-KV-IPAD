@@ -259,9 +259,9 @@
 
   function rankingTitle(spec) {
     var count = spec.rows.length;
-    var category = spec.ranking === 'albums' ? 'álbum' : 'canción';
-    if (count > 1) category = spec.ranking === 'albums' ? 'álbumes' : 'canciones';
-    return 'Top ' + count + ' ' + category;
+    var category = spec.ranking === 'albums' ? 'Álbum' : 'Canción';
+    if (count > 1) category = spec.ranking === 'albums' ? 'Álbumes' : 'Canciones';
+    return 'Mi TOP ' + count + ' ' + category;
   }
 
   // Un único titular. El número se ajusta a las listas cortas.
@@ -278,10 +278,17 @@
       var color = i ? '#fff' : '#100b18';
       cover(context, images[2 + i], 85, y + 21, 215, false);
       write(context, '#' + row.rank, 334, y + 67, 48, i ? ink : color, 156);
-      var lines = wrap(context, row.name, 58, 652, 2);
+      // Si falla la captura del visor, reservar hasta cuatro líneas para el título.
+      var size = 58;
+      var lines = wrap(context, row.name, size, 652, 4);
+      while (size > 30 && lines.length * (size + 2) > 116) {
+        size -= 4;
+        lines = wrap(context, row.name, size, 652, 4);
+      }
+      var gap = Math.min(size + 2, 116 / lines.length);
       lines.forEach(function (line, index) {
-        var two = lines.length === 2;
-        write(context, line, 334, y + (two ? 122 + index * 52 : 147), two ? 49 : 65, color, 652);
+        var baseline = 132 + size * .32 + (index - (lines.length - 1) / 2) * gap;
+        write(context, line, 334, y + baseline, lines.length === 1 ? 65 : size, color, 652);
       });
       if (row.detail) write(context, row.detail, 334, y + 224, 40, color, 652);
     });
@@ -497,7 +504,7 @@
     var height = square ? 378 : 672;
     var type = viewer.querySelector('.wx-frame').getAttribute('data-story');
     var omit = '.wx-bars,.wx-volume,.wx-sheet,.wx-actions,button,.wx-wipe,.wx-flash,.wx-confetti,.wx-rays,.wx-card-shine,' +
-      '.is-playlist .wx-hint,.is-artists .wx-hint,.is-crate .wx-hint,.wx-card.is-back';
+      '.is-first .wx-hint,.is-age .wx-hint,.is-genres .wx-hint,.is-artists .wx-hint,.is-crate .wx-hint,.wx-card.is-back';
     var cache = Object.create(null);
     var pending = [];
 
@@ -545,13 +552,6 @@
     if (type === 'age') {
       personalize('.wx-artist', /^Escuchas /, 'Escucho ');
       personalize('.wx-stats span', /\btus /, 'mis ');
-      personalize('.wx-hint', 'tu biblioteca', 'mi biblioteca');
-    } else if (type === 'genres') {
-      personalize('.wx-hint', 'tus escuchas', 'mis escuchas');
-      personalize('.wx-hint', 'tu biblioteca', 'mi biblioteca');
-    } else if (type === 'playlist') {
-      personalize('.wx-artist', /^Tu /, 'Mi ');
-      personalize('.wx-artist', 'tu ranking', 'mi ranking');
     }
     var brand = poster.querySelector('.wx-brand em');
     brand.textContent = 'WRAPPED ' + spec.year;
@@ -561,6 +561,22 @@
     if (spec.ranking) {
       page.querySelector('.wx-kicker').remove();
       page.querySelector('.wx-title').textContent = rankingTitle(spec);
+      // Reordenar solo la copia. El visor conserva la estantería de álbumes.
+      if (spec.ranking === 'albums') {
+        var shelf = page.querySelector('.wx-shelf');
+        var list = document.createElement('ol');
+        list.className = 'wx-list';
+        Array.prototype.forEach.call(shelf.children, function (album) {
+          var row = document.createElement('li');
+          row.className = 'wx-row';
+          row.appendChild(album.querySelector('.wx-rank'));
+          row.appendChild(album.querySelector('.wx-art'));
+          row.appendChild(album.querySelector('.wx-row-copy'));
+          list.appendChild(row);
+        });
+        shelf.parentNode.replaceChild(list, shelf);
+        page.classList.replace('is-topalbums', 'is-topsongs');
+      }
     }
     var styles = document.createElement('style');
     styles.textContent = storySheet() +
@@ -569,6 +585,10 @@
       '.wx .wx-brand{display:flex;align-items:center;justify-content:space-between;width:100%;}' +
       '.wx .wx-top{padding:16px 0 12px}.wx .wx-brand em{color:rgb(var(--accent-wx));}' +
       '.wx .wx-page{overflow:hidden;justify-content:center}.wx .wx-page ol{margin:0;}' +
+      '.wx .is-topsongs .wx-row-copy strong,.wx .is-topsongs .wx-row-copy span{' +
+      'white-space:normal;overflow-wrap:anywhere;line-height:1.12}' +
+      '.wx .is-topsongs .wx-row-copy strong{font-size:calc(var(--u) * 4.4)}' +
+      '.wx .is-topsongs .wx-row-copy span{font-size:calc(var(--u) * 3.5)}' +
       '.wx .wx-page.is-summary{padding:10px}.wx .wx-card-holder{transform:none!important}';
     poster.insertBefore(styles, poster.firstChild);
     var timer;
