@@ -590,11 +590,8 @@
 
     function changeWrapped(change) {
       return SonarisListen.changeWrapped(change).then(function () {
-        if (change.action === 'create') wrappedYear = change.year;
-        else if (change.action === 'finish') wrappedYear = change.year + 1;
-        else if (change.action === 'delete') wrappedYear = null;
-        else if (change.action === 'hide') wrappedYear = change.year - 1;
-        else wrappedYear = change.year;
+        // Una prueba retirada o restaurada nunca se selecciona como edición oficial.
+        if (!change.action) wrappedYear = change.year;
         return loadWrapped(navigation());
       }).catch(function (error) {
         setMessage('No se pudo cambiar el Wrapped: ' + error.message);
@@ -624,7 +621,10 @@
         if (!isCurrent(generation, requestGeneration)) return;
         if (!state.editions) return showLocked(generation, requestGeneration, null, update);
         var edition = chooseEdition(state.editions);
-        if (!edition.unlocked) return showLocked(generation, requestGeneration, state, null, edition);
+        if (!edition.unlocked) {
+          var note = edition.fixed_calendar && edition.closed ? 'El recuento ha terminado. Las historias aún no están disponibles.' : null;
+          return showLocked(generation, requestGeneration, state, note, edition);
+        }
         return showWrapped(generation, requestGeneration, state, edition);
       }, function (error) {
         if (!isCurrent(generation, requestGeneration)) return;

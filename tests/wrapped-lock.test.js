@@ -16,7 +16,7 @@ function texts(node) {
 }
 
 async function render(state) {
-  state.editions = state.editions || [{ year: 2027, from: '2027-01-01T00:00:00Z', to: null, unlocked: false }];
+  state.editions = state.editions || [{ year: 2027, fixed_calendar: true, closed: true, unlocked: false }];
   global.SonarisWrappedAdmin = require('../js/wrapped-admin.js');
   global.document = { createElement: element, querySelector: () => null };
   global.SonarisListen = {
@@ -84,37 +84,38 @@ test('opening another profile invalidates the first Wrapped and keeps playlist c
   assert.deepEqual(calls.at(-1), ['bob', 2025, 100]);
 });
 
-test('an announced year takes priority during a break and the admin can plan the following start', async () => {
-  const editions = [{ year: 2026, unlocked: true, closed: true },
-    { year: 2027, unlocked: false, scheduled: true, announced: true, published: false,
-      from: '2027-01-01T00:00:00Z', to: '2027-11-29T00:00:00Z', next_start: { days: 0 } }];
-  const user = await render({ editions, admin: false });
-  assert.ok(user.includes('Wrapped 2027 en camino') && user.includes('Año anterior'));
-  assert.ok(!user.includes('Guardar inicio'));
-  const admin = await render({ editions, admin: true });
-  assert.ok(admin.includes('Guardar inicio') && !admin.includes('Desbloquear Wrapped para todos'));
+
+test('on December 20 the new lock takes priority even for the admin', async () => {
+  const editions = [{ year: 2026, fixed_calendar: true, unlocked: true, closed: true },
+    { year: 2027, fixed_calendar: true, unlocked: false, announced: true, closed: false,
+      next_from: '2027-12-20T00:00:00Z' }];
+  for (const admin of [false, true]) {
+    const labels = await render({ editions, admin });
+    assert.ok(labels.includes('Wrapped 2027 en camino') && labels.includes('Año anterior'));
+    assert.ok(!labels.some(t => /Crear Wrapped|Guardar inicio|Desbloquear Wrapped/.test(t)));
+    assert.equal(labels.some(t => t.includes('19 de diciembre')), admin);
+  }
+});
+
+test('only hidden legacy trials have a removal action with confirmation', async () => {
+  const row = { year: 2027, fixed_calendar: true, announced: true, closed: false,
+    trial: { year: 2028, from: '2026-12-20 15:00:00.000000' } };
+  const labels = await render({ editions: [row], admin: false });
+  assert.ok(!labels.some(t => t.includes('2028')));
   const changes = [];
-  const panel = global.SonarisWrappedAdmin.panel(editions, editions[1], (tag, cls, text) =>
+  const admin = global.SonarisWrappedAdmin;
+  const panel = admin.panel([row], row, (tag, cls, text) =>
     Object.assign(element(), { tag, className: cls, textContent: text }), async change => changes.push(change));
-  const flatten = node => [node, ...node.children.flatMap(flatten)];
-  const all = flatten(panel);
-  const control = label => all.find(n => n.textContent === label);
-  const save = control('Guardar inicio');
-  control('7 días').handlers.click();
-  save.handlers.click();
-  control('Sin descanso').handlers.click();
-  save.handlers.click();
-  const field = all.find(n => n.tag === 'input' && n.type === 'date');
-  field.value = '2028-11-29';
-  field.handlers.input();
-  assert.ok(save.disabled);
-  field.value = '2028-01-01';
-  field.handlers.input();
-  assert.ok(!save.disabled);
-  save.handlers.click();
-  assert.deepEqual(changes, [
-    { action: 'schedule', year: 2027, days: 7 },
-    { action: 'schedule', year: 2027, days: 0 },
-    { action: 'schedule', year: 2027, at: '2028-01-01T00:00:00Z' }
-  ]);
+  const remove = panel.children.flatMap(n => n.children).find(n => n.textContent === 'Eliminar prueba de Wrapped 2028');
+  remove.handlers.click();
+  assert.match(remove.textContent, /Confirmar.*2028/);
+  remove.handlers.blur();
+  remove.handlers.click();
+  assert.equal(changes.length, 0);
+  remove.handlers.click();
+  assert.deepEqual(changes, [{ action: 'remove', year: 2028, from: row.trial.from, confirm: '2028' }]);
+  delete row.trial;
+  row.restore_trial = 2028;
+  const restore = admin.actions([row], row)[0];
+  assert.ok(restore.confirm && restore.payload.action === 'restore' && restore.payload.year === 2028);
 });
