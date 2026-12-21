@@ -221,3 +221,10 @@ test('Media Session actions are logged after the original handler runs and prese
   assert.ok(action);
   assert.equal(action.details.handlerFailed, false);
 });
+
+
+test('the exported diagnostic version matches the installed shell', () => {
+  const worker = fs.readFileSync(require.resolve('../sw.js'), 'utf8');
+  const version = worker.match(/shell-v[0-9]+/)[0];
+  assert.ok(createHarness().diagnostic.exportText().includes('(' + version + ')'));
+});

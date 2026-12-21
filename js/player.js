@@ -121,7 +121,7 @@
     player: {
       // Reconectando, el <audio> está en pausa pero volverá a sonar solo. Un invitado de Ritmo
       // también: arranca en cuanto el anfitrión reanuda.
-      isPlaying: function () { return playbackLocked || (loaded && (!audio.paused || wantsPlaying)); },
+      isPlaying: function () { return playbackLocked || (loaded && !audio.paused) || ((loaded || needsRecovery) && wantsPlaying); },
       pause: function () { setHeld(true); pause(); }
     }
   }) : null;
@@ -598,8 +598,115 @@
   // con esa copia.
   var settling = null;
   var settled = '';
+  var standby = null;
+  var checkingSeek = null;
+  var needsRecovery = false;
+
+  function clearSeekCheck() {
+    if (checkingSeek) {
+      root.clearTimeout(checkingSeek.timer);
+      root.clearTimeout(checkingSeek.poll);
+    }
+    checkingSeek = null;
+  }
+
+  function rejectSeek(reason) {
+    diagnostic('recovery.failed', { reason: reason, requested: positionSeconds,
+      actual: audio.currentTime, duration: audio.duration }, 'warning');
+    clearSeekCheck();
+    pendingSeek = 0;
+    loaded = false;
+    needsRecovery = true;
+    wantsPlaying = false;
+    if (localKey) dropLocal();
+    audio.pause();
+    setPlayButton(false);
+    setMessage('No se pudo recuperar el punto de la canción. Pulsa reproducir para reintentar.');
+  }
+
+  function seekCopy() {
+    if (!checkingSeek) return;
+    root.clearTimeout(checkingSeek.poll);
+    // WebKit puede emitir loadedmetadata y canplay con duración 0 y sin rangos.
+    // En ese estado incluso seeked puede confirmar un salto que se quedó en cero.
+    if (audio.seekable && (!audio.seekable.length || !audio.duration || !isFinite(audio.duration))) {
+      checkingSeek.started = false;
+      checkingSeek.poll = root.setTimeout(seekCopy, 100);
+      return;
+    }
+    if (clockOff() || (isFinite(audio.duration) && audio.duration > 0 && audio.duration < checkingSeek.target)) {
+      return rejectSeek('duración incompatible');
+    }
+    checkingSeek.started = true;
+    pendingSeek = 0;
+    try { audio.currentTime = checkingSeek.target; }
+    catch (error) { return rejectSeek('salto rechazado'); }
+    confirmSeek();
+  }
+
+  function confirmSeek() {
+    if (!checkingSeek || !checkingSeek.started || audio.seeking) return;
+    if (!isFinite(audio.currentTime) || Math.abs(audio.currentTime - checkingSeek.target) > 1) {
+      rejectSeek('posición incorrecta');
+      return;
+    }
+    diagnostic('recovery.confirmed', { requested: checkingSeek.target, actual: audio.currentTime });
+    clearSeekCheck();
+    if (wantsPlaying && !(sleepTimer && sleepTimer.check())) requestPlay(positionSeconds);
+  }
+
+  // Una reconexión no garantiza que el servidor haya aplicado timeOffset. Recuperar
+  // desde una copia completa permite comprobar el salto en el propio elemento de audio.
+  function recoverAudio(reason) {
+    var source = currentSource();
+    if (retryTimer !== null) root.clearTimeout(retryTimer);
+    retryTimer = null;
+    if (!wantsPlaying || !positionSeconds || !source.transcoded || !Preload || !root.fetch ||
+        wireless() || playbackLocked || localKey) {
+      loadAudio(positionSeconds, wantsPlaying);
+      return;
+    }
+    var key = preloadKey(currentTrack, source);
+    diagnostic('recovery.start', { reason: reason, requested: positionSeconds,
+      standby: Boolean(standby && standby.key === key) });
+    stopSettling();
+    clearSeekCheck();
+    clearResumeWatchdog();
+    loadToken += 1;
+    loaded = false;
+    needsRecovery = true;
+    audio.pause();
+    if (standby && standby.key === key) {
+      Preload.adopt(key, standby.blob);
+      standby = null;
+      loadAudio(positionSeconds, true);
+      return;
+    }
+    var task = { key: key, recovery: true, controller: root.AbortController ? new root.AbortController() : null };
+    settling = task;
+    setMessage('Recuperando la canción…');
+    function failed(message) {
+      if (settling !== task) return;
+      stopSettling();
+      diagnostic('recovery.failed', { reason: message, requested: positionSeconds }, 'warning');
+      if (wantsPlaying) scheduleRetry();
+    }
+    task.timer = root.setTimeout(function () { failed('tiempo agotado'); }, 30000);
+    root.fetch(streamAddress(currentTrack.id, source, 0), {
+      signal: task.controller ? task.controller.signal : undefined
+    }).then(wholeSong).then(function (blob) {
+      if (settling !== task) return;
+      if (!validCopy(blob, currentTrack, source)) return failed('copia incompleta');
+      if (sleepTimer && sleepTimer.check()) return;
+      if (!wantsPlaying || settling !== task) return;
+      Preload.adopt(key, blob);
+      stopSettling();
+      loadAudio(positionSeconds, true);
+    }).catch(function (error) { failed(error.name || 'descarga fallida'); });
+  }
 
   function stopSettling() {
+    if (settling && settling.recovery) root.clearTimeout(settling.timer);
     if (settling && settling.controller) settling.controller.abort();
     settling = null;
   }
@@ -607,7 +714,16 @@
   function wholeSong(response) {
     var type = (response.headers && response.headers.get('content-type')) || '';
     if (!response.ok || /json|xml|text/i.test(type)) throw new Error('Respuesta sin audio');
-    return response.blob();
+    if (response.status !== 200) throw new Error('Respuesta parcial');
+    var bytes = response.headers && Number(response.headers.get('content-length'));
+    return response.blob().then(function (blob) {
+      if (bytes > 0 && blob.size < bytes) throw new Error('Descarga incompleta');
+      return blob;
+    });
+  }
+
+  function validCopy(blob, track, source) {
+    return blob && blob.size > 0 && blob.size >= estimatedBytes(track, source) * 0.4;
   }
 
   function settleStream() {
@@ -634,10 +750,21 @@
       if (settling !== task) return;
       settling = null;
       // Una copia mucho más corta de lo esperado está cortada.
-      if (!blob || blob.size < estimatedBytes(track, source) * 0.4) return;
+      if (!validCopy(blob, track, source)) {
+        if (blob) diagnostic('settleStream copia incompleta', { bytes: blob.size }, 'warning');
+        return;
+      }
       if (currentTrack !== track || !loaded || audio.ended || localKey || wireless() ||
           preloadKey(track, currentSource()) !== key) return;
       settled = key;
+      // Si la descarga termina tarde, conservarla para un corte sin interrumpir
+      // una reproducción que ya avanza con normalidad desde el principio.
+      if (!streamOffset && !audio.paused && !audio.error && !reloading && positionSeconds > 10 &&
+          audio.readyState >= 3) {
+        standby = { key: key, blob: blob };
+        diagnostic('settleStream copia en reserva', { positionSeconds: positionSeconds, bytes: blob.size });
+        return;
+      }
       diagnostic('settleStream reemplaza fuente', { trackId: track.id, currentTime: currentPosition(),
         duration: getDuration(), midTrack: currentPosition() > 5 && currentPosition() < getDuration() - 5,
         from: diagnosticSource(audio.currentSrc || audio.src), to: 'blob:' });
@@ -655,6 +782,9 @@
   // así que se pide al servidor que empiece en ese punto (timeOffset).
   function loadAudio(startAt, autoplay) {
     var source = currentSource();
+    clearSeekCheck();
+    if (settling && settling.recovery) stopSettling();
+    needsRecovery = false;
     var token = ++loadToken;
     if (retryTimer !== null) root.clearTimeout(retryTimer);
     retryTimer = null;
@@ -662,6 +792,7 @@
     startAt = Math.max(0, Number(startAt) || 0);
     var key = preloadKey(currentTrack, source);
     var local = Preload && !wireless() ? Preload.take(key) : null;
+    if (standby && standby.key !== key) standby = null;
     localKey = local ? key : '';
     var whole = Boolean(local) || !source.transcoded;
     streamOffset = whole ? 0 : Math.floor(startAt);
@@ -683,6 +814,15 @@
       autoplay: Boolean(autoplay) });
     settleStream();
     showSourceLabel();
+    if (local && source.transcoded && startAt > 0 && !playbackLocked) {
+      diagnostic('recovery.seek', { requested: startAt });
+      checkingSeek = { target: startAt, timer: root.setTimeout(function () {
+        if (token === loadToken && checkingSeek) rejectSeek('salto agotado');
+      }, 10000) };
+      audio.load();
+      if (!autoplay) setPlayButton(false);
+      return;
+    }
     if (!autoplay) {
       audio.load();
       setPlayButton(false);
@@ -775,7 +915,7 @@
     resumeWatchdog = root.setTimeout(function () {
       resumeWatchdog = null;
       // En pausa = la interrumpió alguien (llamada, auriculares): no se insiste.
-      if (token === loadToken && loaded && wantsPlaying && !audio.paused) loadAudio(positionSeconds, true);
+      if (token === loadToken && loaded && wantsPlaying && !audio.paused) recoverAudio('reanudación bloqueada');
     }, RESUME_TIMEOUT_MS);
     requestPlay(positionSeconds);
   }
@@ -815,7 +955,10 @@
     var position = positionSeconds;
     sourceList = next;
     sourceIndex = 0;
-    if (loaded) loadAudio(position, playing);
+    if ((needsRecovery && wantsPlaying) || (loaded && playing && !localKey && position > 0)) {
+      wantsPlaying = true;
+      recoverAudio('cambio de calidad');
+    } else if (loaded) loadAudio(position, playing);
     else showSourceLabel();
     return true;
   }
@@ -829,6 +972,7 @@
 
   function scheduleRetry() {
     if (retryTimer !== null) return;
+    stopSettling();
     var delays = [1000, 3000, 8000, 15000];
     if (retryCount >= delays.length) {
       setPlayButton(false);
@@ -851,7 +995,7 @@
     diagnostic('network.retry ejecutado', { positionSeconds: positionSeconds,
       online: root.navigator ? root.navigator.onLine : null });
     if (sleepTimer) sleepTimer.check();
-    if (currentTrack && wantsPlaying) loadAudio(positionSeconds, true);
+    if (currentTrack && wantsPlaying) recoverAudio('reconexión');
   }
 
   // Pasa a la siguiente; tras tres fallos seguidos se para, que no es cosa de una canción.
@@ -881,7 +1025,8 @@
     // La copia precargada no se deja reproducir: se pide al servidor como siempre.
     if (localKey) {
       dropLocal();
-      loadAudio(positionSeconds, wantsPlaying);
+      if (checkingSeek) return rejectSeek('error en la copia');
+      recoverAudio('error local');
     } else if (code === 2 || offline) {
       if (Quality.reportStall()) {
         sourceList = Quality.sources(currentTrack, canPlayType);
@@ -891,7 +1036,7 @@
     } else if ((code === 3 || code === 4) && sourceIndex + 1 < sourceList.length) {
       sourceIndex += 1;
       setMessage('Probando otro formato (' + currentSource().label + ')…');
-      loadAudio(positionSeconds, wantsPlaying);
+      recoverAudio('cambio de formato');
     } else if (!skipBroken()) {
       showPlaybackError(new Error('Error de audio ' + code));
     }
@@ -1085,6 +1230,9 @@
     retryCount = 0;
     streamOffset = 0;
     settled = '';
+    standby = null;
+    needsRecovery = false;
+    clearSeekCheck();
     stopSettling();
     sourceList = Quality.sources(track, canPlayType);
     sourceIndex = 0;
@@ -1427,6 +1575,11 @@
       startTrack(currentTrack);
       return;
     }
+    if (checkingSeek || (settling && settling.recovery)) return;
+    if (needsRecovery || (loaded && audio.error && positionSeconds > 0)) {
+      retryCount = 0;
+      return recoverAudio('reintento manual');
+    }
     if (!loaded || audio.error) {
       // La calidad puede haber cambiado desde que la canción quedó preparada.
       if (!loaded) {
@@ -1442,6 +1595,7 @@
 
   function pause() {
     wantsPlaying = false;
+    if (settling && settling.recovery) stopSettling();
     if (retryTimer !== null) root.clearTimeout(retryTimer);
     retryTimer = null;
     clearResumeWatchdog();
@@ -1451,7 +1605,7 @@
 
   function toggle() {
     if (!currentTrack) return;
-    if (loaded && !audio.paused) {
+    if ((loaded && !audio.paused) || (wantsPlaying && (checkingSeek || (settling && settling.recovery)))) {
       if (!playbackLocked) pause();
     } else resume();
   }
@@ -1467,7 +1621,12 @@
     targetSeconds = Math.max(0, Number(targetSeconds) || 0);
     var duration = getDuration();
     if (duration) targetSeconds = Math.min(targetSeconds, Math.max(0, duration - 1));
-    if (loaded) seekMedia(targetSeconds);
+    if (checkingSeek) {
+      checkingSeek.target = targetSeconds;
+      positionSeconds = targetSeconds;
+      if (!checkingSeek.started) pendingSeek = targetSeconds;
+      else seekCopy();
+    } else if (loaded) seekMedia(targetSeconds);
     // El punto pedido vale desde ya. El audio puede tardar en llegar, y un corte, una pausa o
     // un cambio de calidad en ese hueco volvían al punto de antes.
     positionSeconds = targetSeconds;
@@ -1711,6 +1870,9 @@
     synchronizedPlayback = null;
     recentTracks = [];
     stopSettling();
+    clearSeekCheck();
+    standby = null;
+    needsRecovery = false;
     if (Preload) Preload.clear();
     localKey = '';
     sourceList = [];
@@ -1843,7 +2005,8 @@
   }
 
   audio.addEventListener('loadedmetadata', function () {
-    if (!loaded || !pendingSeek) return;
+    if (!loaded || (!pendingSeek && !checkingSeek)) return;
+    if (checkingSeek) return seekCopy();
     if (dropUnseekableLocal()) {
       loadAudio(pendingSeek, wantsPlaying);
       return;
@@ -1851,8 +2014,9 @@
     audio.currentTime = pendingSeek;
     pendingSeek = 0;
   });
+  audio.addEventListener('seeked', confirmSeek);
   audio.addEventListener('timeupdate', function () {
-    if (!loaded) return;
+    if (!loaded || checkingSeek) return;
     if (sleepTimer) sleepTimer.check();
     if (reloading) {
       if (pendingSeek || audio.paused) return;
@@ -1890,7 +2054,7 @@
     }
   });
   audio.addEventListener('ended', function () {
-    if (!loaded) return;
+    if (!loaded || checkingSeek) return;
     var source = currentSource();
     // Una transcodificación cortada por la red «termina» antes de tiempo.
     if (source && source.transcoded && trackDuration() && currentPosition() < trackDuration() - 5 &&
@@ -1899,7 +2063,7 @@
       resumedFrom = positionSeconds;
       if (sleepTimer) sleepTimer.check();
       if (localKey) dropLocal();
-      loadAudio(positionSeconds, wantsPlaying);
+      recoverAudio('final anticipado');
       return;
     }
     positionSeconds = currentPosition();
@@ -1936,6 +2100,9 @@
   });
   audio.addEventListener('waiting', function () {
     if (!loaded || reloading || audio.seeking || currentPosition() - streamOffset < 3) return;
+    if (standby && wantsPlaying && !audio.paused && !wireless() && !playbackLocked) {
+      return recoverAudio('espera con copia disponible');
+    }
     if (Preload && !localKey) Preload.hold(15000);
     if (Quality.reportStall()) {
       setMessage('Conexión inestable: se cambia a AAC');
@@ -2062,7 +2229,9 @@
     },
     setPlaybackLocked: setPlaybackLocked,
     // Suena o va a volver a sonar solo (reconectando).
-    isPlaybackActive: function () { return loaded && (!audio.paused || retryTimer !== null); },
+    isPlaybackActive: function () {
+      return (loaded && !audio.paused) || Boolean(wantsPlaying && (retryTimer !== null || checkingSeek || (settling && settling.recovery)));
+    },
     sleepTimer: sleepTimer,
     applyQuality: applyQuality,
     qualityPending: qualityPending,

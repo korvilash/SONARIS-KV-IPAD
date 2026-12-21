@@ -59,6 +59,8 @@ function createPlayer(lyricsService, localStorage, extra) {
     playEvent() { if (events.play) events.play(); },
     fail(code) { audio.error = { code }; events.error(); },
     metadata() { if (events.loadedmetadata) events.loadedmetadata(); },
+    seeked() { events.seeked(); },
+    waiting() { events.waiting(); },
     // Pausa que no pide la app: llamada, auriculares.
     interrupt() { state = 'PAUSED'; events.pause(); },
     // play() que se rechaza (con nombre) o que nunca responde (sin él).
@@ -1160,7 +1162,7 @@ function converting(status, size) {
     SonarisPreload: {
       take: (key) => adopted[key] || null,
       adopt: (key) => { adopted[key] = 'blob:whole'; },
-      drop() {}, sync() {}, hold() {}, clear() {}
+      drop(key) { delete adopted[key]; }, sync() {}, hold() {}, clear() {}
     },
     fetch(url, options) {
       asked.push(options && options.headers ? 'trozo' : 'entera');
@@ -1403,4 +1405,155 @@ test('a converted song that runs past its length moves on to the next one', () =
   assert.equal(fixture.player.getCurrentTrack().id, 'a');
   fixture.tick(218);
   assert.equal(fixture.player.getCurrentTrack().id, 'b');
+});
+
+
+test('a late AAC copy waits for a real interruption and does not restart or recount the song', async () => {
+  const { fixture: f, settle, loaded, asked } = converting(200, wholeSize);
+  f.context.SonarisQuality.update({ preload: false });
+  f.audio.readyState = 4;
+  f.playTrack(jumpSong);
+  for (let second = 1; second <= 150; second++) f.tick(second);
+  await settle();
+  assert.equal(loaded().length, 1);
+  assert.equal(f.audio.currentTime, 150);
+  assert.equal(f.scrobbles.filter(s => s.submission).length, 1);
+  f.media.waiting();
+  assert.equal(loaded().at(-1), 'blob:whole');
+  assert.deepEqual(asked, ['trozo']);
+  assert.equal(f.media.state(), 'PAUSED');
+  f.audio.seeking = true;
+  f.media.metadata();
+  f.tick(0);
+  assert.equal(f.element('full-elapsed').textContent, '2:30');
+  assert.equal(f.media.state(), 'PAUSED');
+  f.audio.currentTime = 150;
+  f.audio.seeking = false;
+  f.media.seeked();
+  assert.equal(f.media.state(), 'PLAYING');
+  for (let second = 151; second < 300; second++) f.tick(second);
+  assert.equal(f.scrobbles.filter(s => s.submission).length, 1);
+  assert.equal(f.listenSubmissions.length, 1);
+});
+
+test('AAC reconnects from verified local time even when the server starts at zero', async () => {
+  const { fixture: f, settle, loaded, asked } = converting(206, wholeSize);
+  const records = [];
+  f.context.SonarisDiagnostic = { isEnabled: () => true, record: (name, data) => records.push({ name, data }) };
+  f.playTrack(jumpSong);
+  await settle();
+  f.tick(120);
+  f.media.fail(2);
+  f.advanceTimers(1000);
+  f.tick(1);
+  assert.equal(f.player.getPlaybackState().positionSeconds, 120);
+  await settle();
+  assert.deepEqual(asked, ['trozo', 'entera']);
+  assert.equal(loaded().at(-1), 'blob:whole');
+  assert.ok(!f.streamRequests.some(r => r.options && r.options.timeOffset));
+  f.media.metadata();
+  assert.equal(f.audio.currentTime, 120);
+  assert.equal(f.media.state(), 'PLAYING');
+  assert.ok(records.some(r => r.name === 'recovery.confirmed' && r.data.actual === 120));
+});
+
+test('a partial response, truncated copy or stalled download never starts at the wrong point', async () => {
+  for (const kind of ['partial', 'short', 'timeout', 'length']) {
+    const { fixture: f, settle, loaded } = converting(206, 1000);
+    f.playTrack(jumpSong);
+    await settle();
+    f.tick(120);
+    if (kind !== 'short') f.context.fetch = async () => kind === 'timeout' ? new Promise(() => {}) : ({
+      ok: true, status: kind === 'partial' ? 206 : 200,
+      headers: { get: key => key === 'content-length' ? String(wholeSize * 2) : 'audio/aac' },
+      blob: async () => ({ size: wholeSize })
+    });
+    f.media.fail(2);
+    f.advanceTimers(1000);
+    if (kind === 'timeout') f.advanceTimers(30000);
+    await settle();
+    assert.equal(loaded().length, 1, kind);
+    assert.equal(f.media.state(), 'PAUSED', kind);
+    assert.equal(f.player.getPlaybackState().positionSeconds, 120);
+    assert.match(f.element('playback-message').textContent, /Reconectando/);
+  }
+});
+
+test('an ignored, late or impossible seek cannot restart the audio from zero', async () => {
+  for (const kind of ['ignored', 'timeout', 'duration']) {
+    const { fixture: f, settle } = converting(206, wholeSize);
+    f.playTrack(jumpSong);
+    await settle();
+    f.tick(120);
+    f.media.fail(2);
+    f.advanceTimers(1000);
+    await settle();
+    if (kind === 'ignored') Object.defineProperty(f.audio, 'currentTime', { get: () => 0, set() {} });
+    if (kind === 'duration') f.audio.duration = 90;
+    if (kind === 'timeout') f.advanceTimers(10000);
+    f.media.metadata();
+    f.tick(1);
+    assert.equal(f.media.state(), 'PAUSED');
+    assert.equal(f.player.getPlaybackState().positionSeconds, 120);
+    assert.match(f.element('playback-message').textContent, /recuperar/);
+  }
+});
+
+test('a pause or a new track cancels an outstanding AAC recovery', async () => {
+  for (const next of [false, true]) {
+    const { fixture: f, settle, loaded } = converting(206, wholeSize);
+    f.playTrack(jumpSong);
+    await settle();
+    f.tick(120);
+    f.media.fail(2);
+    f.advanceTimers(1000);
+    if (next) f.playTrack({ ...jumpSong, id: 'other' });
+    else f.player.pause();
+    await settle();
+    assert.ok(!loaded().includes('blob:whole'));
+    assert.equal(f.media.state(), next ? 'PLAYING' : 'PAUSED');
+  }
+});
+
+test('WebKit can announce metadata and seeked before AAC has any seekable range', async () => {
+  for (const paused of [false, true]) {
+    const { fixture: f, settle } = converting(206, wholeSize);
+    f.playTrack(jumpSong);
+    await settle();
+    f.tick(120);
+    f.media.fail(2);
+    f.advanceTimers(1000);
+    await settle();
+    f.audio.duration = 0;
+    f.audio.seekable = { length: 0 };
+    f.media.metadata();
+    f.media.seeked();
+    f.advanceTimers(100);
+    assert.equal(f.media.state(), 'PAUSED');
+    assert.equal(f.player.getPlaybackState().positionSeconds, 120);
+    if (paused) f.player.pause();
+    f.audio.duration = 300;
+    f.audio.seekable = { length: 1, start: () => 0, end: () => 300 };
+    f.advanceTimers(100);
+    assert.equal(f.audio.currentTime, 120);
+    assert.equal(f.media.state(), paused ? 'PAUSED' : 'PLAYING');
+    if (paused) f.player.toggle();
+    assert.equal(f.media.state(), 'PLAYING');
+  }
+});
+
+test('the sleep timer can cancel a pending AAC download', async () => {
+  const { fixture: f, settle, loaded } = converting(206, wholeSize);
+  f.playTrack(jumpSong);
+  await settle();
+  f.tick(120);
+  f.player.sleepTimer.start(1);
+  f.media.fail(2);
+  f.advanceTimers(1000);
+  f.advanceClock(61000);
+  await settle();
+  assert.equal(f.player.isPlaybackActive(), false);
+  assert.equal(f.media.state(), 'PAUSED');
+  assert.equal(loaded().length, 1);
+  assert.equal(f.player.sleepTimer.getState().active, false);
 });
