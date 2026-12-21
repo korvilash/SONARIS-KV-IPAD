@@ -858,7 +858,8 @@
       var strip = add(card, 'div', 'wx-card-strip');
       add(strip, 'b', '', 'SONARIS');
       add(strip, 'span', '', 'WRAPPED');
-      add(strip, 'em', '', 'ARTISTA N.º ' + rank);
+      var label = add(strip, 'em', '', 'ARTISTA N.º ');
+      add(label, 'strong', '', String(rank));
       add(card, 'span', 'wx-card-shine');
     }
 

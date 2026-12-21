@@ -324,10 +324,24 @@
 }
 .wx-collection .wx-card.is-gold .wx-card-rank { background: #ffd666; font-size: calc(var(--u) * 5.8); }
 .wx-collection .wx-card-name { right: calc(var(--u) * 1); bottom: calc(var(--u) * 1.6); left: calc(var(--u) * 1.4); font-size: calc(var(--u) * 2.6 * var(--fit, 1)); }
-.wx-collection .wx-card-strip { gap: calc(var(--u) * 1); padding-top: calc(var(--u) * 1); }
-.wx-collection .wx-card-strip b { font-size: calc(var(--u) * 2.8); }
-.wx-collection .wx-card-strip span { font-size: calc(var(--u) * 1.5); }
-.wx-collection .wx-card-strip em { font-size: calc(var(--u) * 1.3); }
+/* En las cartas pequeñas se reserva la mitad inferior para el puesto completo. */
+.wx-collection .wx-card-strip {
+  box-sizing: border-box; padding: calc(var(--u) * 2.5) 0 calc(var(--u) * 1.5);
+  justify-content: space-between; gap: 0; font-family: Arial, sans-serif; line-height: 1;
+}
+.wx-collection .wx-card-strip b { font-size: calc(var(--u) * 2.45); letter-spacing: 0; }
+.wx-collection .wx-card-strip span { display: none; }
+.wx-collection .wx-card-strip em {
+  display: flex; flex: none; align-items: center; gap: calc(var(--u) * .8);
+  padding: calc(var(--u) * 1) 0; width: calc(var(--u) * 4.7); border-radius: calc(var(--u) * 1);
+  font-size: calc(var(--u) * 2); font-weight: 900; letter-spacing: 0;
+  background: #141124; color: #fff;
+}
+.wx-collection .wx-card-strip strong {
+  writing-mode: horizontal-tb; font-size: calc(var(--u) * 3.8); line-height: 1;
+}
+.wx-collection .is-gold .wx-card-strip em { font-size: calc(var(--u) * 2.45); color: #ffd666; }
+.wx-collection .is-gold .wx-card-strip strong { font-size: calc(var(--u) * 4.4); }
 .wx-collection .wx-card:first-child { width: calc(var(--u) * 33); height: calc(var(--u) * 47); margin: 0 calc(var(--u) * 20); }
 
 /* Despedida */
