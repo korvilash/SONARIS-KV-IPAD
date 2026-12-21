@@ -245,9 +245,10 @@
     shade.addColorStop(1, '#090712');
     context.fillStyle = shade;
     context.fillRect(0, 440, 700, 560);
-    context.fillStyle = ink;
-    context.fillRect(0, 0, 182, 136);
-    write(context, '#' + card.rank, 91, 100, 92, '#100b18', 158, 'center');
+    context.fillStyle = card.rank === 1 ? '#ffd666' : '#fff';
+    box(context, 28, 28, 244, 174, 54);
+    context.fill();
+    write(context, '#' + card.rank, 150, 156, 122, '#141124', 212, 'center');
     wrap(context, card.item.name, 86, 630, 3).forEach(function (line, i, lines) {
       write(context, line, 35, 941 - (lines.length - 1 - i) * 92, 86, '#fff', 630);
     });

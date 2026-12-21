@@ -165,3 +165,53 @@ test('private preview refreshes only on request and closing stories restores the
   assert.ok(find(label));
   assert.equal(requests, 3);
 });
+
+test('only admins can open another profile and pending previews expire with the session', async () => {
+  const label = 'Resumen de usuarios';
+  assert.ok(!(await render({ admin: false, preview_users: true })).includes(label));
+  assert.ok(!(await render({ admin: true })).includes(label));
+  const items = element();
+  const state = { admin: true, preview_users: true, editions: [
+    { year: 2027, fixed_calendar: true, closed: false, unlocked: false }
+  ] };
+  let valid = true;
+  let opened;
+  let requests = 0;
+  const profile = { id: 'b', name: 'B & <C>', listen_count: 0, listened_seconds: 0 };
+  global.SonarisWrappedStories = { open(options) { opened = options; } };
+  global.SonarisListen = {
+    onStatus() {}, isConfigured: () => true, wrappedSession: () => () => valid,
+    getWrappedState: async () => state,
+    wrappedUsers: async year => ({ year, users: [profile] }),
+    async previewWrapped(year, id) {
+      assert.equal(id, 'b');
+      requests++;
+      return { year, preview: true, profile, listen_count: 0, listened_seconds: 0 };
+    }
+  };
+  const view = ListenView.create({
+    items, title: element(), setMessage() {}, navigation: () => 1, playlistApi: () => null,
+    userName: () => 'admin', clearItems() { items.children.length = 0; }
+  });
+  function find(text, node = items) {
+    return node.textContent === text ? node : node.children.map(child => find(text, child)).find(Boolean);
+  }
+  await view.loadWrapped(1);
+  await find(label).handlers.click();
+  assert.ok(find('Sin escuchas en esta edición'));
+  assert.ok(find(profile.name));
+  const select = () => items.children[0].children.find(row => row.className.includes('wrapped-profile')).handlers.click();
+  await select();
+  await find('Actualizar recuento').handlers.click();
+  assert.equal(requests, 2);
+  find('Ver historias').handlers.click();
+  assert.equal(opened.userName, profile.name);
+  assert.equal(opened.data.preview, true);
+  await opened.onClose();
+  assert.ok(find('Volver a Wrapped'));
+  const pending = select();
+  valid = false;
+  await pending;
+  assert.ok(!find('Ver historias'));
+  assert.ok(!find(profile.name));
+});

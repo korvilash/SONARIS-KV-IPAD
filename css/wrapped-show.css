@@ -314,7 +314,15 @@
 .wx-collection { display: flex; width: calc(var(--u) * 86); flex-wrap: wrap; justify-content: center; gap: calc(var(--u) * 2); }
 /* En la colección los cromos son el mismo diseño en pequeño. */
 .wx-collection .wx-card { width: calc(var(--u) * 27); height: calc(var(--u) * 37); border-width: calc(var(--u) * .6); border-radius: calc(var(--u) * 5) calc(var(--u) * 5) calc(var(--u) * 2) calc(var(--u) * 2); }
-.wx-collection .wx-card-rank { top: calc(var(--u) * 1.8); left: calc(var(--u) * 1.8); font-size: calc(var(--u) * 4.4); }
+/* El puesto conserva el contraste sobre cualquier foto y al exportar la colección. */
+.wx-collection .wx-card-rank {
+  top: calc(var(--u) * 1.6); left: calc(var(--u) * 1.6); z-index: 2;
+  display: flex; align-items: center; justify-content: center;
+  min-width: 2em; height: 1.45em; border-radius: .55em;
+  font-size: calc(var(--u) * 5); line-height: 1; letter-spacing: 0;
+  color: #141124; background: #fff; text-shadow: none; box-shadow: 0 .1em .3em rgba(0,0,0,.4);
+}
+.wx-collection .wx-card.is-gold .wx-card-rank { background: #ffd666; font-size: calc(var(--u) * 5.8); }
 .wx-collection .wx-card-name { right: calc(var(--u) * 1); bottom: calc(var(--u) * 1.6); left: calc(var(--u) * 1.4); font-size: calc(var(--u) * 2.6 * var(--fit, 1)); }
 .wx-collection .wx-card-strip { gap: calc(var(--u) * 1); padding-top: calc(var(--u) * 1); }
 .wx-collection .wx-card-strip b { font-size: calc(var(--u) * 2.8); }
@@ -629,3 +637,10 @@
 @media (max-height: 480px) and (orientation: landscape) {
   .wx-summary .is-lineup .wx-art { padding-top: 12vh; }
 }
+
+.wrapped-admin .wrapped-profile {
+  display: flex; flex-direction: column; align-items: flex-start; gap: .25em;
+  height: auto; padding: .8em 1em; white-space: normal; text-align: left;
+}
+.wrapped-profile > *, .wrapped-profile-name { max-width: 100%; overflow-wrap: anywhere; }
+.wrapped-profile span { font-size: .95em; line-height: 1.35; }

@@ -386,6 +386,10 @@ test('Wrapped pages use the same edition and a change of identity invalidates th
   assert.ok(requests.some(r => r.url.endsWith('/me/wrapped/2025')));
   assert.ok(requests.some(r => r.url.endsWith('/me/wrapped/2025?playlist_offset=100')));
   await listen.previewWrapped(2025);
+  await listen.wrappedUsers(2025);
+  await listen.previewWrapped(2025, 'bob');
+  assert.ok(requests.some(r => r.url.endsWith('/me/wrapped/2025?preview=users')));
+  assert.ok(requests.some(r => r.url.endsWith('/me/wrapped/2025?preview=1&profile=bob')));
   assert.ok(requests.some(r => r.url.endsWith('/me/wrapped/2025?preview=1')));
   assert.equal(current(), true);
   await listen.setIdentity('https://music.example.test', 'listener');

@@ -684,8 +684,11 @@
       var identity = currentIdentity;
       return function () { return account === config && identity === currentIdentity; };
     },
-    previewWrapped: function (year) {
-      return query('/api/v1/me/wrapped/' + encodeURIComponent(year), { preview: 1 });
+    wrappedUsers: function (year) {
+      return query('/api/v1/me/wrapped/' + encodeURIComponent(year), { preview: 'users' });
+    },
+    previewWrapped: function (year, profile) {
+      return query('/api/v1/me/wrapped/' + encodeURIComponent(year), { preview: 1, profile: profile });
     },
     getWrapped: function (year, offset) {
       var path = '/api/v1/me/wrapped/' + encodeURIComponent(year);

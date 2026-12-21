@@ -316,3 +316,22 @@ test('Compartir el animal usa primera persona y conserva el relato del visor', (
       /\b(tu|tus|te|ti|volviste|seguiste|escuchaste|llegas|repites|encasillarte)\b/i);
   }
 });
+
+test('shared artist collection keeps five legible ranks on opaque badges without photos', () => {
+  const ranks = [];
+  let badge;
+  const context = {
+    createRadialGradient: () => ({ addColorStop() {} }),
+    createLinearGradient: () => ({ addColorStop() {} }),
+    fillRect() {}, beginPath() {}, stroke() {}, save() {}, restore() {}, arc() {}, clip() {},
+    translate() {}, scale() {}, moveTo() {}, arcTo() {}, closePath() {},
+    fill() { badge = this.fillStyle; },
+    measureText: text => ({ width: text.length * 20 }),
+    fillText(text) {
+      if (/^#\d+$/.test(text)) ranks.push([text, badge, this.fillStyle]);
+    }
+  };
+  const cards = named(5).map((item, index) => ({ item, rank: index + 1 }));
+  Card.paintStory({ getContext: () => context }, { year: 2027, cards }, [], null, null);
+  assert.deepEqual(ranks, cards.map(({ rank }) => ['#' + rank, rank === 1 ? '#ffd666' : '#fff', '#141124']));
+});

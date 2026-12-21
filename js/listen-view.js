@@ -587,7 +587,8 @@
         var inspect = state.preview_available ? function () {
           return showWrapped(navigation(), ++wrappedRequestGeneration, state, edition, true);
         } : null;
-        items.appendChild(root.SonarisWrappedAdmin.panel(editions, edition, listenNode, changeWrapped, inspect));
+        var users = state.preview_users ? function () { return showUsers(navigation(), state, edition); } : null;
+        items.appendChild(root.SonarisWrappedAdmin.panel(editions, edition, listenNode, changeWrapped, inspect, users));
       }
     }
 
@@ -635,7 +636,40 @@
       });
     }
 
-    function showWrapped(generation, requestGeneration, state, edition, preview) {
+    function showUsers(generation, state, edition) {
+      var requestGeneration = ++wrappedRequestGeneration;
+      var account = SonarisListen.wrappedSession();
+      function current() { return account() && isCurrent(generation, requestGeneration); }
+      function select(id) {
+        if (current()) return showWrapped(generation, ++wrappedRequestGeneration, state, edition, true, id);
+      }
+      function refresh() {
+        if (current()) return showUsers(generation, state, edition);
+      }
+      function exit() {
+        if (!current()) return;
+        clearItems();
+        return loadWrapped(generation);
+      }
+      clearItems();
+      loaderMessage('Consultando el recuento de los usuarios…');
+      return SonarisListen.wrappedUsers(edition.year).then(function (data) {
+        if (!current()) return;
+        if (data.year !== edition.year || !Array.isArray(data.users)) throw new Error('Actualiza Sonaris Listen.');
+        var panel = root.SonarisWrappedAdmin.usersPanel(listenNode, data, select, refresh, exit);
+        items.appendChild(panel);
+        setMessage('');
+        var first = panel.querySelector && panel.querySelector('button');
+        if (first) first.focus();
+      }).catch(function (error) {
+        if (!current()) return;
+        return loadWrapped(generation).then(function () {
+          if (account() && isCurrent(generation, requestGeneration + 1)) setMessage('No se pudo consultar el resumen. ' + error.message);
+        });
+      });
+    }
+
+    function showWrapped(generation, requestGeneration, state, edition, preview, profile) {
       title.textContent = 'Wrapped ' + edition.year;
       var next = state.editions[state.editions.length - 1];
       clearItems();
@@ -647,20 +681,25 @@
       }
       function exitPreview() {
         if (!playlistCurrent()) return;
+        if (profile) return showUsers(generation, state, edition);
         clearItems();
         return loadWrapped(generation);
       }
       function refreshPreview() {
-        if (playlistCurrent()) return showWrapped(generation, ++wrappedRequestGeneration, state, edition, true);
+        if (playlistCurrent()) return showWrapped(generation, ++wrappedRequestGeneration, state, edition, true, profile);
       }
-      var request = preview ? SonarisListen.previewWrapped(edition.year) : SonarisListen.getWrapped(edition.year);
+      var request = preview ? SonarisListen.previewWrapped(edition.year, profile) : SonarisListen.getWrapped(edition.year);
       return request.then(function (wrapped) {
         if (!playlistCurrent()) return;
+        if (preview && (!wrapped.preview || wrapped.year !== edition.year ||
+            (profile && (!wrapped.profile || wrapped.profile.id !== profile)))) {
+          throw new Error('No se pudo verificar el perfil. Actualiza Sonaris Listen.');
+        }
         // Se completa en segundo plano y se espera antes de abrir las historias.
         var resolved = options.resolveTracks ?
           options.resolveTracks((wrapped.top_tracks || []).concat(wrapped.first_listen || [])) :
           Promise.resolve();
-        var label = preview ? 'Ver mis historias' : 'Desvelar mi Wrapped';
+        var label = profile ? 'Ver historias' : preview ? 'Ver mis historias' : 'Desvelar mi Wrapped';
         var play = listenNode('button', preview ? 'primary-button' : 'primary-button wrapped-play', label);
         play.type = 'button';
         function openStories() {
@@ -676,7 +715,7 @@
             albumSong: options.albumSong,
             artistSong: options.artistSong,
             coverUrl: options.coverUrl,
-            userName: options.userName && options.userName(),
+            userName: profile ? wrapped.profile.name : options.userName && options.userName(),
             artwork: options.artwork,
             streamUrl: options.streamUrl,
             startUrl: options.startUrl,
@@ -697,7 +736,6 @@
           });
         });
         if (preview) {
-          if (!wrapped.preview) throw new Error('Actualiza Sonaris Listen para ver la vista previa.');
           items.appendChild(root.SonarisWrappedAdmin.previewPanel(listenNode, wrapped, play, refreshPreview, exitPreview));
           setMessage('');
           if (play.focus) play.focus();
@@ -754,6 +792,10 @@
       }).catch(function (error) {
         if (generation !== navigation() || requestGeneration !== wrappedRequestGeneration) return;
         if (preview) {
+          if (!playlistCurrent()) return;
+          if (profile) return showUsers(generation, state, edition).then(function () {
+            if (account() && isCurrent(generation, requestGeneration + 1)) setMessage('No se pudo abrir la vista previa. ' + error.message);
+          });
           return showLocked(generation, requestGeneration, state, 'No se pudo abrir la vista previa. ' + error.message, edition);
         }
         setMessage('No se pudo generar el Wrapped: ' + error.message);

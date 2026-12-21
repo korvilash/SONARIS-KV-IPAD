@@ -29,7 +29,7 @@
   }
 
   // node(tag, className, text) crea elementos; run(payload) devuelve una promesa.
-  function panel(editions, edition, node, run, preview) {
+  function panel(editions, edition, node, run, preview, users) {
     var box = node('section', 'wrapped-admin');
     box.appendChild(node('h3', '', 'Administrar Wrapped ' + edition.year));
     box.appendChild(node('p', 'wrapped-admin-period', period(edition)));
@@ -39,6 +39,12 @@
       inspect.type = 'button';
       inspect.addEventListener('click', preview);
       buttons.appendChild(inspect);
+    }
+    if (users) {
+      var summary = node('button', 'secondary-button', 'Resumen de usuarios');
+      summary.type = 'button';
+      summary.addEventListener('click', users);
+      buttons.appendChild(summary);
     }
     actions(editions, edition).forEach(function (action) {
       var button = node('button', 'secondary-button', action.label);
@@ -79,10 +85,40 @@
     return box;
   }
 
+  function usersPanel(node, data, select, refresh, exit) {
+    var box = node('section', 'wrapped-admin');
+    box.appendChild(node('h3', '', 'Resumen de usuarios · Wrapped ' + data.year));
+    box.appendChild(node('p', 'wrapped-admin-period', 'Elige un perfil para ver sus historias en privado.'));
+    var buttons = node('div', 'wrapped-admin-actions');
+    function action(label, handler) {
+      var button = node('button', 'secondary-button', label);
+      button.type = 'button';
+      button.addEventListener('click', handler);
+      buttons.appendChild(button);
+    }
+    action('Actualizar resumen', refresh);
+    action('Volver a Wrapped', exit);
+    box.appendChild(buttons);
+    data.users.forEach(function (profile) {
+      var row = node('button', 'secondary-button wrapped-profile');
+      row.type = 'button';
+      row.appendChild(node('strong', '', profile.name));
+      row.appendChild(node('span', '', profile.listen_count + (profile.listen_count === 1 ? ' escucha' : ' escuchas') +
+        ' · ' + Math.floor(profile.listened_seconds / 60) + ' min'));
+      row.appendChild(node('span', '', profile.last_started_at
+        ? 'Última escucha · ' + new Date(profile.last_started_at).toLocaleString('es-ES')
+        : 'Sin escuchas en esta edición'));
+      row.addEventListener('click', function () { return select(profile.id); });
+      box.appendChild(row);
+    });
+    return box;
+  }
+
   function previewPanel(node, data, play, refresh, exit) {
     var box = node('section', 'wrapped-admin');
     box.appendChild(node('h3', '', 'Vista previa privada · Wrapped ' + data.year));
-    box.appendChild(node('p', 'wrapped-admin-period', 'Solo tú puedes verla. Las historias siguen bloqueadas para los demás.'));
+    if (data.profile) box.appendChild(node('strong', 'wrapped-profile-name', data.profile.name));
+    box.appendChild(node('p', 'wrapped-admin-period', 'Solo para administradores. Esta vista no cambia la publicación del Wrapped.'));
     box.appendChild(node('strong', '', data.listen_count + (data.listen_count === 1 ? ' escucha' : ' escuchas') +
       ' · ' + Math.floor(data.listened_seconds / 60) + ' min'));
     var last = data.last_listen;
@@ -100,11 +136,11 @@
     }
     buttons.appendChild(play);
     action('Actualizar recuento', refresh);
-    action('Salir de la vista previa', exit);
+    action(data.profile ? 'Volver al resumen' : 'Salir de la vista previa', exit);
     box.appendChild(buttons);
     return box;
   }
 
-  root.SonarisWrappedAdmin = { previewPanel: previewPanel, actions: actions, period: period, panel: panel };
+  root.SonarisWrappedAdmin = { usersPanel: usersPanel, previewPanel: previewPanel, actions: actions, period: period, panel: panel };
   if (typeof module !== 'undefined' && module.exports) module.exports = root.SonarisWrappedAdmin;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
