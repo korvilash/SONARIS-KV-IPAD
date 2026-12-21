@@ -3,7 +3,7 @@
 
   var SETTINGS_KEY = 'sonaris-kv.ipad.diagnostics.enabled.v1';
   var DATA_KEY = 'sonaris-kv.ipad.diagnostics.data.v1';
-  var APP_VERSION = 'diag.2 (shell-v68)';
+  var APP_VERSION = 'diag.2 (shell-v69)';
   var MAX_EVENTS = 1500;
   var MAX_TEXT = 240;
   var FLUSH_MS = 15000;

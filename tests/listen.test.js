@@ -14,6 +14,15 @@ function createListen(options = {}) {
     transaction() {
       const transaction = {};
       transaction.objectStore = () => ({
+        get(eventId) {
+          const request = {};
+          queueMicrotask(() => {
+            request.result = entries.get(eventId);
+            request.onsuccess();
+            if (transaction.oncomplete) transaction.oncomplete();
+          });
+          return request;
+        },
         put(record) {
           entries.set(record.event_id, record);
           queueMicrotask(() => transaction.oncomplete && transaction.oncomplete());
@@ -394,4 +403,41 @@ test('Wrapped pages use the same edition and a change of identity invalidates th
   assert.equal(current(), true);
   await listen.setIdentity('https://music.example.test', 'listener');
   assert.equal(current(), false);
+});
+
+
+test('a late acknowledgement cannot delete newer progress queued for the same play', async () => {
+  let release;
+  const sent = [];
+  const ok = { ok: true, status: 200, json: async () => ({
+    navidrome_server: 'https://music.example.test', navidrome_username: 'listener'
+  }) };
+  const f = createListen({ fetch(url, init) {
+    if (url.endsWith('/scrobbles/progress')) {
+      sent.push(JSON.parse(init.body).listened_seconds);
+      if (sent.length === 1) return new Promise(resolve => { release = () => resolve(ok); });
+    }
+    return Promise.resolve(ok);
+  } });
+  await f.listen.setIdentity('https://music.example.test/', 'listener');
+  await f.listen.configure('https://listen.example.test', 'high-entropy-token', true);
+  const send = seconds => f.listen.submit({ event_id: 'same', progress: true, listened_seconds: seconds });
+  const first = send(30);
+  await new Promise(resolve => setImmediate(resolve));
+  const last = send(59);
+  await new Promise(resolve => setImmediate(resolve));
+  release();
+  await Promise.all([first, last]);
+  assert.deepEqual(sent, [30, 59]);
+  assert.equal(f.entries.size, 0);
+});
+
+test('offline progress keeps the highest total when a stale session resumes', async () => {
+  const f = createListen();
+  await f.listen.setIdentity('https://music.example.test/', 'listener');
+  for (const seconds of [30, 45, 80, 60]) {
+    await f.listen.submit({ event_id: 'offline', progress: true, listened_seconds: seconds });
+  }
+  assert.equal(f.entries.size, 1);
+  assert.equal(f.entries.get('offline').event.listened_seconds, 80);
 });

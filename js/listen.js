@@ -207,7 +207,17 @@
       return new Promise(function (resolve, reject) {
         // strict: en disco antes de darla por guardada, aunque se vaya la luz.
         var transaction = database.transaction(STORE_NAME, 'readwrite', { durability: 'strict' });
-        transaction.objectStore(STORE_NAME).put(record);
+        var store = transaction.objectStore(STORE_NAME);
+        if (!record.event.progress) store.put(record);
+        else {
+          // Una sesión restaurada puede tener menos segundos que la cola sin red.
+          var request = store.get(record.event_id);
+          request.onsuccess = function () {
+            var old = request.result;
+            if (!old || (old.identity === record.identity &&
+                old.event.listened_seconds <= record.event.listened_seconds)) store.put(record);
+          };
+        }
         transaction.oncomplete = resolve;
         transaction.onerror = function () {
           reject(transaction.error || new Error('No se pudo guardar la escucha pendiente.'));
@@ -219,11 +229,23 @@
     });
   }
 
-  function removePending(eventId) {
+  function confirmPending(record, rejection) {
     return openDatabase().then(function (database) {
       return new Promise(function (resolve, reject) {
         var transaction = database.transaction(STORE_NAME, 'readwrite');
-        transaction.objectStore(STORE_NAME).delete(eventId);
+        // Durante el envío pudo llegar otro total del mismo evento. Comparar y
+        // confirmar en una sola transacción para no borrar un avance posterior.
+        var store = transaction.objectStore(STORE_NAME);
+        var request = store.get(record.event_id);
+        request.onsuccess = function () {
+          var current = request.result;
+          if (!current || current.identity !== record.identity ||
+              current.event.listened_seconds !== record.event.listened_seconds) return;
+          if (rejection) {
+            current.rejected = rejection;
+            store.put(current);
+          } else store.delete(record.event_id);
+        };
         transaction.oncomplete = resolve;
         transaction.onerror = function () {
           reject(transaction.error || new Error('No se pudo confirmar la escucha sincronizada.'));
@@ -305,14 +327,14 @@
           var targetConfig = config;
           if (!targetConfig || record.rejected || foldIdentity(record.identity) !== currentIdentity) return;
           return verifyIdentity(targetConfig).then(function () {
-            return apiRequest(targetConfig, '/api/v1/scrobbles', record.event).then(function () {
-              return removePending(record.event_id);
+            var route = record.event.progress ? '/api/v1/scrobbles/progress' : '/api/v1/scrobbles';
+            return apiRequest(targetConfig, route, record.event).then(function () {
+              return confirmPending(record);
             }, function (error) {
               // El servidor nunca aceptará este evento: se aparta sin borrarlo
               // para que no bloquee a los siguientes.
               if (error.status !== 400 && error.status !== 413 && error.status !== 422) throw error;
-              record.rejected = error.status;
-              return putPending(record);
+              return confirmPending(record, error.status);
             });
           });
         });
@@ -589,7 +611,7 @@
       event: event,
       queued_at: new Date().toISOString()
     }).then(function () {
-      pendingCount += 1;
+      if (!event.progress) pendingCount += 1;
       errorMessage = '';
       emitStatus();
       return flush();

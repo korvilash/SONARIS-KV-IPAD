@@ -18,7 +18,7 @@ function createPlayer(lyricsService, localStorage, extra) {
   let now = 1700000000000;
   let randomSeed = 0;
   const RealDate = Date;
-  function FixtureDate() { return new RealDate(now); }
+  function FixtureDate(value) { return new RealDate(value === undefined ? now : value); }
   FixtureDate.now = () => now;
   FixtureDate.prototype = RealDate.prototype;
   const math = Object.create(Math);
@@ -196,28 +196,31 @@ test('tracks over twenty minutes are not sent to Sonaris Listen', () => {
     fixture.audio.duration = duration;
     fixture.playTrack({ id: 'mix', title: 'Mix', duration });
     for (let second = 1; second <= 241; second += 1) fixture.tick(second);
-    assert.equal(fixture.listenSubmissions.length, expected, String(duration));
+    assert.equal(new Set(fixture.listenSubmissions.map(e => e.event_id)).size, expected, String(duration));
     // Navidrome la sigue contando.
     assert.equal(fixture.scrobbles.filter((entry) => entry.submission).length, 1);
   });
 });
 
-test('audio counts active audio time and submits once the threshold is reached', () => {
+test('Listen starts at 30 seconds and Navidrome keeps its own threshold', () => {
   const fixture = createPlayer();
   fixture.play();
   assert.equal(fixture.element('playback-message').textContent, '');
   assert.equal(fixture.scrobbles.length, 1);
   assert.equal(fixture.scrobbles[0].submission, false);
-  for (let second = 1; second < 150; second += 1) fixture.tick(second);
+  for (let second = 1; second < 30; second += 1) fixture.tick(second);
   assert.equal(fixture.scrobbles.length, 1);
   assert.equal(fixture.listenSubmissions.length, 0);
+  for (let second = 30; second < 150; second += 1) fixture.tick(second);
+  assert.equal(fixture.scrobbles.length, 1);
+  assert.deepEqual(fixture.listenSubmissions.map(e => e.listened_seconds), [30,45,60,75,90,105,120,135]);
   fixture.tick(150);
   assert.equal(fixture.scrobbles.length, 2);
   assert.equal(fixture.scrobbles[1].id, 'song-1');
   assert.equal(fixture.scrobbles[1].time, 1700000000000);
   assert.equal(fixture.scrobbles[1].submission, true);
-  assert.equal(fixture.listenSubmissions.length, 1);
-  assert.equal(fixture.listenSubmissions[0].listened_seconds, 150);
+  assert.equal(new Set(fixture.listenSubmissions.map(e => e.event_id)).size, 1);
+  assert.equal(fixture.listenSubmissions.at(-1).listened_seconds, 150);
   for (let second = 151; second < 200; second += 1) fixture.tick(second);
   assert.equal(fixture.scrobbles.length, 2);
 });
@@ -249,31 +252,33 @@ test('stopping playback closes audio and ignores late time callbacks', () => {
   assert.equal(fixture.scrobbles.filter((entry) => entry.submission).length, 0);
 });
 
-test('seeking does not count skipped audio toward the scrobble threshold', () => {
-  const fixture = createPlayer();
-  fixture.play();
-  for (let second = 1; second <= 10; second += 1) fixture.tick(second);
-  fixture.tick(200);
-  assert.equal(fixture.listenSubmissions.length, 0);
-  for (let second = 201; second < 340; second += 1) fixture.tick(second);
-  assert.equal(fixture.listenSubmissions.length, 0);
-  fixture.tick(340);
-  assert.equal(fixture.listenSubmissions.length, 1);
+test('skipped audio is excluded and replayed audio adds time to the same event', () => {
+  const f = createPlayer();
+  f.play();
+  for (let second = 1; second <= 10; second++) f.tick(second);
+  f.tick(200);
+  for (let second = 201; second < 220; second++) f.tick(second);
+  assert.equal(f.listenSubmissions.length, 0);
+  f.tick(220);
+  f.tick(205);
+  for (let second = 206; second <= 220; second++) f.tick(second);
+  assert.deepEqual(f.listenSubmissions.map(e => e.listened_seconds), [30, 45]);
+  assert.equal(f.listenSubmissions[0].event_id, f.listenSubmissions[1].event_id);
+  assert.equal(f.scrobbles.length, 1);
 });
 
-test('paused audio time is excluded from listened duration', () => {
-  const fixture = createPlayer();
-  fixture.play();
-  for (let second = 1; second <= 80; second += 1) fixture.tick(second);
-  fixture.player.toggle();
-  fixture.tick(200);
-  assert.equal(fixture.listenSubmissions.length, 0);
-
-  fixture.player.toggle();
-  for (let second = 201; second < 271; second += 1) fixture.tick(second);
-  assert.equal(fixture.listenSubmissions.length, 0);
-  fixture.tick(271);
-  assert.equal(fixture.listenSubmissions.length, 1);
+test('paused audio is excluded and changing tracks saves partial progress', () => {
+  const f = createPlayer();
+  f.play();
+  for (let second = 1; second <= 32; second++) f.tick(second);
+  f.player.toggle();
+  f.tick(200);
+  f.player.toggle();
+  for (let second = 201; second <= 211; second++) f.tick(second);
+  f.playTrack({ id: 'song-2', title: 'Next', duration: 300 });
+  assert.equal(f.listenSubmissions.at(-1).listened_seconds, 42);
+  assert.equal(f.listenSubmissions.at(-1).track_id, 'song-1');
+  assert.equal(new Set(f.listenSubmissions.map(e => e.event_id)).size, 1);
 });
 
 test('a repeated play of the same track creates a separate listen event', () => {
@@ -282,8 +287,7 @@ test('a repeated play of the same track creates a separate listen event', () => 
   for (let second = 1; second <= 150; second += 1) fixture.tick(second);
   fixture.playTrack({ id: 'song-1', title: 'Test song', duration: 300 });
   for (let second = 1; second <= 150; second += 1) fixture.tick(second);
-  assert.equal(fixture.listenSubmissions.length, 2);
-  assert.notEqual(fixture.listenSubmissions[0].event_id, fixture.listenSubmissions[1].event_id);
+  assert.equal(new Set(fixture.listenSubmissions.map(e => e.event_id)).size, 2);
 });
 
 test('playback queue advances tracks in order and can be reordered or removed', () => {
@@ -708,15 +712,18 @@ test('joining a synchronized track near its end does not credit the whole song',
   assert.equal(fixture.listenSubmissions.length, 0);
 });
 
-test('a failed Listen save is retried after Navidrome already accepted the scrobble', async () => {
-  const fixture = createPlayer();
-  fixture.fail = true;
-  fixture.play();
-  for (let second = 1; second <= 150; second += 1) fixture.tick(second);
-  for (let turn = 0; turn < 5; turn += 1) await Promise.resolve();
-  for (let second = 151; second <= 185; second += 1) fixture.tick(second);
-  assert.equal(fixture.listenSubmissions.length, 2);
-  assert.equal(fixture.listenSubmissions[1].event_id, fixture.listenSubmissions[0].event_id);
+test('failed local saves retry with the same event after Navidrome accepts the play', async () => {
+  const f = createPlayer();
+  f.fail = true;
+  f.play();
+  for (let second = 1; second <= 150; second++) f.tick(second);
+  for (let turn = 0; turn < 5; turn++) await Promise.resolve();
+  f.fail = false;
+  for (let second = 151; second <= 180; second++) f.tick(second);
+  f.player.stop();
+  assert.equal(f.listenSubmissions.at(-1).listened_seconds, 180);
+  assert.equal(new Set(f.listenSubmissions.map(e => e.event_id)).size, 1);
+  assert.equal(f.scrobbles.filter(s => s.submission).length, 1);
 });
 
 test('queuing with nothing playing and moving through the queue does not fail', () => {
@@ -1433,7 +1440,7 @@ test('a late AAC copy waits for a real interruption and does not restart or reco
   assert.equal(f.media.state(), 'PLAYING');
   for (let second = 151; second < 300; second++) f.tick(second);
   assert.equal(f.scrobbles.filter(s => s.submission).length, 1);
-  assert.equal(f.listenSubmissions.length, 1);
+  assert.equal(new Set(f.listenSubmissions.map(e => e.event_id)).size, 1);
 });
 
 test('AAC reconnects from verified local time even when the server starts at zero', async () => {
@@ -1556,4 +1563,74 @@ test('the sleep timer can cancel a pending AAC download', async () => {
   assert.equal(f.media.state(), 'PAUSED');
   assert.equal(loaded().length, 1);
   assert.equal(f.player.sleepTimer.getState().active, false);
+});
+
+
+test('a complete two minute song counts 120 seconds and one Navidrome play', () => {
+  const f = createPlayer();
+  if (f.audio) f.audio.duration = 120;
+  else f.media.setDuration(120);
+  f.playTrack({ id: 'two', title: 'Two', artist: 'Example', duration: 120 });
+  for (let second = 1; second <= 120; second++) {
+    f.tick(second);
+    if (second === 59) assert.equal(f.scrobbles.filter(s => s.submission).length, 0);
+    if (second === 60) assert.equal(f.scrobbles.filter(s => s.submission).length, 1);
+  }
+  f.media.end();
+  assert.deepEqual(f.listenSubmissions.map(e => e.listened_seconds), [30,45,60,75,90,105,120]);
+  assert.ok(f.listenSubmissions.every(e => e.progress && e.event_id === f.listenSubmissions[0].event_id));
+  assert.equal(new Set(f.listenSubmissions.map(e => e.started_at)).size, 1);
+  assert.equal(f.scrobbles.filter(s => s.submission).length, 1);
+});
+
+test('stopping after 29 seconds or jumping to the end cannot earn a listen', () => {
+  const f = createPlayer();
+  f.play();
+  for (let second = 1; second < 30; second++) f.tick(second);
+  f.media.end();
+  f.player.stop();
+  assert.equal(f.listenSubmissions.length, 0);
+});
+
+test('the last fraction of a minute survives a paused final timeupdate', () => {
+  const f = createPlayer();
+  f.audio.duration = 120;
+  f.playTrack({ id: 'song', title: 'Two', duration: 120 });
+  for (let second = 1; second <= 119; second++) f.tick(second);
+  f.audio.ended = true;
+  f.audio.pause();
+  f.tick(120);
+  f.media.end();
+  assert.equal(f.listenSubmissions.at(-1).listened_seconds, 120);
+});
+
+test('a short song can scrobble on Navidrome before it qualifies on Listen', () => {
+  const f = createPlayer();
+  f.audio.duration = 40;
+  f.playTrack({ id: 'short', title: 'Short', duration: 40 });
+  for (let second = 1; second <= 29; second++) f.tick(second);
+  f.tick(29.95);
+  assert.equal(f.scrobbles.filter(s => s.submission).length, 1);
+  assert.equal(f.listenSubmissions.length, 0);
+  f.tick(30);
+  assert.equal(f.listenSubmissions[0].listened_seconds, 30);
+});
+
+test('restoring the player continues the same event without changing an old saved listen', () => {
+  for (const legacy of [false, true]) {
+    const f = createPlayer();
+    const listen = { eventId: 'original', seconds: 42, startedAt: 1700000000000 };
+    if (legacy) listen.sent = true;
+    else Object.assign(listen, { active: 42, saved: 30 });
+    f.player.restore({ queue: [{ id: 'a', title: 'A', duration: 300 }], index: 0, position: 42, listen }, f.api);
+    f.player.toggle();
+    f.media.metadata();
+    for (let second = 43; second <= 60; second++) f.tick(second);
+    f.player.stop();
+    if (legacy) assert.equal(f.listenSubmissions.length, 0);
+    else {
+      assert.equal(f.listenSubmissions.at(-1).listened_seconds, 60);
+      assert.equal(f.listenSubmissions.at(-1).event_id, 'original');
+    }
+  }
 });

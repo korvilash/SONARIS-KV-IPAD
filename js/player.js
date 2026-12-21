@@ -110,7 +110,11 @@
   var lastObservedAt = 0;
   var trackHadSeek = false;
   var listenEventId = null;
-  var listenScrobbled = false;
+  // Listen guarda totales acumulados. Navidrome mantiene su reloj y umbral propios.
+  var activeSeconds = 0;
+  var activePosition = null;
+  var activeAt = 0;
+  var savedSeconds = 0;
   var listenRetryAfter = 0;
   var currentLyrics = null;
   var lyricsStatus = 'empty';
@@ -378,11 +382,11 @@
   function maybeScrobble(position, duration, completed) {
     if (!currentTrack) return;
     duration = duration > 0 ? duration : getDuration();
+    if (completed && trackStartedAt) countListenTime(position);
+    submitListenScrobble(duration, completed);
     if (completed && !trackHadSeek && duration > 0) listenedSeconds = Math.max(listenedSeconds, duration);
     if (duration <= 0 || listenedSeconds < Math.min(duration / 2, 240)) return;
 
-    // Listen y Navidrome se reintentan por separado.
-    submitListenScrobble(duration);
     if (scrobbled || scrobblePending || Date.now() < nextScrobbleAttempt) return;
 
     var trackId = currentTrack.id;
@@ -405,13 +409,36 @@
     trackStartedAt = Date.now();
     lastObservedPosition = Math.max(0, Number(position) || 0);
     lastObservedAt = trackStartedAt;
+    activePosition = lastObservedPosition;
+    activeAt = trackStartedAt;
     // Entrar a mitad de canción (Ritmo) no permite acreditarla entera al terminar.
     if (lastObservedPosition > 1) trackHadSeek = true;
+  }
+
+  function countListenTime(position) {
+    var now = Date.now();
+    if (activePosition !== null && trackStartedAt && isFinite(position)) {
+      var delta = position - activePosition;
+      // No contar saltos, el tiempo en pausa ni los cortes de red.
+      if (delta > 0 && delta <= Math.max(1.25, (now - activeAt) / 1000 * 1.1 + 0.25)) {
+        activeSeconds += delta;
+      }
+    }
+    activePosition = position;
+    activeAt = now;
+  }
+
+  function saveListenTime() {
+    if (!currentTrack || !trackStartedAt) return;
+    if (loaded && !audio.seeking && (!audio.paused || audio.ended)) countListenTime(currentPosition());
+    submitListenScrobble(getDuration(), true);
   }
 
   function accumulatePlayedSeconds(position) {
     var now = Date.now();
     var playing = loaded && !audio.paused;
+    if ((playing || audio.ended) && trackStartedAt) countListenTime(position);
+    else activePosition = null;
     if (!playing || !trackStartedAt) {
       var previous = lastObservedPosition !== null ? lastObservedPosition : pausedPosition;
       if (previous !== null) {
@@ -462,16 +489,22 @@
       '-' + hex.slice(16, 20) + '-' + hex.slice(20);
   }
 
-  function submitListenScrobble(duration) {
+  function submitListenScrobble(duration, flush) {
     // Más de 20 minutos no es una canción: Listen no la guarda.
-    if (Math.round(duration) > 1200) return;
-    if (listenScrobbled || Date.now() < listenRetryAfter ||
+    // No redondear 29,9 s hasta el umbral. Al cerrar sí conservar el último segundo.
+    var seconds = Math.min(86400, flush && activeSeconds >= 30 ?
+      Math.round(activeSeconds) : Math.floor(activeSeconds + 0.000001));
+    if (!(duration > 0) || Math.round(duration) > 1200 || activeSeconds < 30 ||
+        seconds <= savedSeconds || (!flush && savedSeconds && seconds < savedSeconds + 15) ||
         !root.SonarisListen || typeof root.SonarisListen.submit !== 'function') return;
-    listenRetryAfter = Date.now() + 30000;
+    if (!flush && Date.now() < listenRetryAfter) return;
+    var previous = savedSeconds;
+    savedSeconds = seconds;
     var track = currentTrack;
     var generation = playbackGeneration;
     root.SonarisListen.submit({
       event_id: listenEventId,
+      progress: true,
       track_id: String(track.id),
       title: track.title || 'Canción sin título',
       artist: track.artist || 'Artista desconocido',
@@ -481,16 +514,18 @@
       album_id: track.albumId ? String(track.albumId) : null,
       version: track.version || null,
       duration_seconds: Math.max(1, Math.round(duration)),
-      listened_seconds: Math.max(0, Math.ceil(listenedSeconds)),
+      listened_seconds: seconds,
       started_at: new Date(trackStartedAt || Date.now()).toISOString(),
       scrobbled_at: new Date().toISOString()
     }).then(function (status) {
       if (generation !== playbackGeneration) return;
-      listenScrobbled = true;
       if (status && status.error && root.console && typeof root.console.warn === 'function') {
         root.console.warn('La escucha quedó pendiente de sincronización con Sonaris Listen.', status.error);
       }
     }).catch(function (error) {
+      if (generation !== playbackGeneration || savedSeconds !== seconds) return;
+      savedSeconds = previous;
+      listenRetryAfter = Date.now() + 5000;
       setMessage('No se pudo guardar la escucha: ' + error.message);
     });
   }
@@ -1204,6 +1239,7 @@
 
   // Deja una canción lista en pantalla sin descargar nada todavía.
   function prepareTrack(track, syncState) {
+    saveListenTime();
     playbackGeneration += 1;
     currentTrack = track;
     synchronizedPlayback = syncState || null;
@@ -1220,7 +1256,9 @@
     lastObservedAt = 0;
     trackHadSeek = false;
     listenEventId = createEventId();
-    listenScrobbled = false;
+    activeSeconds = 0;
+    activePosition = null;
+    savedSeconds = 0;
     listenRetryAfter = 0;
     activeSeekBar = null;
     prepared = false;
@@ -1618,6 +1656,7 @@
   function seekToPosition(targetSeconds) {
     if (playbackLocked || !currentTrack) return;
     trackHadSeek = true;
+    activePosition = null;
     targetSeconds = Math.max(0, Number(targetSeconds) || 0);
     var duration = getDuration();
     if (duration) targetSeconds = Math.min(targetSeconds, Math.max(0, duration - 1));
@@ -1853,6 +1892,7 @@
   }
 
   function stop() {
+    saveListenTime();
     playbackGeneration += 1;
     syncRef = null;
     setSyncRate(1);
@@ -1920,7 +1960,7 @@
       playedEntries: playedQueueEntries.map(snapshotEntry),
       removedEntries: removedQueueEntries.map(snapshotEntry),
       listen: { eventId: listenEventId, seconds: listenedSeconds, startedAt: trackStartedAt,
-        scrobbled: scrobbled, sent: listenScrobbled, seeked: trackHadSeek }
+        scrobbled: scrobbled, active: activeSeconds, saved: savedSeconds, seeked: trackHadSeek }
     };
   }
 
@@ -1980,7 +2020,11 @@
       listenEventId = listen.eventId;
       listenedSeconds = Number(listen.seconds) || 0;
       scrobbled = Boolean(listen.scrobbled);
-      listenScrobbled = Boolean(listen.sent);
+      activeSeconds = Number(listen.active) || 0;
+      // Una sesión antigua ya enviada conserva su registro original.
+      savedSeconds = listen.sent ? 86400 : Number(listen.saved) || 0;
+      activePosition = position;
+      activeAt = Date.now();
       trackHadSeek = Boolean(listen.seeked);
       trackStartedAt = Number(listen.startedAt) || 0;
       clockStarted = trackStartedAt > 0;
@@ -2084,7 +2128,9 @@
     }
   });
   // Llamadas, alarmas o quitarse los auriculares pausan sin pasar por la interfaz.
+  if (root.addEventListener) root.addEventListener('pagehide', saveListenTime);
   audio.addEventListener('pause', function () {
+    saveListenTime();
     if (!loaded || audio.ended) return;
     // Un invitado de Ritmo al que se le quitan los auriculares no debe volver a sonar solo
     // por el altavoz en la siguiente sincronización.
