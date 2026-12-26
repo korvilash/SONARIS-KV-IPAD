@@ -761,18 +761,21 @@ test('an unsupported source walks down the format ladder', () => {
   ]);
 });
 
-test('AAC mode requests a transcode and seeking re-requests it from that second', () => {
+test('AAC without a blob verifies the seek instead of trusting a server offset', () => {
   const fixture = createPlayer();
   fixture.context.SonarisQuality.update({ mode: 'aac', bitrate: 192 });
   fixture.playTrack(flac);
   fixture.player.seekToPosition(120);
   assert.deepEqual(requestedParams(fixture), [
     { format: 'aac', maxBitRate: 192 },
-    { format: 'aac', maxBitRate: 192, timeOffset: 120 }
+    { format: 'aac', maxBitRate: 192 }
   ]);
-  // El reloj de la canción suma el desplazamiento pedido al servidor.
+  assert.equal(fixture.media.state(), 'PAUSED');
   fixture.media.at(0);
-  fixture.media.at(5);
+  assert.equal(fixture.player.getPlaybackState().positionSeconds, 120);
+  fixture.media.metadata();
+  assert.equal(fixture.audio.currentTime, 120);
+  fixture.media.at(125);
   assert.equal(fixture.player.getPlaybackState().positionSeconds, 125);
   assert.equal(fixture.player.getPlaybackState().durationSeconds, 300);
 });
@@ -783,7 +786,7 @@ test('changing quality keeps the song and the position', () => {
   fixture.tick(40);
   fixture.context.SonarisQuality.update({ mode: 'aac' });
   assert.equal(fixture.player.applyQuality(), true);
-  assert.deepEqual(requestedParams(fixture)[1], { format: 'aac', maxBitRate: 256, timeOffset: 40 });
+  assert.deepEqual(requestedParams(fixture)[1], { format: 'aac', maxBitRate: 256 });
   assert.equal(fixture.player.getCurrentTrack().id, 'flac-1');
   assert.equal(fixture.player.getQueue().tracks.length, 1);
   assert.equal(fixture.player.applyQuality(), false);
@@ -876,6 +879,9 @@ test('a restored queue waits for a tap and then resumes where it was', () => {
   assert.equal(second.player.getCurrentTrack().id, 'b');
   second.player.toggle();
   assert.deepEqual(requestedParams(second), [{ format: 'raw' }]);
+  assert.equal(second.media.state(), 'PAUSED');
+  second.media.metadata();
+  assert.equal(second.audio.currentTime, 42);
   assert.equal(second.media.state(), 'PLAYING');
 });
 
@@ -934,13 +940,13 @@ test('the 10 second retry is dropped after a pause, a call or headphones', () =>
   });
 });
 
-test('by default an Opus is asked for as AAC and seeks with timeOffset', () => {
+test('by default an Opus is asked for as AAC and seeks without a server offset', () => {
   const fixture = createPlayer();
   fixture.audio.canPlayType = () => 'probably';
   fixture.playTrack(opus);
   fixture.player.seekToPosition(120);
   assert.deepEqual(requestedParams(fixture),
-    [{ format: 'aac', maxBitRate: 256 }, { format: 'aac', maxBitRate: 256, timeOffset: 120 }]);
+    [{ format: 'aac', maxBitRate: 256 }, { format: 'aac', maxBitRate: 256 }]);
 });
 
 test('an Opus that fails goes to AAC, never to FLAC', () => {
@@ -955,10 +961,12 @@ test('the resume limit of a cut transcode counts consecutive cuts only', () => {
   const fixture = createPlayer();
   fixture.context.SonarisQuality.update({ mode: 'aac' });
   fixture.playTrack(Object.assign({}, flac, { duration: 4000 }));
-  fixture.audio.duration = 100;
   for (let cut = 1; cut <= 6; cut += 1) {
-    fixture.media.at(0);
-    fixture.media.at(40);
+    fixture.audio.duration = 4000;
+    fixture.media.metadata();
+    fixture.media.at((cut - 1) * 100);
+    fixture.media.at((cut - 1) * 100 + 40);
+    fixture.audio.duration = cut * 100;
     fixture.media.end();
   }
   assert.equal(requestedParams(fixture).length, 7);
@@ -1136,7 +1144,9 @@ test('a network cut right after jumping ahead does not go back to the old point 
   fixture.player.seekToPosition(120);
   fixture.media.fail(2);
   fixture.advanceTimers(1000);
-  assert.equal(fixture.streamRequests.filter((item) => item.options).at(-1).options.timeOffset, 120);
+  assert.ok(!requestedParams(fixture).some(p => p.timeOffset));
+  fixture.media.metadata();
+  assert.equal(fixture.audio.currentTime, 120);
 });
 
 test('a network cut right after jumping ahead does not go back to the old point (original file)', () => {
@@ -1177,7 +1187,7 @@ function converting(status, size) {
       return Promise.resolve({
         ok: true,
         status: first ? status : 200,
-        headers: { get: () => 'audio/aac' },
+        headers: { get: key => key === 'content-type' ? 'audio/aac' : null },
         blob: () => new Promise((resolve) => { finish = () => resolve({ size }); })
       });
     }
@@ -1222,7 +1232,7 @@ test('a jump that starts a new conversion also ends on the complete copy', async
   await settle();
   await settle();
   assert.equal(loaded().at(-1), 'blob:whole');
-  assert.deepEqual(asked, ['trozo', 'trozo', 'entera']);
+  assert.deepEqual(asked, ['trozo', 'entera']);
   fixture.media.metadata();
   assert.equal(fixture.audio.currentTime, 120);
 });
@@ -1389,7 +1399,7 @@ test('removing a pending track leaves the current song paused', () => {
   assert.equal(fixture.player.getPlaybackState().isPlaying, false);
 });
 
-test('a converted song with a wrong Safari duration is sought on the server', () => {
+test('a converted song with a wrong Safari duration does not request an unchecked server offset', () => {
   const fixture = createPlayer();
   fixture.audio.canPlayType = () => 'probably';
   // Safari anuncia 5:25 para una canción de 3:34 y dice que puede saltar a todo ello.
@@ -1398,7 +1408,7 @@ test('a converted song with a wrong Safari duration is sought on the server', ()
   fixture.playTrack({ id: 'o', title: 'O', duration: 214, suffix: 'opus' });
   fixture.player.seekToPosition(200);
   assert.deepEqual(requestedParams(fixture),
-    [{ format: 'aac', maxBitRate: 256 }, { format: 'aac', maxBitRate: 256, timeOffset: 200 }]);
+    [{ format: 'aac', maxBitRate: 256 }, { format: 'aac', maxBitRate: 256 }]);
 });
 
 test('a converted song that runs past its length moves on to the next one', () => {
@@ -1631,6 +1641,125 @@ test('restoring the player continues the same event without changing an old save
     else {
       assert.equal(f.listenSubmissions.at(-1).listened_seconds, 60);
       assert.equal(f.listenSubmissions.at(-1).event_id, 'original');
+    }
+  }
+});
+
+test('three interruptions never replace a healthy preloaded FLAC with an offset AAC stream', async () => {
+  const { fixture: f, loaded } = converting(206, wholeSize);
+  f.context.SonarisQuality.update({ mode: 'max' });
+  f.context.SonarisPreload.take = key => key.includes('"raw"') ? 'blob:flac' : null;
+  f.playTrack(jumpSong);
+  f.tick(100);
+  for (let i = 0; i < 3; i++) f.media.waiting();
+  assert.equal(loaded().length, 1);
+  assert.equal(loaded()[0], 'blob:flac');
+  assert.equal(f.context.SonarisQuality.getState().effective, 'aac');
+  f.tick(105);
+  assert.equal(f.element('full-elapsed').textContent, '1:45');
+  f.playTrack({ ...jumpSong, id: 'next' });
+  assert.equal(requestedParams(f)[0].format, 'aac');
+});
+
+test('FLAC reconnect waits for a range containing the target and rejects a false seek', () => {
+  for (const ignored of [true, false]) {
+    const f = createPlayer();
+    f.playTrack(jumpSong);
+    f.tick(100);
+    f.media.fail(2);
+    f.advanceTimers(1000);
+    f.audio.seekable = { length: 1, start: () => 0, end: () => 50 };
+    f.media.metadata();
+    f.media.at(1);
+    assert.equal(f.media.state(), 'PAUSED');
+    assert.equal(f.player.getPlaybackState().positionSeconds, 100);
+    if (ignored) Object.defineProperty(f.audio, 'currentTime', { get: () => 0, set() {} });
+    f.audio.seekable.end = () => 300;
+    f.advanceTimers(100);
+    assert.equal(f.media.state(), ignored ? 'PAUSED' : 'PLAYING');
+    if (!ignored) assert.equal(f.audio.currentTime, 100);
+    assert.ok(requestedParams(f).every(p => p.format === 'raw' && !p.timeOffset));
+  }
+});
+
+test('AAC seek while paused uses one whole copy and never starts audio by itself', async () => {
+  const { fixture: f, settle, asked } = converting(206, wholeSize);
+  f.playTrack(jumpSong);
+  await settle();
+  f.tick(100);
+  f.player.pause();
+  f.player.seekToPosition(130);
+  await settle();
+  f.media.metadata();
+  assert.equal(f.audio.currentTime, 130);
+  assert.equal(f.media.state(), 'PAUSED');
+  assert.deepEqual(asked, ['trozo', 'entera']);
+  assert.ok(requestedParams(f).every(p => !p.timeOffset));
+});
+
+test('waiting on a non-range AAC response reuses the pending full download at 1:40', async () => {
+  const { fixture: f, settle, asked, loaded } = converting(200, wholeSize);
+  f.context.SonarisQuality.update({ preload: false });
+  f.playTrack(jumpSong);
+  for (let i = 0; i < 6; i++) await Promise.resolve();
+  f.tick(100);
+  f.media.waiting();
+  assert.equal(f.media.state(), 'PAUSED');
+  f.media.at(0);
+  assert.equal(f.player.getPlaybackState().positionSeconds, 100);
+  await settle();
+  assert.deepEqual(asked, ['trozo']);
+  assert.equal(loaded().at(-1), 'blob:whole');
+  f.media.metadata();
+  assert.equal(f.audio.currentTime, 100);
+  assert.equal(f.media.state(), 'PLAYING');
+});
+
+test('a seek inside an advertised range cannot play from zero after a false seeked event', () => {
+  for (const hidden of [true, false]) {
+    for (const mode of ['max', 'aac']) {
+      const f = createPlayer();
+      f.context.document.hidden = hidden;
+      f.context.SonarisQuality.update({ mode });
+      f.playTrack(jumpSong);
+      f.tick(30);
+      f.audio.seekable = { length: 1, start: () => 0, end: () => 300 };
+      f.audio.seeking = true;
+      f.player.seekToPosition(100);
+      f.media.at(0);
+      assert.equal(f.media.state(), 'PAUSED');
+      f.audio.seeking = false;
+      f.media.seeked();
+      assert.equal(f.media.state(), 'PAUSED');
+      assert.equal(f.player.getPlaybackState().positionSeconds, 100);
+      assert.match(f.element('playback-message').textContent, /recuperar/);
+    }
+  }
+});
+
+test('visible and hidden direct seeks resume at the last requested point unless paused', () => {
+  for (const hidden of [true, false]) {
+    for (const mode of ['max', 'aac']) {
+      const f = createPlayer();
+      f.context.document.hidden = hidden;
+      f.context.SonarisQuality.update({ mode });
+      f.playTrack(jumpSong);
+      f.tick(30);
+      f.audio.seekable = { length: 1, start: () => 0, end: () => 300 };
+      f.audio.seeking = true;
+      f.player.seekToPosition(90);
+      f.player.seekToPosition(100);
+      assert.equal(f.media.state(), 'PAUSED');
+      f.audio.seeking = false;
+      f.media.seeked();
+      assert.equal(f.audio.currentTime, 100);
+      assert.equal(f.media.state(), 'PLAYING');
+      f.tick(105);
+      assert.equal(f.element('full-elapsed').textContent, '1:45');
+      f.player.pause();
+      f.player.seekToPosition(40);
+      assert.equal(f.media.state(), 'PAUSED');
+      assert.equal(f.audio.currentTime, 40);
     }
   }
 });

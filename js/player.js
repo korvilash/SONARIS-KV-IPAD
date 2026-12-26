@@ -77,6 +77,7 @@
   var sourceList = [];
   var sourceIndex = 0;
   var streamOffset = 0;
+  var lastClockLog = 0;
   var pendingSeek = 0;
   var reloading = false;
   var clockStarted = false;
@@ -659,12 +660,28 @@
     setMessage('No se pudo recuperar el punto de la canción. Pulsa reproducir para reintentar.');
   }
 
+  function containsTime(ranges, target) {
+    for (var i = 0; i < ranges.length; i++) {
+      if (ranges.start(i) <= target && target <= ranges.end(i)) return true;
+    }
+    return false;
+  }
+
+  function verifyPosition(target) {
+    var token = loadToken;
+    diagnostic('recovery.seek', { requested: target, source: currentSource().label });
+    checkingSeek = { target: target, timer: root.setTimeout(function () {
+      if (token === loadToken && checkingSeek) rejectSeek('salto agotado');
+    }, 10000) };
+  }
+
   function seekCopy() {
     if (!checkingSeek) return;
     root.clearTimeout(checkingSeek.poll);
     // WebKit puede emitir loadedmetadata y canplay con duración 0 y sin rangos.
     // En ese estado incluso seeked puede confirmar un salto que se quedó en cero.
-    if (audio.seekable && (!audio.seekable.length || !audio.duration || !isFinite(audio.duration))) {
+    if (audio.seekable && (!audio.duration || !isFinite(audio.duration) ||
+        !containsTime(audio.seekable, checkingSeek.target))) {
       checkingSeek.started = false;
       checkingSeek.poll = root.setTimeout(seekCopy, 100);
       return;
@@ -692,11 +709,11 @@
 
   // Una reconexión no garantiza que el servidor haya aplicado timeOffset. Recuperar
   // desde una copia completa permite comprobar el salto en el propio elemento de audio.
-  function recoverAudio(reason) {
+  function recoverAudio(reason, pausedSeek) {
     var source = currentSource();
     if (retryTimer !== null) root.clearTimeout(retryTimer);
     retryTimer = null;
-    if (!wantsPlaying || !positionSeconds || !source.transcoded || !Preload || !root.fetch ||
+    if ((!wantsPlaying && !pausedSeek) || !positionSeconds || !source.transcoded || !Preload || !root.fetch ||
         wireless() || playbackLocked || localKey) {
       loadAudio(positionSeconds, wantsPlaying);
       return;
@@ -704,7 +721,10 @@
     var key = preloadKey(currentTrack, source);
     diagnostic('recovery.start', { reason: reason, requested: positionSeconds,
       standby: Boolean(standby && standby.key === key) });
-    stopSettling();
+    // Si la petición de rango ya devuelve el archivo entero, aprovechar esa descarga.
+    var pending = settling && settling.key === key && settling.whole ? settling : null;
+    if (pending) settling = null;
+    else stopSettling();
     clearSeekCheck();
     clearResumeWatchdog();
     loadToken += 1;
@@ -714,10 +734,11 @@
     if (standby && standby.key === key) {
       Preload.adopt(key, standby.blob);
       standby = null;
-      loadAudio(positionSeconds, true);
+      loadAudio(positionSeconds, wantsPlaying);
       return;
     }
-    var task = { key: key, recovery: true, controller: root.AbortController ? new root.AbortController() : null };
+    var task = { key: key, recovery: true, controller: pending ? pending.controller :
+      root.AbortController ? new root.AbortController() : null };
     settling = task;
     setMessage('Recuperando la canción…');
     function failed(message) {
@@ -725,18 +746,20 @@
       stopSettling();
       diagnostic('recovery.failed', { reason: message, requested: positionSeconds }, 'warning');
       if (wantsPlaying) scheduleRetry();
+      else setMessage('No se pudo recuperar el punto. Pulsa reproducir para reintentar.');
     }
     task.timer = root.setTimeout(function () { failed('tiempo agotado'); }, 30000);
-    root.fetch(streamAddress(currentTrack.id, source, 0), {
+    var download = pending ? pending.whole : root.fetch(streamAddress(currentTrack.id, source, 0), {
       signal: task.controller ? task.controller.signal : undefined
-    }).then(wholeSong).then(function (blob) {
+    }).then(wholeSong);
+    download.then(function (blob) {
       if (settling !== task) return;
       if (!validCopy(blob, currentTrack, source)) return failed('copia incompleta');
       if (sleepTimer && sleepTimer.check()) return;
-      if (!wantsPlaying || settling !== task) return;
+      if (settling !== task) return;
       Preload.adopt(key, blob);
       stopSettling();
-      loadAudio(positionSeconds, true);
+      loadAudio(positionSeconds, wantsPlaying);
     }).catch(function (error) { failed(error.name || 'descarga fallida'); });
   }
 
@@ -747,12 +770,14 @@
   }
 
   function wholeSong(response) {
+    diagnostic('stream.http', { status: response.status, completeRequest: true,
+      bytes: Number(response.headers && response.headers.get('content-length')) || 0 });
     var type = (response.headers && response.headers.get('content-type')) || '';
     if (!response.ok || /json|xml|text/i.test(type)) throw new Error('Respuesta sin audio');
     if (response.status !== 200) throw new Error('Respuesta parcial');
     var bytes = response.headers && Number(response.headers.get('content-length'));
     return response.blob().then(function (blob) {
-      if (bytes > 0 && blob.size < bytes) throw new Error('Descarga incompleta');
+      if (bytes > 0 && blob.size !== bytes) throw new Error('Descarga incompleta');
       return blob;
     });
   }
@@ -778,7 +803,14 @@
       diagnostic('settleStream respuesta', { status: response.status, trackId: track && track.id,
         rangeOffset: streamOffset });
       // Sin 206 la respuesta es la canción entera, según se va convirtiendo.
-      if (response.status !== 206) return wholeSong(response);
+      var contentRange = response.headers && response.headers.get('content-range');
+      if (response.status !== 206) {
+        task.whole = wholeSong(response);
+        return task.whole;
+      }
+      if (contentRange && !/^bytes 0-1\/\d+$/i.test(contentRange)) {
+        return root.fetch(url, { signal: signal }).then(wholeSong);
+      }
       // Ya convertida: solo molesta si suena una conversión empezada a media canción.
       return streamOffset ? root.fetch(url, { signal: signal }).then(wholeSong) : null;
     }).then(function (blob) {
@@ -813,14 +845,13 @@
     });
   }
 
-  // startAt en segundos. Una transcodificación nueva no admite saltos por rangos,
-  // así que se pide al servidor que empiece en ese punto (timeOffset).
+  // startAt en segundos. Solo AirPlay y la reproducción sincronizada conservan timeOffset.
   function loadAudio(startAt, autoplay) {
     var source = currentSource();
     clearSeekCheck();
     if (settling && settling.recovery) stopSettling();
     needsRecovery = false;
-    var token = ++loadToken;
+    loadToken += 1;
     if (retryTimer !== null) root.clearTimeout(retryTimer);
     retryTimer = null;
     loaded = true;
@@ -829,7 +860,14 @@
     var local = Preload && !wireless() ? Preload.take(key) : null;
     if (standby && standby.key !== key) standby = null;
     localKey = local ? key : '';
-    var whole = Boolean(local) || !source.transcoded;
+    // En reproducción directa nunca sumar una posición que el servidor podría ignorar.
+    var direct = !wireless() && !playbackLocked && !synchronizedPlayback;
+    if (direct && startAt > 0 && !local && source.transcoded && Preload && root.fetch) {
+      positionSeconds = startAt;
+      wantsPlaying = autoplay;
+      return recoverAudio('salto sin rango', !autoplay);
+    }
+    var whole = direct || Boolean(local) || !source.transcoded;
     streamOffset = whole ? 0 : Math.floor(startAt);
     pendingSeek = whole ? startAt : 0;
     reloading = startAt > 0;
@@ -845,15 +883,12 @@
     var nextSource = local || streamAddress(currentTrack.id, source, streamOffset);
     audio.src = nextSource;
     diagnostic('audio.src cambio', { trackId: currentTrack && currentTrack.id, from: previousSource,
-      to: diagnosticSource(nextSource), positionSeconds: startAt,
+      to: diagnosticSource(nextSource), positionSeconds: startAt, offset: streamOffset, source: source.label,
       autoplay: Boolean(autoplay) });
     settleStream();
     showSourceLabel();
-    if (local && source.transcoded && startAt > 0 && !playbackLocked) {
-      diagnostic('recovery.seek', { requested: startAt });
-      checkingSeek = { target: startAt, timer: root.setTimeout(function () {
-        if (token === loadToken && checkingSeek) rejectSeek('salto agotado');
-      }, 10000) };
+    if (direct && startAt > 0) {
+      verifyPosition(startAt);
       audio.load();
       if (!autoplay) setPlayButton(false);
       return;
@@ -959,6 +994,16 @@
   function seekMedia(target) {
     var source = currentSource();
     dropUnseekableLocal();
+    // Un rango anunciado no garantiza que el salto se complete. Esperar a seeked.
+    if (source && audio.seekable && !wireless() && !playbackLocked && !streamOffset &&
+        (!source.transcoded || localKey || (!clockOff() && containsTime(audio.seekable, target)))) {
+      positionSeconds = target;
+      clearResumeWatchdog();
+      verifyPosition(target);
+      audio.pause();
+      seekCopy();
+      return;
+    }
     if (!source || !source.transcoded || localKey) {
       if (audio.duration) audio.currentTime = Math.max(0, target);
       else pendingSeek = Math.max(0, target);
@@ -986,10 +1031,20 @@
     var next = Quality.sources(currentTrack, canPlayType);
     var source = currentSource();
     if (source && JSON.stringify(source.params) === JSON.stringify(next[0].params)) return false;
+    diagnostic('quality.change', { previous: source && source.label, next: next[0].label,
+      deferred: Boolean(loaded && localKey && !audio.error), positionSeconds: positionSeconds });
+    // Conservar la copia que está sonando. La siguiente canción leerá la nueva calidad.
+    if (loaded && localKey && !audio.error) return false;
     var playing = loaded && (!audio.paused || wantsPlaying);
     var position = positionSeconds;
     sourceList = next;
     sourceIndex = 0;
+    if (settling && settling.recovery && !wantsPlaying) {
+      stopSettling();
+      needsRecovery = true;
+      showSourceLabel();
+      return true;
+    }
     if ((needsRecovery && wantsPlaying) || (loaded && playing && !localKey && position > 0)) {
       wantsPlaying = true;
       recoverAudio('cambio de calidad');
@@ -1046,6 +1101,8 @@
 
   function handleAudioError() {
     if (!currentTrack || !loaded) return;
+    if (checkingSeek && localKey) return rejectSeek('error en la copia');
+    clearSeekCheck();
     var code = audio.error ? audio.error.code : 0;
     var source = currentSource();
     var offline = root.navigator && root.navigator.onLine === false;
@@ -1060,10 +1117,10 @@
     // La copia precargada no se deja reproducir: se pide al servidor como siempre.
     if (localKey) {
       dropLocal();
-      if (checkingSeek) return rejectSeek('error en la copia');
       recoverAudio('error local');
     } else if (code === 2 || offline) {
       if (Quality.reportStall()) {
+        diagnostic('quality.automatic', { source: currentSource().label, positionSeconds: positionSeconds });
         sourceList = Quality.sources(currentTrack, canPlayType);
         sourceIndex = 0;
       }
@@ -2068,6 +2125,11 @@
     }
     var position = currentPosition();
     var duration = getDuration();
+    if (Date.now() - lastClockLog >= 5000 && currentSource()) {
+      lastClockLog = Date.now();
+      diagnostic('stream.clock', { currentTime: audio.currentTime, positionSeconds: position,
+        offset: streamOffset, source: currentSource().label, local: Boolean(localKey) });
+    }
     updateProgress(position, duration);
     followHost();
     // El límite de reanudaciones es por cortes seguidos, no por canción.
@@ -2145,12 +2207,13 @@
     emitState(true);
   });
   audio.addEventListener('waiting', function () {
-    if (!loaded || reloading || audio.seeking || currentPosition() - streamOffset < 3) return;
-    if (standby && wantsPlaying && !audio.paused && !wireless() && !playbackLocked) {
+    if (!loaded || checkingSeek || reloading || audio.seeking || currentPosition() - streamOffset < 3) return;
+    if ((standby || (settling && settling.whole)) && wantsPlaying && !audio.paused && !wireless() && !playbackLocked) {
       return recoverAudio('espera con copia disponible');
     }
     if (Preload && !localKey) Preload.hold(15000);
     if (Quality.reportStall()) {
+      diagnostic('quality.automatic', { source: currentSource().label, positionSeconds: positionSeconds });
       setMessage('Conexión inestable: se cambia a AAC');
       applyQuality();
     }

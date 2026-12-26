@@ -18,8 +18,8 @@ function load() {
         requests.push({
           url,
           signal: options.signal,
-          ok(size = 10, type = 'audio/aac') {
-            resolve({ ok: true, headers: { get: () => type }, blob: () => Promise.resolve({ size }) });
+          ok(size = 10, type = 'audio/aac', status = 200, bytes = size) {
+            resolve({ ok: true, status, headers: { get: key => key === 'content-type' ? type : String(bytes) }, blob: () => Promise.resolve({ size }) });
           },
           fail: () => reject(new TypeError('offline'))
         });
@@ -97,4 +97,14 @@ test('diagnostic stats report only the currently retained blobs', async () => {
   assert.deepEqual(JSON.parse(JSON.stringify(preload.getStats())), { songs: 1, bytes: 8192 });
   preload.clear();
   assert.deepEqual(JSON.parse(JSON.stringify(preload.getStats())), { songs: 0, bytes: 0 });
+});
+
+test('partial and truncated preloads are never offered as complete local songs', async () => {
+  for (const [status, bytes] of [[206, 10], [200, 15]]) {
+    const { preload, requests } = load();
+    preload.sync([item('a')]);
+    requests[0].ok(10, 'audio/aac', status, bytes);
+    await settle();
+    assert.equal(preload.take('a'), null);
+  }
 });

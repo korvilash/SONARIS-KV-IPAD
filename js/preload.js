@@ -52,11 +52,12 @@
     root.fetch(item.url(), task.controller ? { signal: task.controller.signal } : undefined).then(function (response) {
       var type = (response.headers && response.headers.get('content-type')) || '';
       // Navidrome responde a un error con 200 y un texto: eso no es una canción.
-      if (!response.ok || /json|xml|text/i.test(type)) throw new Error('Respuesta sin audio');
+      task.bytes = Number(response.headers && response.headers.get('content-length')) || 0;
+      if (!response.ok || response.status !== 200 || /json|xml|text/i.test(type)) throw new Error('Respuesta sin audio');
       return response.blob();
     }).then(function (blob) {
       if (active !== task) return;
-      if (!blob.size) throw new Error('Canción vacía');
+      if (!blob.size || (task.bytes && blob.size !== task.bytes)) throw new Error('Canción incompleta');
       active = null;
       delete failures[item.key];
       ready[item.key] = { url: root.URL.createObjectURL(blob), size: blob.size };

@@ -96,6 +96,8 @@ test('audio records include time, visibility, media state and safe source type',
   fixture.diagnostic.attachAudio(fixture.audio);
   fixture.audio.paused = false;
   fixture.audio.currentTime = 31.5;
+  fixture.audio.buffered = { length: 1, start: () => 30, end: () => 45 };
+  fixture.audio.seekable = { length: 1, start: () => 0, end: () => 200 };
   fixture.audio.error = { code: 3, message: 'decoder failure' };
   fixture.document.visibilityState = 'hidden';
   fixture.audio.dispatch('waiting');
@@ -104,6 +106,8 @@ test('audio records include time, visibility, media state and safe source type',
   const entry = fixture.diagnostic.getEvents().find((item) => item.name === 'audio.waiting');
   assert.equal(entry.visibilityState, 'hidden');
   assert.equal(entry.details.currentTime, 31.5);
+  assert.equal(JSON.stringify(entry.details.buffered), '[[30,45]]');
+  assert.equal(JSON.stringify(entry.details.seekable), '[[0,200]]');
   assert.equal(entry.details.paused, false);
   assert.deepEqual(JSON.parse(JSON.stringify(entry.details.error)), { code: 3, message: 'decoder failure' });
   assert.equal(entry.details.srcKind, 'https:');

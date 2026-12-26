@@ -3,7 +3,7 @@
 
   var SETTINGS_KEY = 'sonaris-kv.ipad.diagnostics.enabled.v1';
   var DATA_KEY = 'sonaris-kv.ipad.diagnostics.data.v1';
-  var APP_VERSION = 'diag.2 (shell-v69)';
+  var APP_VERSION = 'diag.3 (shell-v71)';
   var MAX_EVENTS = 1500;
   var MAX_TEXT = 240;
   var FLUSH_MS = 15000;
@@ -180,6 +180,16 @@
     return source ? 'otro' : 'vacío';
   }
 
+  function ranges(value) {
+    return safe(function () {
+      var result = [];
+      for (var i = 0; value && i < Math.min(value.length, 4); i++) {
+        result.push([value.start(i), value.end(i)]);
+      }
+      return result;
+    }, []);
+  }
+
   function audioState() {
     if (!audio) return {};
     return {
@@ -187,6 +197,7 @@
       duration: isFinite(audio.duration) ? Number(audio.duration) : null,
       paused: Boolean(audio.paused),
       readyState: Number(audio.readyState) || 0,
+      buffered: ranges(audio.buffered), seekable: ranges(audio.seekable),
       networkState: Number(audio.networkState) || 0,
       error: audioError(audio.error),
       srcKind: sourceKind(audio.currentSrc || audio.src)
