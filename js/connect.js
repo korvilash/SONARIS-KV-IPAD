@@ -20,6 +20,10 @@
     }
 
     function reset() {
+      clearQueueView();
+      receipts = [];
+      previewOffset = undefined;
+      if (toast) toast.hidden = true;
       requested = received = null;
       api = getApi();
       valid = listen.connectSession();
@@ -150,6 +154,144 @@
       return control;
     }
 
+    // Las ediciones son independientes de «reproducir ahora»: no sustituyen la colección.
+    var page = null;
+    var rows = null;
+    var previewOffset;
+    var receipts = [];
+    var edits = [];
+    var waiting = null;
+    var toast, toastTimer;
+
+    function clearQueueView() {
+      page = rows = waiting = null;
+      edits = [];
+    }
+
+    function notice(text) {
+      if (panel.open) {
+        message.textContent = text;
+        return;
+      }
+      if (!toast) {
+        toast = node('div', '', 'sc-notice', document.body);
+        toast.setAttribute('role', 'status');
+      }
+      toast.textContent = text;
+      toast.hidden = false;
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(function () { toast.hidden = true; }, 3200);
+    }
+
+    function supported(device) {
+      return device && Number.isInteger(device.revision);
+    }
+
+    function editRemote(edit) {
+      var device = find(remote);
+      if (!remote || locked() || !valid() || api !== getApi()) return false;
+      if (!supported(device)) {
+        notice('Actualiza Listen y Sonaris en el destino para editar la cola.');
+        return true;
+      }
+      if (move || failures || !device.online || edits.length >= 24) {
+        notice('No se pudo enviar el cambio. Comprueba el destino.');
+        return true;
+      }
+      edit.key = id + '-' + (++requestNumber);
+      var data = JSON.stringify(edit);
+      if (data.length > 32000) {
+        notice('Los datos de la canción son demasiado grandes.');
+        return true;
+      }
+      edits.push({ action: 'edit', target: remote, expected: device.event, data: data,
+        key: edit.key, kind: edit.kind, at: Date.now() });
+      notice('Actualizando la cola de ' + name(device) + '…');
+      schedule(0);
+      return true;
+    }
+
+    root.SonarisConnect.enqueue = function (track, kind) {
+      return remote && editRemote({ kind: kind, track: player.connectTrack(track) });
+    };
+
+    function syncQueue(response, request) {
+      previewOffset = response.previewOffset;
+      var device = find(remote);
+      if (!device || move || locked()) {
+        clearQueueView();
+        return;
+      }
+      if (waiting) {
+        var acknowledgements = device.receipts || [];
+        if (acknowledgements.indexOf(waiting.key) !== -1) {
+          var labels = { append: 'Añadida al final', prepend: 'Sonará a continuación',
+            jump: 'Canción seleccionada', remove: 'Canción retirada', move: 'Orden actualizado' };
+          notice(labels[waiting.kind] + ' · ' + name(device));
+          waiting = null;
+        } else if (acknowledgements.indexOf('!' + waiting.key) !== -1 || Date.now() - waiting.at > 10000) {
+          notice('Cambio sin confirmar. Comprueba la cola antes de repetirlo.');
+          waiting = null;
+        }
+      }
+      if (page === null) return;
+      if (page >= device.count) page = Math.max(0, Math.floor((device.count - 1) / 25) * 25);
+      if (request.watching === remote && page === request.page) {
+        rows = response.rows ? JSON.parse(response.rows) : null;
+      } else rows = null;
+    }
+
+    function showPage(offset) {
+      page = offset;
+      rows = null;
+      last = '';
+      render();
+      panel.scrollTop = 0;
+      schedule(0);
+    }
+
+    function openQueue() {
+      if (!remote || locked() || !valid() || getApi() !== api) return;
+      if (!panel.open) panel.showModal();
+      showPage(0);
+    }
+
+    function queueView(device) {
+      var top = node('div', '', 'sc-qhead');
+      button('‹ Volver', function () { showPage(null); }, '', top);
+      node('strong', 'Cola · ' + device.count, '', top);
+      node('small', name(device) + (device.title ? ' · Ahora: ' + device.title : ' · Sin reproducción'));
+      if (!device.count) node('p', 'No hay canciones pendientes.');
+      else if (!rows) node('p', 'Cargando la cola…');
+      else {
+        var list = node('ol', '', 'sc-qlist');
+        list.start = page + 1;
+        rows.forEach(function (track, i) {
+          var index = page + i;
+          var row = node('li', '', '', list);
+          function action(text, title, kind, to) {
+            var control = button(text, function () {
+              editRemote({ kind: kind, index: index, to: to, revision: device.revision });
+            }, '', row);
+            control.title = title;
+            control.setAttribute('aria-label', title + ': ' + track.title);
+            return control;
+          }
+          var play = action((index + 1) + '. ' + track.title, 'Reproducir ahora', 'jump');
+          node('small', track.artist, '', play);
+          action('↑', 'Subir', 'move', index - 1).disabled = index === 0;
+          action('↓', 'Bajar', 'move', index + 1).disabled = index === device.count - 1;
+          action('×', 'Quitar de la cola', 'remove');
+        });
+        if (device.count > 25) {
+          var pages = node('div', '', 'sc-row');
+          button('Anteriores', function () { showPage(page - 25); }, '', pages).disabled = !page;
+          button('Siguientes', function () { showPage(page + 25); }, '', pages).disabled = page + 25 >= device.count;
+        }
+      }
+      button('Elegir más canciones', function () { panel.close(); }, 'sc-primary');
+    }
+
     function remoteControls(device) {
       function command(action, to) {
         send({ action: action, expected: device.event, target: device.id, to: to || 0 });
@@ -203,9 +345,11 @@
           volume.oninput = function () { amount.textContent = volume.value + '%'; };
           volume.onchange = function () { command('volume', Number(volume.value)); };
         } else node('small', 'Ajusta el volumen con los botones del ' + device.platform + '.', '', level);
+        if (supported(device)) button('Cola de reproducción · ' + device.count, openQueue, 'sc-queue-open');
+        else node('small', 'Actualiza Listen y el destino para ver la cola.');
         button('Elegir música para ' + name(device), function () { panel.close(); }, 'sc-primary');
       } else node('small', 'Actualiza el destino para elegir canciones y controlar el volumen.');
-      button('Dejar de controlar', function () { remote = requested = pending = null; render(); });
+      button('Dejar de controlar', function () { clearQueueView(); remote = requested = pending = null; render(); });
     }
 
     function render() {
@@ -215,7 +359,7 @@
       var selected = find(remote);
       var source = selected || local;
       // No reconstruir controles durante el arrastre ni perder el foco en cada latido.
-      var signature = JSON.stringify([remote, move, !!offer, !!starting, devices.map(function (d) {
+      var signature = JSON.stringify([remote, page, Boolean(rows), selected && selected.revision, move, !!offer, !!starting, devices.map(function (d) {
         return [d.id, d.event, d.playing, d.online, d.locked, d.duration, d.shuffle, d.repeat, d.muted, d.controls];
       })]);
       if (last === signature) {
@@ -249,6 +393,10 @@
         return;
       }
       node('strong', name(source) + (selected ? ' · Control remoto' : ' · Este dispositivo'), 'sc-now');
+      if (selected && page !== null && supported(selected)) {
+        queueView(selected);
+        return;
+      }
       if (selected) remoteControls(selected);
       else {
         node('p', source.title || 'Sin reproducción');
@@ -264,7 +412,7 @@
       }
       devices.forEach(function (d) {
         if (d.id === id || !d.online || d.locked || (!d.event && d.controls !== 2) || d.id === remote) return;
-        var control = button('Controlar ' + name(d), function () { remote = d.id; render(); schedule(0); }, 'sc-primary');
+        var control = button('Controlar ' + name(d), function () { clearQueueView(); remote = d.id; render(); schedule(0); }, 'sc-primary');
         node('small', d.title || 'Disponible', '', control);
       });
       if (devices.length < 2) node('p', 'Abre Sonaris con tu cuenta en otro dispositivo.');
@@ -312,6 +460,13 @@
 
     function apply(command) {
       if (locked()) return;
+      if (command.action === 'edit') {
+        var edit = JSON.parse(command.data);
+        if (!edit || typeof edit.key !== 'string' || edit.key.length > 95) return;
+        var ok = player.editQueue(edit, api);
+        receipts = receipts.concat([(ok ? '' : '!') + edit.key]).slice(-16);
+        return;
+      }
       if (command.action === 'queue') return receiveQueue(command);
       if (command.action === 'volume' && player.connectLevel) return player.connectLevel(command.position);
       if (command.action === 'mute') return player.connectMute(Boolean(command.position));
@@ -325,7 +480,7 @@
           player.getPlaybackState().isPlaying !== (command.action === 'play')) player.toggle();
     }
 
-    function receive(response) {
+    function receive(response, request) {
       controlled = response.controlled;
       devices = response.devices;
       updated = Date.now();
@@ -348,6 +503,7 @@
       var previous = move;
       var wasStarting = Boolean(starting);
       move = response.move;
+      syncQueue(response, request);
       if (!move || !previous || previous.id !== move.id) {
         if (previous && previous.target === id && wasStarting) {
           player.connectFinish(previous.event, previous.accepted ? find(previous.source) : null);
@@ -407,11 +563,23 @@
       var track = player.getCurrentTrack();
       var change = locked() ? {} : pending || {};
       pending = null;
+      if (!change.action && !waiting && edits.length && !locked() && !move) {
+        var edit = edits.shift();
+        if (edit.target === remote && Date.now() - edit.at < 10000) {
+          waiting = edit;
+          change = { action: 'edit', target: remote, expected: edit.expected, data: edit.data };
+        } else notice('El cambio de cola ha caducado.');
+      }
+      var queue = player.queueState();
       var progress = player.connectProgress();
       var modes = player.connectModes();
       var level = player.connectVolume();
       var request = Object.assign({
         ack: received && received.event === player.connectEvent() && progress.audible ? received.key : '',
+        revision: queue.revision, count: queue.count, receipts: receipts,
+        page: remote && panel.open ? page : null,
+        preview: Number.isInteger(previewOffset) && !locked() && !change.action ?
+          { offset: previewOffset, rows: JSON.stringify(player.queuePreview(previewOffset)) } : undefined,
         controls: 2, volume: level, muted: modes.muted || level === 0, shuffle: modes.shuffle, repeat: modes.repeat,
         artist: Array.from(String(track && track.artist || '')).slice(0, 160).join(''),
         cover: Array.from(String(track && track.coverArt || '')).slice(0, 512).join(''),
@@ -426,10 +594,11 @@
         if (session !== id || !valid() || api !== getApi()) return;
         if (failures || change.action || !devices.length) message.textContent = '';
         failures = 0;
-        receive(response);
+        receive(response, request);
       }).catch(function (error) {
         if (session !== id) return;
         failures++;
+        if (change.action === 'edit') notice('Sin confirmación. Comprueba la cola del destino.');
         if (change.action === 'queue') {
           requested = null;
           if (!panel.open) panel.showModal();
@@ -440,6 +609,7 @@
         if (Date.now() - updated > 12000) {
           if (starting && move && !move.accepted) apply({ action: 'pause', event: move.event });
           if (starting && move) player.connectFinish(move.event, find(move.source));
+          clearQueueView();
           devices = [];
           remote = offer = move = starting = null;
           render();
@@ -448,12 +618,20 @@
         if (session !== id) return;
         busy = false;
         schedule(pending ? 0 : changed ? 120 : failures ? Math.min(30000, 3000 * failures) :
-          move ? 450 : controlled || remote && panel.open ? 500 :
+          (Number.isInteger(previewOffset) || (!waiting && edits.length)) ? 100 : move ? 450 : controlled || remote && panel.open ? 500 :
           panel.open || devices.length > 1 && (state.isPlaying || !document.hidden) ? 1200 : 4000);
       });
     }
 
     reset();
+    document.addEventListener('click', function (event) {
+      if (!remote || locked() || !valid() || getApi() !== api || !event.target.closest) return;
+      if (!event.target.closest('[data-pane-button="queue"]')) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      openQueue();
+    }, true);
+    panel.addEventListener('close', function () { page = rows = null; last = ''; });
     buttons.forEach(function (button) {
       button.onclick = function () {
         if (api !== getApi() || !valid()) reset();

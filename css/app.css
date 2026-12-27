@@ -766,3 +766,15 @@ button.sc-open.sc-open {
 #sonaris-connect .sc-level span { min-width: 44px; font-size: 14px; }
 #sonaris-connect input[type=range] { min-width: 0; height: 28px; margin: 0; cursor: pointer; }
 #sonaris-connect .sc-now, #sonaris-connect button { overflow-wrap: anywhere; }
+
+.sc-notice { position: fixed; top: calc(12px + var(--safe-top, 0px)); left: 50%; transform: translateX(-50%);
+  z-index: 10000; width: max-content; max-width: 90vw; padding: 14px 18px; border-radius: 18px; background: #ffba80;
+  color: #20150e; font-weight: 700; box-shadow: 0 6px 24px #0009; pointer-events: none; overflow-wrap: anywhere; }
+#sonaris-connect .sc-qhead { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+#sonaris-connect .sc-qhead button { width: auto; }
+#sonaris-connect .sc-qlist { padding: 0; margin: 12px 0; }
+#sonaris-connect .sc-qlist li { display: grid; align-items: center; grid-template-columns: minmax(0,1fr) repeat(3, 42px); border-bottom: 1px solid #ffffff20; }
+#sonaris-connect .sc-qlist button { padding: 7px 3px; margin: 3px 0; border: 0; background: transparent; border-radius: 9px; }
+#sonaris-connect .sc-qlist button:not(:first-child) { font-size: 21px; text-align: center; color: #ffbc86; }
+#sonaris-connect .sc-qlist button:disabled { opacity: .3; }
+#sonaris-connect .sc-queue-open { display: block; color: #ffbc86; text-align: center; }

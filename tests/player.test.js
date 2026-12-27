@@ -1854,3 +1854,42 @@ test('Connect envía la selección sin sonar en el mando ni reenviar la orden re
   assert.equal(f.player.getCurrentTrack().id, 'b');
   assert.equal(orders.length, 3);
 });
+
+test('Connect edita pendientes por posición sin interrumpir ni duplicar escuchas', () => {
+  const f = createPlayer();
+  const p = f.player;
+  const tracks = Array.from({length:503}, (_, i) => ({id:String(i), title:'Tema '+i, duration:180}));
+  p.playQueue(tracks, f.api, 0);
+  const event = p.connectEvent();
+  const requests = f.streamRequests.length;
+  const before = [f.scrobbles.length, f.listenSubmissions.length];
+  for (const kind of ['append', 'prepend']) {
+    assert.equal(p.editQueue({kind, track:tracks[4]}, f.api), true);
+  }
+  assert.equal(p.queueState().count, 504);
+  assert.equal(p.queuePreview(0).length, 25);
+  assert.equal(p.queuePreview(0)[0].title, 'Tema 4');
+  assert.equal(p.queuePreview(500)[3].title, 'Tema 4');
+  const revision = p.queueState().revision;
+  assert.ok(p.editQueue({kind:'move', index:0, to:1, revision}, f.api));
+  assert.equal(p.editQueue({kind:'remove', index:1, revision}, f.api), false);
+  assert.ok(p.editQueue({kind:'remove', index:1, revision:p.queueState().revision}, f.api));
+  assert.equal(p.queueState().count, 503);
+  assert.equal(p.queuePreview(0)[0].title, 'Tema 1');
+  assert.equal(p.connectEvent(), event);
+  assert.equal(p.getCurrentTrack().id, '0');
+  assert.equal(f.streamRequests.length, requests);
+  assert.deepEqual([f.scrobbles.length, f.listenSubmissions.length], before);
+  assert.ok(p.editQueue({kind:'jump', index:2, revision:p.queueState().revision}, f.api));
+  assert.equal(p.getCurrentTrack().id, '3');
+});
+
+test('Connect en reposo solo empieza al seleccionar una pendiente', () => {
+  const f = createPlayer();
+  const p = f.player;
+  assert.ok(p.editQueue({kind:'append', track:{id:'a', title:'A', duration:120}}, f.api));
+  assert.equal(f.streamRequests.length, 0);
+  assert.equal(p.queueState().count, 1);
+  assert.ok(p.editQueue({kind:'jump', index:0, revision:p.queueState().revision}, f.api));
+  assert.equal(p.getCurrentTrack().id, 'a');
+});

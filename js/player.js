@@ -1279,7 +1279,9 @@
     }
     return entries.filter(function (entry) { return !removedIds[entry.id]; });
   }
+  var queueRevision = 0;
   function notifyQueue() {
+    queueRevision += 1;
     refreshQueueState();
     if (queueListener) queueListener(pendingQueue.map(function (entry) { return entry.track; }), -1);
     emitState(true);
@@ -2318,6 +2320,37 @@
     if (root.SonarisDiagnostic) root.SonarisDiagnostic.attachAudio(audio);
   } catch (error) { /* El registro nunca debe intervenir en la reproducción. */ }
 
+  // Una revisión evita editar otra entrada si la cola cambió entre dos pulsaciones.
+  function queuePreview(offset) {
+    return pendingQueue.slice(offset, offset + 25).map(function (entry) {
+      return {
+        title: Array.from(String(entry.track.title || 'Sin título')).slice(0, 180).join(''),
+        artist: Array.from(String(entry.track.artist || '')).slice(0, 120).join('')
+      };
+    });
+  }
+
+  function editQueue(edit, client) {
+    if (playbackLocked || !client) return false;
+    if (edit.kind === 'append' || edit.kind === 'prepend') {
+      if (!edit.track || typeof edit.track.id !== 'string' || !edit.track.id) return false;
+      if (!currentTrack) currentApi = client;
+      if (edit.kind === 'append') addToQueue(publicTrack(edit.track));
+      else insertNext(publicTrack(edit.track));
+      return true;
+    }
+    var index = edit.index;
+    if (edit.revision !== queueRevision || !Number.isInteger(index) || index < 0 || index >= pendingQueue.length) return false;
+    if (edit.kind === 'remove') removeFromQueue(index);
+    else if (edit.kind === 'jump') {
+      if (!currentTrack) currentApi = client;
+      jumpTo(index);
+    } else if (edit.kind === 'move' && Number.isInteger(edit.to) && edit.to >= 0 && edit.to < pendingQueue.length) {
+      moveInQueue(index, edit.to);
+    } else return false;
+    return true;
+  }
+
   var connectRoute = null;
 
   function publicTrack(source) {
@@ -2411,6 +2444,9 @@
     connectModes: function () { return { shuffle: shuffle, repeat: repeat, muted: Boolean(audio.muted) }; },
     setConnectRoute: function (handler) { connectRoute = handler; },
     connectTrack: publicTrack,
+    queueState: function () { return { revision: queueRevision, count: pendingQueue.length }; },
+    queuePreview: queuePreview,
+    editQueue: editQueue,
     playHere: function (tracks, client, index, random) {
       if (random) playShuffledQueue(tracks, client, index);
       else playQueue(tracks, client, index);
