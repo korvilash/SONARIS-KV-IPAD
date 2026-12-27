@@ -699,3 +699,50 @@ img.lyric-share-image:not([src]), canvas.lyric-share-image:not([width]) { visibi
 
 .code-layer .wave-toggle { margin-top: .65rem; background: #352a23; color: #fff1d9; min-height: 44px; }
 .code-mobile.has-waves .code-box:not(.code-landscape) canvas { max-width: max(256px, 38vh); }
+
+/* Sonaris Connect */
+button.sc-open.sc-open {
+  display: inline-flex; align-items: center; justify-content: center; gap: .4rem;
+  color: var(--accent, #ffae69); min-height: 40px; min-width: 40px;
+  padding: .5rem; border-radius: 22px; background: rgba(255,172,99,.09);
+}
+.sc-open svg, #sonaris-connect svg { width: 21px; height: 21px; flex: none; }
+.sc-open span { font-size: .8rem; }
+.sc-open.sc-active::after { content: ''; width: 10px; height: 14px; background: repeating-linear-gradient(90deg,currentColor 0 2px,transparent 2px 4px); }
+@media (prefers-reduced-motion: no-preference) {
+  .sc-active::after { animation: sc-wave .7s ease-in-out infinite alternate; }
+  @keyframes sc-wave { to { transform: scaleY(.4); } }
+}
+#sonaris-connect {
+  position: fixed; inset: auto 16px 94px auto; margin: 0; width: min(390px, 96vw);
+  max-height: 76vh; overflow: auto; overscroll-behavior: contain; color: #fff;
+  background: linear-gradient(145deg,#36271f,#191716 48%); padding: 18px;
+  border: 1px solid #ffffff24; border-radius: 24px; box-shadow: 0 18px 70px #0009;
+  text-align: left; font: inherit; color-scheme: dark; box-sizing: border-box;
+}
+#sonaris-connect::backdrop { background: #07040466; }
+#sonaris-connect header, #sonaris-connect .sc-row { display: flex; align-items: center; gap: 7px; }
+#sonaris-connect header { font-size: 19px; font-weight: bold; margin-bottom: 12px; }
+#sonaris-connect button { display: block; width: 100%; padding: 11px; margin: 6px 0; min-height: 44px;
+  color: #fff; background: #ffffff0d; border: 1px solid #ffffff12; border-radius: 15px;
+  font: inherit; font-size: 14px; font-weight: 600; text-align: left; cursor: pointer; }
+#sonaris-connect button:disabled { opacity: .58; cursor: default; }
+#sonaris-connect button:focus-visible, #sonaris-connect button:hover { outline: 2px solid #ffb373; }
+#sonaris-connect button.sc-primary { color: #20150e; background: #ffae69; text-align: center; }
+#sonaris-connect button.sc-close { margin: 0 0 0 auto; width: 44px; text-align: center; font-size: 21px; }
+#sonaris-connect .sc-row button { padding: 6px; text-align: center; }
+#sonaris-connect small, #sonaris-connect output { display: block; font-size: 13px; font-weight: normal; opacity: .85; margin-top: 4px; }
+#sonaris-connect input { width: 100%; accent-color: #ffae69; }
+#sonaris-connect p, #sonaris-connect small { overflow-wrap: anywhere; }
+#sonaris-connect p { margin: 8px 0; line-height: 1.4; }
+#sonaris-connect h3 { font-size: 12px; text-transform: uppercase; letter-spacing: .09em; margin: 18px 0 8px; }
+#sonaris-connect .sc-now, #sonaris-connect svg, #sonaris-connect [role=status] { color: #ffb67b; }
+
+.library-heading .sc-open span { display: none; }
+.full-header .quality-label { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.full-header .sc-open { flex-shrink: 0; }
+#sonaris-connect { inset: auto 3vw 8vh auto; }
+@media (max-width: 740px), (orientation: portrait) {
+  #sonaris-connect { inset: auto 0 0; width: 100%; max-width: 100%; max-height: 87vh;
+    padding-bottom: calc(20px + env(safe-area-inset-bottom)); border-radius: 24px 24px 0 0; }
+}

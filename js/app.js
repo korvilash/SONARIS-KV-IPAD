@@ -44,6 +44,9 @@
   var detailHeader = document.getElementById('detail-header');
   var createPlaylistButton = document.getElementById('create-playlist');
   var api = null;
+  if (window.SonarisConnect) window.SonarisConnect.init('iPad', function () { return api; }, function () {
+    return Boolean(ritmo && ritmo.getSnapshot().active);
+  });
   var currentUserIsAdmin = false;
   var ritmo = null;
   var social = null;

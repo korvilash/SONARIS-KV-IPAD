@@ -1763,3 +1763,74 @@ test('visible and hidden direct seeks resume at the last requested point unless 
     }
   }
 });
+
+test('Connect conserva colección, historial, modos, extras y escucha sin enviar URLs', () => {
+  const a = createPlayer().player;
+  const b = createPlayer().player;
+  const api = { streamUrl: id => 'https://music.example.test/' + id, scrobble: () => Promise.resolve() };
+  const tracks = Array.from({length: 501}, (_, i) => ({
+    id: 'song-' + i, title: 'Canción ' + i, duration: 180, url: 'secreto'
+  }));
+  a.playQueue(tracks, api, 25);
+  a.cycleRepeat();
+  a.setShuffle(true);
+  a.next();
+  a.insertNext(tracks[5]);
+  const data = JSON.stringify(a.connectSnapshot());
+  assert.equal(data.includes('secreto'), false);
+  assert.equal(b.connectStart(JSON.parse(data), api, 57), true);
+  assert.equal(b.connectEvent(), a.connectEvent());
+  assert.equal(JSON.stringify(b.connectSnapshot().pending), JSON.stringify(a.connectSnapshot().pending));
+  assert.equal(b.connectSnapshot().repeat, 'all');
+  assert.equal(b.connectSnapshot().shuffle, true);
+  a.setShuffle(false);
+  b.setShuffle(false);
+  assert.equal(JSON.stringify(b.connectSnapshot().pending), JSON.stringify(a.connectSnapshot().pending));
+  b.seekToPosition(0);
+  a.previous();
+  b.previous();
+  assert.equal(b.getCurrentTrack().id, a.getCurrentTrack().id);
+  b.setPlaybackLocked(true);
+  assert.equal(b.connectStart(JSON.parse(data), api, 0), false);
+});
+
+test('Connect conserva el inicio, artista, umbrales y evento al cambiar de equipo', async () => {
+  for (const cut of [1, 29, 30, 31, 149, 150, 151]) {
+    const a = createPlayer();
+    const b = createPlayer();
+    a.playTrack({id:'s', title:'Dueto', artist:'A y B', artists:[{name:'A'}, {name:'B'}], duration:300});
+    for (let t = 1; t <= cut; t++) a.tick(t);
+    const saved = JSON.parse(JSON.stringify(a.player.connectSnapshot()));
+    b.advanceClock(cut * 1000);
+    b.player.connectStart(saved, b.api, cut, true);
+    b.media.metadata();
+    b.tick(cut + 1);
+    assert.equal(b.scrobbles.filter(s => s.submission).length, 0);
+    await Promise.resolve();
+    b.player.connectFinish(saved.event, {event:saved.event, ...a.player.connectProgress()});
+    for (let t = cut + 2; t <= 160; t++) b.tick(t);
+    const sent = a.scrobbles.concat(b.scrobbles).filter(s => s.submission);
+    assert.equal(sent.length, 1, 'Navidrome ' + cut);
+    assert.equal(sent[0].time, saved.started);
+    const listens = a.listenSubmissions.concat(b.listenSubmissions);
+    assert.equal(listens[0].listened_seconds, 30);
+    assert.ok(listens.at(-1).listened_seconds >= 150);
+    assert.ok(listens.every(e => e.event_id === saved.event && e.main_artist === 'A' &&
+      Date.parse(e.started_at) === saved.started));
+  }
+});
+
+test('Connect vuelve a intentar un scrobble rechazado por el origen', async () => {
+  const a = createPlayer();
+  a.api.scrobble = () => Promise.reject(new Error('sin red'));
+  a.play();
+  for (let t = 1; t <= 150; t++) a.tick(t);
+  const b = createPlayer();
+  const saved = a.player.connectSnapshot();
+  b.advanceClock(150000);
+  b.player.connectStart(saved, b.api, 150, true);
+  await new Promise(resolve => setImmediate(resolve));
+  b.player.connectFinish(saved.event, {event:saved.event, ...a.player.connectProgress()});
+  b.tick(151);
+  assert.equal(b.scrobbles.filter(s => s.submission).length, 1);
+});

@@ -441,3 +441,19 @@ test('offline progress keeps the highest total when a stale session resumes', as
   assert.equal(f.entries.size, 1);
   assert.equal(f.entries.get('offline').event.listened_seconds, 80);
 });
+
+test('Connect exige identidad, usa el token local y caduca al salir', async () => {
+  const { listen, requests } = createListen();
+  await listen.configure('https://listen.example.test', 'test-token', false);
+  await assert.rejects(listen.connect({}), /sesión/);
+  await listen.setIdentity('https://music.example.test', 'listener');
+  const current = listen.connectSession();
+  await listen.connect({ id: 'tab', platform: 'PC' });
+  const request = requests.find(r => r.url.endsWith('/api/v1/connect'));
+  assert.equal(request.init.headers.Authorization, 'Bearer test-token');
+  assert.deepEqual(JSON.parse(request.init.body), {id: 'tab', platform: 'PC'});
+  assert.equal(current(), true);
+  await listen.setIdentity(null, null);
+  assert.equal(current(), false);
+  await assert.rejects(listen.connect({}), /sesión/);
+});

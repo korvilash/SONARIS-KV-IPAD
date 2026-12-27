@@ -687,6 +687,20 @@
     social: function (change) {
       return shared('/api/v1/social', change);
     },
+    connectSession: function () {
+      var session = config;
+      var identity = currentIdentity;
+      return function () { return session === config && identity === currentIdentity; };
+    },
+    connect: function (change) {
+      var session = config;
+      var identity = currentIdentity;
+      if (!session || !identity) return Promise.reject(new Error('Inicia sesión para usar Connect.'));
+      return verifyIdentity(session).then(function () {
+        if (session !== config || identity !== currentIdentity) throw new Error('La sesión ha cambiado.');
+        return apiRequest(session, '/api/v1/connect', change);
+      });
+    },
     waves: function (change) {
       return shared('/api/v1/waves', change);
     },

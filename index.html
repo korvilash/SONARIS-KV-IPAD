@@ -33,7 +33,7 @@
   <link rel="apple-touch-startup-image" href="icons/splash/2064x2752.png" media="(device-width: 1032px) and (device-height: 1376px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)">
   <link rel="apple-touch-startup-image" href="icons/splash/2752x2064.png" media="(device-width: 1032px) and (device-height: 1376px) and (-webkit-device-pixel-ratio: 2) and (orientation: landscape)">
   <link rel="stylesheet" href="css/wrapped.css?v=3">
-  <link rel="stylesheet" href="css/app.css?v=18">
+  <link rel="stylesheet" href="css/app.css?v=19">
   <link rel="stylesheet" href="css/wrapped-show.css?v=16">
   <script src="js/boot.js?v=1"></script>
   <link id="code-decoder" rel="prefetch" href="js/jsQR.js?v=1">
@@ -140,6 +140,7 @@
             <img class="button-icon" src="assets/icons/chevron-left.svg?v=3" alt="">Atrás
           </button>
           <h1 id="library-title">Inicio</h1>
+          <button type="button" class="sc-open" aria-label="Sonaris Connect"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 16H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v2M5 20h7M9 16v4"/><rect x="14" y="9" width="8" height="13" rx="2"/><path d="M17 19h2"/></svg><span>Connect</span></button>
           <button id="create-playlist" class="create-playlist-button" type="button" hidden>
             <img class="button-icon" src="assets/icons/plus-dark.svg?v=3" alt="">Crear
           </button>
@@ -210,6 +211,7 @@
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 9 7 7 7-7"/></svg>
       </button>
       <span id="quality-label" class="quality-label"></span>
+      <button type="button" class="sc-open" aria-label="Sonaris Connect"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 16H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v2M5 20h7M9 16v4"/><rect x="14" y="9" width="8" height="13" rx="2"/><path d="M17 19h2"/></svg><span>Connect</span></button>
       <button id="full-more" class="icon-button" type="button" aria-label="Más opciones">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h.1M12 12h.1M19 12h.1" stroke-width="3"/></svg>
       </button>
@@ -328,10 +330,10 @@
   <script src="js/login-storage.js?v=1"></script>
   <script src="js/subsonic-api.js?v=3"></script>
   <script src="js/lyrics.js?v=5"></script>
-  <script src="js/listen.js?v=7"></script>
+  <script src="js/listen.js?v=9"></script>
   <script src="js/quality.js?v=6"></script>
   <script src="js/sleep-timer.js?v=2"></script>
-  <script src="js/diagnostics.js?v=6"></script>
+  <script src="js/diagnostics.js?v=7"></script>
   <script src="js/media-session.js?v=2"></script>
   <script src="js/playback-store.js?v=1"></script>
   <script src="js/scroll-memory.js?v=1"></script>
@@ -339,7 +341,7 @@
   <script src="js/search-history.js?v=1"></script>
   <script src="js/playlist-tools.js?v=5"></script>
   <script src="js/preload.js?v=4"></script>
-  <script src="js/player.js?v=25"></script>
+  <script src="js/player.js?v=26"></script>
   <script src="js/ritmo.js?v=5"></script>
   <script src="js/social.js?v=1"></script>
   <script src="js/wrapped-theme.js?v=1"></script>
@@ -357,7 +359,12 @@
   <script src="js/code-ticket.js?v=2"></script>
   <script src="js/code-view.js?v=2"></script>
   <script src="js/code-scanner.js?v=2"></script>
-  <script src="js/app.js?v=21"></script>
+  <dialog id="sonaris-connect" aria-label="Sonaris Connect">
+    <header><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 16H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v2M5 20h7M9 16v4"/><rect x="14" y="9" width="8" height="13" rx="2"/><path d="M17 19h2"/></svg>Sonaris Connect<button type="button" class="sc-close" aria-label="Cerrar">×</button></header>
+    <div class="sc-content"></div><p role="status"></p>
+  </dialog>
+  <script src="js/connect.js?v=1"></script>
+  <script src="js/app.js?v=22"></script>
   <script src="js/lyric-share.js?v=2"></script>
   <script src="js/shell.js?v=6"></script>
 </body>
