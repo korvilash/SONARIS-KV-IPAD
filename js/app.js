@@ -54,7 +54,6 @@
   var ritmoTrackCache = Object.create(null);
   var activeSection = 'home';
   var activePlaylist = null;
-  var pickerTrack = null;
   var editingPlaylist = null;
   var releaseEditor = null;
   var pendingDeletePlaylist = null;
@@ -256,10 +255,11 @@
     message.textContent = text || '';
     message.hidden = !text;
   }
-  function showToast(text) {
+  function showToast(text, playlistAdded) {
     var toast = document.getElementById('app-toast');
     if (!toast) return;
     if (appToastTimer !== null) window.clearTimeout(appToastTimer);
+    toast.classList.toggle('is-playlist-added', Boolean(playlistAdded));
     toast.textContent = text;
     toast.hidden = false;
     toast.classList.remove('is-visible');
@@ -267,18 +267,11 @@
     appToastTimer = window.setTimeout(function () {
       toast.classList.remove('is-visible');
       appToastTimer = null;
-      window.setTimeout(function () { toast.hidden = true; }, 220);
+      window.setTimeout(function () { if (appToastTimer === null) toast.hidden = true; }, 220);
     }, 4200);
   }
   function isRitmoGuest() {
     return Boolean(ritmo && ritmo.getSnapshot().active && ritmo.getSnapshot().role === 'guest');
-  }
-  function getVisiblePlaylists() {
-    return api.getPlaylists().then(function (playlists) {
-      return playlists.filter(function (playlist) {
-        return !SonarisKVSocial.isInternalPlaylist(playlist.name);
-      });
-    });
   }
   function getOwnedPlaylists() {
     return api.getPlaylistsForUser(api.username).then(function (playlists) {
@@ -2115,27 +2108,74 @@
     });
   }
 
+  var pickerSession = null;
+  var lastPlaylist = Object.create(null);
+
   function openPlaylistPicker(track) {
-    pickerTrack = track;
+    var key = 'sonaris.playlist.last.' + JSON.stringify([api.serverUrl, api.username]);
+    var session = { api: api, key: key, track: track, choices: [] };
+    pickerSession = session;
     var select = document.getElementById('playlist-picker-select');
-    var pickerMessage = document.getElementById('playlist-picker-message');
+    var confirm = document.getElementById('playlist-picker-confirm');
+    var message = document.getElementById('playlist-picker-message');
     select.textContent = '';
-    pickerMessage.textContent = 'Cargando playlists…';
+    select.disabled = confirm.disabled = true;
+    message.textContent = 'Cargando playlists…';
     document.getElementById('playlist-picker').hidden = false;
     document.getElementById('playlist-picker-close').focus();
-    getVisiblePlaylists().then(function (playlists) {
-      select.textContent = '';
-      playlists.forEach(function (playlist) {
+    return getOwnedPlaylists().then(function (playlists) {
+      if (!pickerCurrent(session)) return;
+      var preferred = lastPlaylist[key];
+      try { preferred = preferred || window.localStorage.getItem(key); } catch (ignore) {}
+      session.choices = playlists.filter(function (list) { return list.owner && isOwnedPlaylist(list); });
+      session.choices.forEach(function (playlist) {
         var option = document.createElement('option');
         option.value = playlist.id;
         option.textContent = playlist.name;
+        option.selected = String(playlist.id) === preferred;
         select.appendChild(option);
       });
-      pickerMessage.textContent = playlists.length ? '' : 'No hay playlists; crea una desde la sección Listas.';
-      document.getElementById('playlist-picker-confirm').disabled = !playlists.length;
-      if (playlists.length) select.focus();
+      var empty = !session.choices.length;
+      message.textContent = empty ? 'No tienes playlists propias. Crea una desde Listas.' : '';
+      select.disabled = confirm.disabled = empty;
+      if (!empty) select.focus();
     }).catch(function (error) {
-      pickerMessage.textContent = error.message;
+      if (pickerCurrent(session)) message.textContent = error.message;
+    });
+  }
+
+  function pickerCurrent(session) {
+    return session === pickerSession && api === session.api &&
+      !document.getElementById('playlist-picker').hidden;
+  }
+
+  function closePlaylistPicker() {
+    document.getElementById('playlist-picker').hidden = true;
+    pickerSession = null;
+  }
+
+  function addPickedSong() {
+    var session = pickerSession;
+    var select = document.getElementById('playlist-picker-select');
+    var confirm = document.getElementById('playlist-picker-confirm');
+    var message = document.getElementById('playlist-picker-message');
+    var playlistId = select.value;
+    if (!session || !pickerCurrent(session) || confirm.disabled || !playlistId) return;
+    var playlist = session.choices.find(function (item) { return String(item.id) === playlistId; });
+    if (!isOwnedPlaylist(playlist)) return;
+    var songId = session.track.id;
+    select.disabled = confirm.disabled = true;
+    message.textContent = 'Añadiendo canción…';
+    return api.updatePlaylist(playlistId, { songIdsToAdd: [songId] }).then(function () {
+      if (api !== session.api) return;
+      lastPlaylist[session.key] = playlistId;
+      try { window.localStorage.setItem(session.key, playlistId); } catch (ignore) {}
+      if (pickerCurrent(session)) closePlaylistPicker();
+      showToast('✓ Canción añadida a «' + playlist.name + '»', true);
+    }).catch(function (error) {
+      if (!pickerCurrent(session)) return;
+      message.textContent = error.message || 'No se pudo añadir la canción.';
+      select.disabled = confirm.disabled = false;
     });
   }
 
@@ -3641,18 +3681,20 @@
   }
 
   function search(query, pushHistory) {
-    if (!query.trim()) return;
+    if (!api || !query.trim()) return;
+    var revision = ++searchRevision;
+    if (pushHistory === false && libraryQuery.value.trim() !== query.trim()) libraryQuery.value = query;
     SonarisScrollMemory.leave();
     var route = enterRoute({ type: 'search', query: query.trim() }, pushHistory);
     var generation = ++navigationGeneration;
     setMessage('Buscando…');
     api.search(query.trim()).then(function (result) {
-      if (generation !== navigationGeneration) return;
+      if (revision !== searchRevision || generation !== navigationGeneration) return;
       delete route.undo;
       renderSearch(result);
       SonarisScrollMemory.enter('search:' + route.query);
     }).catch(function (error) {
-      if (generation === navigationGeneration) failRoute(route, error);
+      if (revision === searchRevision && generation === navigationGeneration) failRoute(route, error);
     });
   }
 
@@ -3946,10 +3988,41 @@
     control.addEventListener('keydown', openNowPlayingFromControl);
   });
 
+  var libraryQuery = document.getElementById('search-query');
+  var searchTimer = null;
+  var searchRevision = 0;
+
+  function typeSearch(event) {
+    window.clearTimeout(searchTimer);
+    searchRevision += 1;
+    if (!api || event.isComposing) return;
+    var query = libraryQuery.value.trim();
+    var generation = navigationGeneration;
+    var client = api;
+    if (!query) {
+      if (currentRoute.type === 'search') loadSection('search');
+      return;
+    }
+    searchTimer = window.setTimeout(function () {
+      if (api === client && generation === navigationGeneration && libraryQuery.value.trim() === query) {
+        search(query, currentRoute.type !== 'search' || Boolean(currentRoute.undo));
+      }
+    }, 250);
+  }
+
+  libraryQuery.addEventListener('input', typeSearch);
+  libraryQuery.addEventListener('compositionend', typeSearch);
   document.getElementById('search-form').addEventListener('submit', function (event) {
     event.preventDefault();
-    search(document.getElementById('search-query').value);
+    window.clearTimeout(searchTimer);
+    if (libraryQuery.value.trim()) search(libraryQuery.value, currentRoute.type !== 'search' || Boolean(currentRoute.undo));
+    else showRecentSearches();
   });
+
+  function showRecentSearches() {
+    if (api && !libraryQuery.value.trim() &&
+        !(activeSection === 'search' && currentRoute.type === 'section')) loadSection('search');
+  }
 
   createPlaylistButton.addEventListener('click', function () { openPlaylistEditor(); });
   document.getElementById('playlist-editor-cancel').addEventListener('click', function () {
@@ -3961,24 +4034,8 @@
     pendingDeletePlaylist = null;
   });
   document.getElementById('playlist-delete-submit').addEventListener('click', confirmDeletePlaylist);
-  document.getElementById('playlist-picker-close').addEventListener('click', function () {
-    document.getElementById('playlist-picker').hidden = true;
-    pickerTrack = null;
-  });
-  document.getElementById('playlist-picker-confirm').addEventListener('click', function () {
-    var playlistId = document.getElementById('playlist-picker-select').value;
-    var pickerMessage = document.getElementById('playlist-picker-message');
-    if (!pickerTrack || !playlistId) return;
-    var confirm = document.getElementById('playlist-picker-confirm');
-    confirm.disabled = true;
-    api.updatePlaylist(playlistId, { songIdsToAdd: [pickerTrack.id] }).then(function () {
-      pickerMessage.textContent = 'Canción añadida a la playlist';
-    }).catch(function (error) {
-      pickerMessage.textContent = error.message;
-    }).then(function () {
-      confirm.disabled = false;
-    });
-  });
+  document.getElementById('playlist-picker-close').addEventListener('click', closePlaylistPicker);
+  document.getElementById('playlist-picker-confirm').addEventListener('click', addPickedSong);
   SonarisKVPlayer.setStateListener(function (state) {
     // Un invitado de Ritmo sigue la cola del anfitrión: esa no es la suya.
     if (api && !isRitmoGuest()) SonarisPlaybackStore.save(api.serverUrl, api.username, state);
@@ -4119,7 +4176,7 @@
         var overlay = document.getElementById(overlays[index]);
         if (!overlay.hidden) {
           overlay.hidden = true;
-          if (overlays[index] === 'playlist-picker') pickerTrack = null;
+          if (overlays[index] === 'playlist-picker') closePlaylistPicker();
           if (overlays[index] === 'playlist-editor') closePlaylistEditor();
           if (overlays[index] === 'playlist-delete-confirm') pendingDeletePlaylist = null;
           if (lastNonOverlayFocus && document.documentElement.contains(lastNonOverlayFocus) &&
