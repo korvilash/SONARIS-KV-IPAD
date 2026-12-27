@@ -746,3 +746,23 @@ button.sc-open.sc-open {
   #sonaris-connect { inset: auto 0 0; width: 100%; max-width: 100%; max-height: 87vh;
     padding-bottom: calc(20px + env(safe-area-inset-bottom)); border-radius: 24px 24px 0 0; }
 }
+#sonaris-connect .sc-track, #sonaris-connect .sc-transport, #sonaris-connect .sc-level {
+  display: flex; align-items: center; gap: 12px; margin: 14px 0;
+}
+#sonaris-connect .sc-track img { width: 72px; height: 72px; border-radius: 12px; object-fit: cover; }
+#sonaris-connect .sc-track strong { font-size: 19px; line-height: 1.15; overflow-wrap: anywhere; }
+#sonaris-connect .sc-track div { min-width: 0; }
+#sonaris-connect .sc-transport { justify-content: space-evenly; gap: 2px; }
+#sonaris-connect .sc-key { display: grid; place-items: center; width: 44px; height: 44px; flex: none;
+  border: none; border-radius: 50%; background: transparent; padding: 0; margin: 0; position: relative; }
+#sonaris-connect .sc-key svg { color: inherit; width: 23px; height: 23px; }
+#sonaris-connect .sc-key:is(.sc-play,.sc-pause) { background: #ffb67b; color: #221409; width: 58px; height: 58px; }
+#sonaris-connect .sc-key:is(.sc-play,.sc-pause,.sc-next,.sc-previous) svg { fill: currentColor; }
+#sonaris-connect .sc-key[aria-pressed="true"] { color: #ffb67b; background: #ffb67b17; }
+#sonaris-connect .sc-key[aria-pressed="true"]::after { content: ''; position: absolute; bottom: 1px; border-radius: 50%; width: 4px; height: 4px; background: currentColor; }
+#sonaris-connect .sc-repeat b { position: absolute; font-size: 10px; }
+#sonaris-connect .sc-level { background: #ffffff09; border-radius: 16px; padding: 4px 12px 4px 3px; gap: 6px; }
+#sonaris-connect .sc-level span, #sonaris-connect output { font-variant-numeric: tabular-nums; text-align: right; }
+#sonaris-connect .sc-level span { min-width: 44px; font-size: 14px; }
+#sonaris-connect input[type=range] { min-width: 0; height: 28px; margin: 0; cursor: pointer; }
+#sonaris-connect .sc-now, #sonaris-connect button { overflow-wrap: anywhere; }

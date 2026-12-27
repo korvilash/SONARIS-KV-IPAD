@@ -1834,3 +1834,23 @@ test('Connect vuelve a intentar un scrobble rechazado por el origen', async () =
   b.tick(151);
   assert.equal(b.scrobbles.filter(s => s.submission).length, 1);
 });
+
+test('Connect envía la selección sin sonar en el mando ni reenviar la orden recibida', () => {
+  const f = createPlayer();
+  const tracks = [{id:'a', title:'A', duration:120}, {id:'b', title:'B', duration:120}];
+  const orders = [];
+  f.player.setConnectRoute((songs, index, random) => {
+    orders.push([songs[index].id, random]);
+    return true;
+  });
+  f.player.playQueue(tracks, f.api, 1);
+  f.player.play(tracks[0], f.api);
+  f.player.playShuffledQueue(tracks, f.api, 0);
+  assert.deepEqual(orders, [['b', undefined], ['a', false], ['a', true]]);
+  assert.equal(f.streamRequests.length, 0);
+  assert.equal(f.scrobbles.length, 0);
+  assert.equal(f.listenSubmissions.length, 0);
+  f.player.playHere(tracks, f.api, 1, false);
+  assert.equal(f.player.getCurrentTrack().id, 'b');
+  assert.equal(orders.length, 3);
+});
