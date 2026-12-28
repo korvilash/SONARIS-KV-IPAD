@@ -114,6 +114,85 @@
     };
   }
 
-  root.SonarisPlaylistsView = { create: create, fold: fold };
+  function duration(seconds) {
+    var minutes = Math.max(0, Math.floor(Number(seconds) / 60) || 0);
+    if (!minutes && seconds > 0) return 'Menos de 1 min';
+    if (minutes < 60) return minutes + ' min';
+    var hours = Math.floor(minutes / 60);
+    return hours + (hours === 1 ? ' hora' : ' horas') + (minutes % 60 ? ' y ' + minutes % 60 + ' min' : '');
+  }
+
+  // La API Subsonic entrega las carátulas. Para cambiarlas Navidrome usa su API web.
+  function uploadCover(client, playlist, file, password) {
+    if (!playlist.owner || playlist.owner.toLowerCase() !== client.username.toLowerCase() || !playlist.id) {
+      return Promise.reject(new Error('Solo el propietario puede cambiar la portada.'));
+    }
+    if (new URL(client.serverUrl).protocol !== 'https:') {
+      return Promise.reject(new Error('Conecta a Navidrome por HTTPS para cambiar la portada.'));
+    }
+    if (!file || file.size > 20 * 1024 * 1024 || !/^image\/(jpeg|png|webp)$/i.test(file.type)) {
+      return Promise.reject(new Error('Elige una imagen JPG, PNG o WebP de hasta 20 MB.'));
+    }
+    var controller = new AbortController();
+    var timer = setTimeout(function () { controller.abort(); }, 30000);
+    function post(path, headers, body) {
+      return client.fetch(client.serverUrl + path, {
+        method: 'POST', credentials: 'omit', redirect: 'error', signal: controller.signal,
+        headers: headers, body: body
+      }).then(function (response) {
+        if (response.status === 403) throw new Error('Navidrome no permite subir portadas con esta cuenta.');
+        if (response.status === 401) throw new Error('Navidrome no ha autorizado el cambio de portada.');
+        if (response.status === 413) throw new Error('La portada supera el tamaño permitido por el servidor.');
+        if (!response.ok) throw new Error('Comprueba que Navidrome admita subir portadas (HTTP ' + response.status + ').');
+        return response;
+      }, function () { throw new Error('No se pudo conectar con Navidrome para subir la portada. Comprueba la red y los permisos de acceso.'); });
+    }
+    if (!client.password && !password) {
+      clearTimeout(timer);
+      return Promise.reject(new Error('Introduce tu contraseña de Navidrome para subir la portada.'));
+    }
+    return post('/auth/login', { 'Content-Type': 'application/json' },
+      JSON.stringify({ username: client.username, password: client.password || password }))
+      .then(function (response) { return response.json(); })
+      .then(function (session) {
+        if (!session.token) throw new Error('No se pudo iniciar la sesión de Navidrome.');
+        var form = new FormData();
+        form.append('image', file, 'portada.' + file.type.split('/')[1]);
+        return post('/api/playlist/' + encodeURIComponent(playlist.id) + '/image',
+          { 'X-ND-Authorization': 'Bearer ' + session.token }, form);
+      }).then(function (response) {
+        return response.json().then(function (result) {
+          if (result.status !== 'ok') throw new Error('Navidrome no ha confirmado el cambio de portada.');
+          if (playlist.coverArt && client.coverUrl) client.coverUrl(playlist.coverArt, 300, true);
+        });
+      }).then(function () { clearTimeout(timer); }, function (error) { clearTimeout(timer); throw error; });
+  }
+
+  function prepareCover(file) {
+    if (!file || file.size > 20 * 1024 * 1024 || !/^image\/(jpeg|png|webp|heic|heif|avif)$/i.test(file.type)) {
+      return Promise.reject(new Error('Elige una foto de hasta 20 MB en un formato compatible.'));
+    }
+    return new Promise(function (resolve, reject) {
+      var image = new Image();
+      var url = URL.createObjectURL(file);
+      function fail() { reject(new Error('No se pudo leer la imagen. Prueba con otra foto.')); }
+      image.onerror = function () { URL.revokeObjectURL(url); fail(); };
+      image.onload = function () {
+        URL.revokeObjectURL(url);
+        try {
+          var canvas = document.createElement('canvas');
+          var edge = Math.min(image.naturalWidth, image.naturalHeight);
+          canvas.width = canvas.height = Math.min(1200, edge);
+          var ctx = canvas.getContext('2d');
+          ctx.drawImage(image, (image.naturalWidth - edge) / 2, (image.naturalHeight - edge) / 2,
+            edge, edge, 0, 0, canvas.width, canvas.height);
+          canvas.toBlob(function (blob) { if (blob) resolve(blob); else fail(); }, 'image/jpeg', 0.9);
+        } catch (error) { fail(); }
+      };
+      image.src = url;
+    });
+  }
+
+  root.SonarisPlaylistsView = { create: create, fold: fold, duration: duration, prepareCover: prepareCover, uploadCover: uploadCover };
   if (typeof module !== 'undefined' && module.exports) module.exports = root.SonarisPlaylistsView;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
