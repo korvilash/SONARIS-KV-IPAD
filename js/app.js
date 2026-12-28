@@ -2388,63 +2388,7 @@
       return;
     }
 
-    var profileHero = document.createElement('header');
-    profileHero.className = 'social-profile-hero';
-    var profileIdentity = document.createElement('div');
-    profileIdentity.className = 'social-profile-identity';
-    profileIdentity.appendChild(avatar(api && api.username, snapshot.profile && snapshot.profile.nickname, true));
     var friends = snapshot.users.filter(function (user) { return user.isFriend; });
-    var incomingCount = snapshot.users.filter(function (user) { return user.incomingRequest; }).length;
-    var outgoingCount = snapshot.users.filter(function (user) { return user.requested; }).length;
-    var metrics = document.createElement('div');
-    metrics.className = 'social-profile-metrics';
-    [
-      { value: friends.length, label: 'Amigos' },
-      { value: incomingCount, label: 'Recibidas' },
-      { value: outgoingCount, label: 'Enviadas' }
-    ].forEach(function (metric) {
-      var item = document.createElement('div');
-      item.className = 'social-profile-metric';
-      item.appendChild(text('strong', '', String(metric.value)));
-      item.appendChild(text('span', '', metric.label));
-      metrics.appendChild(item);
-    });
-    var profileCopy = document.createElement('div');
-    profileCopy.className = 'social-profile-copy';
-    profileCopy.appendChild(text('p', 'ritmo-eyebrow', 'PERFIL SONARIS-KV'));
-    profileCopy.appendChild(text('h2', '', snapshot.profile ? snapshot.profile.nickname : 'Perfil social'));
-    profileCopy.appendChild(text('p', 'social-copy',
-      'Tu nick es único: nadie más puede usarlo.'));
-    profileIdentity.appendChild(profileCopy);
-    profileHero.appendChild(profileIdentity);
-    profileHero.appendChild(metrics);
-    if (snapshot.profile) {
-      var nicknameForm = document.createElement('form');
-      nicknameForm.className = 'social-search social-nickname-form';
-      var nicknameInput = document.createElement('input');
-      nicknameInput.type = 'text';
-      nicknameInput.maxLength = 24;
-      nicknameInput.minLength = 2;
-      nicknameInput.value = snapshot.profile.nickname;
-      nicknameInput.setAttribute('aria-label', 'Cambiar nick');
-      nicknameInput.setAttribute('data-social-focus', 'nickname-edit');
-      var nicknameButton = document.createElement('button');
-      nicknameButton.type = 'submit';
-      nicknameButton.className = 'social-action';
-      nicknameButton.textContent = 'Cambiar nick';
-      nicknameForm.appendChild(nicknameInput);
-      nicknameForm.appendChild(nicknameButton);
-      nicknameForm.addEventListener('submit', function (event) {
-        event.preventDefault();
-        runAction(nicknameButton, function () {
-          return social.updateNickname(nicknameInput.value);
-        }, 'Nick actualizado');
-      });
-      profileHero.appendChild(nicknameForm);
-    }
-    profileHero.appendChild(text('p', 'social-warning',
-      'Tu nick lo ven los usuarios de este servidor; la canción que escuchas, solo tus amigos.'));
-    panel.appendChild(profileHero);
 
     var friendsSection = document.createElement('section');
     friendsSection.className = 'social-section social-friends-section';

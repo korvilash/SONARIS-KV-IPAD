@@ -40,6 +40,8 @@
     var people = {};
     var blocks = [];
     var tab = '';
+    var syncIdentity = null;
+    var directoryFilter = '';
     var access = '';
     var tabButtons = {};
     var inbox;
@@ -108,10 +110,11 @@
       heading.textContent = name === 'Inicio' ? 'Tu círculo' : name === 'Blend' ? 'Mezclas con amigos' : name;
       hint.textContent = guide[name] || '';
       hint.hidden = !hint.textContent;
-      panel.classList.remove('music-manage', 'music-own');
+      panel.classList.remove('music-manage');
+      syncIdentity = null;
+      directoryFilter = '';
       box.setAttribute('data-view', name);
       body.textContent = '';
-      box.classList.remove('editing-picks');
       if (name !== 'Inicio') liveRows = [];
       if (name !== 'Inicio' && document.body.contains(box) && box.getBoundingClientRect().top < 0) {
         box.scrollIntoView({ block: 'start' });
@@ -121,7 +124,6 @@
         tabButtons[key].setAttribute('aria-pressed', String(key === name));
       });
 
-      panel.classList.toggle('music-own', name === 'Mi perfil');
       return route;
     }
     function page(name, op, payload, draw) {
@@ -133,7 +135,7 @@
         draw(data);
       }).catch(function (error) {
         if (id !== route || !valid()) return;
-        panel.classList.add('music-manage', 'music-own');
+        panel.classList.add('music-manage');
         fail(error);
       });
     }
@@ -437,8 +439,6 @@
     }
     function editPicks(kind, items) {
       var pageId = go('Mi perfil');
-      box.classList.add('editing-picks');
-      panel.classList.remove('music-own');
       var chosen = items.slice();
       var label = categories[kind];
       heading.textContent = 'Top 5 · ' + label[0];
@@ -589,6 +589,78 @@
       if (empty) node(gallery, 'p', name + ' todavía no ha elegido sus favoritos.');
     }
 
+    function profileControls(head, title) {
+      var metrics = node(head, 'div', '', 'profile-links');
+      var counters = ['Amigos', 'Recibidas', 'Enviadas'].map(function (label, i) {
+        var link = button(metrics, '', function () {
+          directory(i === 0, i === 1 ? 'incoming' : i === 2 ? 'sent' : '');
+        });
+        var value = node(link, 'strong');
+        node(link, 'span', label);
+        return function (count) {
+          value.textContent = String(count);
+          link.setAttribute('aria-label', (i ? 'Solicitudes ' + label.toLowerCase() : label) + ' · ' + count);
+        };
+      });
+      syncIdentity = function () {
+        title.textContent = current.profile.nickname;
+        counters[0](friends().length);
+        counters[1](current.users.filter(function (u) { return u.incomingRequest; }).length);
+        counters[2](current.users.filter(function (u) { return u.requested; }).length);
+      };
+      syncIdentity();
+      var change = button(head, 'Cambiar apodo', function () {
+        change.hidden = true;
+        var editor = node(head, 'form', '', 'profile-rename');
+        var label = node(editor, 'label', 'Tu apodo en Sonaris');
+        var input = field(label, 'Nuevo apodo', current.profile.nickname, 24);
+        input.minLength = 2;
+        input.required = true;
+        node(editor, 'small', 'Elige un apodo único de 2 a 24 caracteres. Lo verán los usuarios de tu servidor.');
+        var error = node(editor, 'p');
+        error.setAttribute('role', 'alert');
+        var save = node(editor, 'button', 'Guardar apodo', 'music-main');
+        save.type = 'submit';
+        function close() {
+          editor.remove();
+          change.hidden = false;
+          change.focus();
+        }
+        var cancel = button(editor, 'Cancelar', close);
+        editor.onkeydown = function (event) {
+          if (event.key === 'Escape' && !save.disabled) {
+            event.preventDefault();
+            event.stopPropagation();
+            close();
+          }
+        };
+        editor.onsubmit = function (event) {
+          event.preventDefault();
+          if (!valid() || save.disabled) return;
+          var name = input.value.trim().replace(/\s+/g, ' ');
+          if (name.length < 2) {
+            error.textContent = 'Escribe al menos dos caracteres.';
+            return;
+          }
+          if (name === current.profile.nickname) return close();
+          save.disabled = cancel.disabled = input.disabled = true;
+          error.textContent = '';
+          env.friendship.updateNickname(name).then(function (snapshot) {
+            if (!valid() || !box.contains(editor)) return;
+            title.textContent = snapshot.profile.nickname;
+            close();
+            note.textContent = 'Apodo actualizado.';
+          }).catch(function (reason) {
+            save.disabled = cancel.disabled = input.disabled = false;
+            error.textContent = reason.message || 'No se pudo guardar el apodo.';
+            input.focus();
+          });
+        };
+        input.focus();
+        input.select();
+      });
+    }
+
     function profile(name, isPublic) {
       var own = name === me;
       return page(own ? 'Mi perfil' : 'Amigos', isPublic ? 'card' : 'profile', { target: name }, function (d) {
@@ -602,20 +674,22 @@
         avatar(identity, d.avatar, true);
         var intro = node(identity, 'div');
         node(intro, 'small', own ? 'MI PERFIL' : 'PERFIL MUSICAL', 'pick-eyebrow');
-        node(intro, 'h3', nickname);
+        var displayName = node(intro, 'h3', nickname);
         if (d.bio) node(intro, 'p', d.bio);
         if (d.since) node(intro, 'small', 'En Sonaris desde ' + d.since);
         (d.pins || []).forEach(function (badge) {
           if ((d.badges || []).indexOf(badge) >= 0) node(intro, 'small', '★ ' + badge);
         });
         if (d.song) songRow(head, d.song, 'Canción destacada');
-        if (own) button(head, 'Editar perfil', function () {
-          go('Mi perfil');
-          var form = card('Editar perfil', 'banner-' + (d.banner || 0));
-          edit(form, d);
-          button(form, 'Cancelar', function () { return profile(me); });
-        }, true);
-        else {
+        if (own) {
+          profileControls(head, displayName);
+          button(head, 'Editar perfil', function () {
+            go('Mi perfil');
+            var form = card('Editar perfil', 'banner-' + (d.banner || 0));
+            edit(form, d);
+            button(form, 'Cancelar', function () { return profile(me); });
+          }, true);
+        } else {
           if (!isPublic) button(head, 'Enviar música', function () { compose(name); });
           if (!isPublic) confirmAction(head, 'Eliminar amistad', 'Dejaréis de ver vuestra actividad. Se eliminarán los mensajes entre ambos y dejaréis de compartir mezclas.', function () {
             return env.friendship.removeFriend(name);
@@ -671,13 +745,19 @@
         cancel.focus();
       });
     }
-    function directory(known) {
+    function directory(known, filter) {
       go('Amigos');
+      directoryFilter = filter || '';
       if (!known) {
         heading.textContent = 'Buscar amigos';
         hint.textContent = 'Solo aparecen perfiles de tu servidor. Al aceptar una solicitud, ambos compartís actividad, estadísticas y favoritos.';
       }
-      var list = card(known ? 'Mis amigos' : 'Descubrir personas');
+      if (filter) {
+        heading.textContent = filter === 'incoming' ? 'Solicitudes recibidas' : 'Solicitudes enviadas';
+        hint.textContent = filter === 'incoming' ? 'Decide a quién añadir a tus amigos.' : 'Aquí puedes consultar o cancelar tus solicitudes.';
+      }
+      var list = card(filter ? '' : known ? 'Mis amigos' : 'Descubrir personas');
+      if (filter) button(list, 'Volver a mi perfil', function () { return profile(me); });
       if (known) button(list, 'Buscar amigos y solicitudes', discover, true);
       else button(list, 'Volver a mis amigos', function () { directory(true); });
       var search = field(list, 'Buscar por apodo', '', 24);
@@ -691,12 +771,13 @@
         });
         empty.hidden = count > 0;
         empty.textContent = search.value.trim() ? 'Nadie coincide con ese apodo.' :
-          known ? 'Aún no tienes amigos. Pulsa «Buscar amigos y solicitudes» para empezar.' : 'No hay más perfiles disponibles en tu servidor.';
+          filter ? 'No hay solicitudes en esta lista.' : known ? 'Aún no tienes amigos. Pulsa «Buscar amigos y solicitudes» para empezar.' : 'No hay más perfiles disponibles en tu servidor.';
       };
       current.users.slice().sort(function (a, b) {
         return Number(!!b.incomingRequest) - Number(!!a.incomingRequest) || Number(!!b.online) - Number(!!a.online) || a.nickname.localeCompare(b.nickname);
       }).forEach(function (u) {
         var n = u.username.toLowerCase();
+        if ((filter === 'incoming' && !u.incomingRequest) || (filter === 'sent' && !u.requested)) return;
         if (u.isFriend !== known || blocks.indexOf(n) >= 0) return;
         var line = row(list, u.nickname, known ? (u.online ? 'En línea' : 'Sin conexión') : '', user(n).avatar || animals[0]);
         entries.push({ nick: u.nickname.toLowerCase(), line: line });
@@ -720,7 +801,7 @@
         button(line, 'Ver perfil', function () { return profile(n, !known); });
       });
       search.oninput();
-      if (!known) blocks.forEach(function (n) {
+      if (!known && !filter) blocks.forEach(function (n) {
         button(list, 'Desbloquear ' + n, function () { return call('unblock', { target: n }).then(env.refresh).then(home); });
       });
     }
@@ -856,10 +937,11 @@
       panel = parent;
       panel.classList.add('music-ready');
 
-      panel.classList.toggle('music-own', tab === 'Mi perfil' && !box.classList.contains('editing-picks'));
       var pending = current.users.filter(function (u) { return u.incomingRequest; }).length;
       tabButtons.Amigos.textContent = 'Amigos' + (pending ? ' · ' + pending : '');
+      if (syncIdentity) syncIdentity();
       var signature = accessKey();
+      if (tab === 'Mi perfil') access = signature;
       if (tab === 'Inicio') snapshot.users.forEach(function (u) {
         liveRows.forEach(function (updateRow) { updateRow(u); });
       });
@@ -868,7 +950,7 @@
       liveKey = nextLive;
       if (access !== signature && tab === 'Amigos') {
         access = signature;
-        directory(heading.textContent !== 'Buscar amigos');
+        directory(!directoryFilter && heading.textContent !== 'Buscar amigos', directoryFilter);
         return;
       }
       if (access !== signature || (tab === 'Inicio' && changed) || (tab === 'Inicio' && Date.now() - lastHome > 60000 && !box.contains(document.activeElement))) {

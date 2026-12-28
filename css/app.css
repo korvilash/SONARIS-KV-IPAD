@@ -846,8 +846,8 @@ button.sc-open.sc-open {
 }
 
 /* Social musical */
-.music-ready > .social-profile-hero, .music-ready > .social-section { display: none; }
-.music-ready.music-manage > .social-section, .music-ready.music-own > .social-profile-hero { display: grid; }
+.music-ready > .social-section { display: none; }
+.music-ready.music-manage > .social-section { display: grid; }
 .music-social { grid-column: 1 / -1; grid-row: 1; width: 100%; min-width: 0; color: #f5faf7; }
 .music-nav, .music-row { display: flex; flex-wrap: wrap; align-items: center; gap: .55rem; }
 .music-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; align-items: start; }
@@ -950,3 +950,13 @@ button.sc-open.sc-open {
   .music-social .pick-actions { margin-left: auto; }
 }
 @media (orientation: portrait) { .music-ipad .pick-grid { gap: .8em; } }
+
+.profile-links { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: .6em; max-width: 36em; margin: 1.2em 0; }
+.music-social .profile-links button { display: flex; flex-direction: column; align-items: center; gap: .3em; padding: .8em .15em; margin: 0; background: #10152061; border: 1px solid #ffffff24; border-radius: 16px; }
+.profile-links strong { font-size: 1.55em; line-height: 1; color: #b6f9d1; font-variant-numeric: tabular-nums; }
+.profile-links span { font-size: .88em; }
+.profile-rename { margin: 1em 0; padding: 1em; max-width: 34em; background: #10151b99; border-radius: 16px; }
+.profile-rename label { display: block; font-weight: 650; }
+.profile-rename [role=alert] { color: #ffcebd; }
+.profile-rename [role=alert]:empty { margin: .6em 0; }
+.music-ipad .profile-links { max-width: 100%; }
