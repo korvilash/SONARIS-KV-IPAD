@@ -113,9 +113,36 @@
       progress.style.width = (device.duration ? Math.min(100, device.position * 100 / device.duration) : 0) + '%';
     }
 
+    // La sesión del sistema refleja al destino. No inicia audio ni registra escuchas.
+    function systemControls(device) {
+      // Una sesión multimedia no disponible no debe cortar los latidos de Connect.
+      try { syncSystemControls(device); } catch (_) { /* El panel sigue disponible. */ }
+    }
+
+    function syncSystemControls(device) {
+      var media = root.SonarisMediaSession;
+      if (!media || !media.mirror) return;
+      if (!device || !device.event || !device.online || move || locked() || !valid() ||
+          getApi() !== api || player.getPlaybackState().isPlaying) {
+        media.mirror(null);
+        return;
+      }
+      var artwork = device.cover && api.coverUrl ? api.coverUrl(device.cover, 256) : '';
+      media.mirror(device, name(device), artwork, function (action, value) {
+        var current = find(remote);
+        if (!current || current.id !== device.id || current.event !== device.event ||
+            !current.online || move || locked() || !valid() || getApi() !== api ||
+            player.getPlaybackState().isPlaying) return;
+        if (['play', 'pause', 'next', 'previous', 'seek'].indexOf(action) < 0) return;
+        var to = action === 'seek' ? Math.max(0, Math.min(current.duration, Number(value) || 0)) : 0;
+        send({ action: action, expected: current.event, target: current.id, to: to });
+      });
+    }
+
     function badge() {
       var device = find(remote);
       remoteBar(device);
+      systemControls(device);
       buttons.forEach(function (button) {
         button.classList.toggle('sc-active', Boolean(device || move));
         button.querySelector('span').textContent = device ? device.platform : move ? 'Transferir' : 'Connect';
@@ -653,6 +680,7 @@
       if (api !== getApi() || !valid()) reset();
       if (busy) return;
       if (!api || !listen.isConfigured()) {
+        systemControls(null);
         message.textContent = 'Conecta tu cuenta de Sonaris Listen para usar Connect.';
         schedule(4000);
         return;

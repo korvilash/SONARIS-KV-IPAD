@@ -5,6 +5,9 @@
   var session = root.navigator && root.navigator.mediaSession;
   var handlers = null;
   var lastPosition = 0;
+  var mirrorKey = '';
+  var localTrack, localArtwork, localPlaying, localPosition;
+  var remoteHandlers = null;
 
   // iOS 16.4+: declara que la página es un reproductor (suena con el interruptor
   // de silencio y no se mezcla como un efecto de sonido).
@@ -34,12 +37,13 @@
 
   // iOS vuelve a sus botones de ±10 s si no se registran de nuevo al empezar a sonar.
   function apply() {
-    if (!session || !handlers) return;
-    set('play', handlers.play);
-    set('pause', handlers.pause);
-    set('previoustrack', handlers.previous);
-    set('nexttrack', handlers.next);
-    set('seekto', function (details) { handlers.seek(details.seekTime); });
+    var actions = remoteHandlers || handlers;
+    if (!session || !actions) return;
+    set('play', actions.play);
+    set('pause', actions.pause);
+    set('previoustrack', actions.previous);
+    set('nexttrack', actions.next);
+    set('seekto', function (details) { actions.seek(details.seekTime); });
     set('seekbackward', null);
     set('seekforward', null);
   }
@@ -50,6 +54,13 @@
   }
 
   function setTrack(track, artwork) {
+    localTrack = track;
+    localArtwork = artwork;
+    localPosition = null;
+    if (!remoteHandlers) publishTrack(track, artwork);
+  }
+
+  function publishTrack(track, artwork) {
     if (!session || !root.MediaMetadata) return;
     lastPosition = 0;
     if (!track) {
@@ -68,10 +79,17 @@
   }
 
   function setPlaying(playing) {
-    if (session) session.playbackState = playing ? 'playing' : 'paused';
+    localPlaying = playing;
+    if (playing && remoteHandlers) mirror(null);
+    if (!remoteHandlers && session) session.playbackState = playing ? 'playing' : 'paused';
   }
 
   function setPosition(position, duration, force) {
+    localPosition = [position, duration];
+    if (!remoteHandlers) publishPosition(position, duration, force);
+  }
+
+  function publishPosition(position, duration, force) {
     if (!session || typeof session.setPositionState !== 'function') return;
     var now = Date.now();
     if (!force && now - lastPosition < 4000) return;
@@ -83,7 +101,42 @@
     } catch (error) { /* Valores que Safari rechaza. */ }
   }
 
+  // WebKit decide si muestra la sesión mientras la PWA está en segundo plano.
+  function mirror(device, destination, artwork, send) {
+    if (!session) return;
+    if (!device) {
+      if (!remoteHandlers) return;
+      remoteHandlers = null;
+      mirrorKey = '';
+      apply();
+      publishTrack(localTrack, localArtwork);
+      if (localTrack) setPlaying(Boolean(localPlaying));
+      if (localPosition) publishPosition(localPosition[0], localPosition[1], true);
+      else if (session.setPositionState) {
+        try { session.setPositionState(); } catch (_) { /* WebKit antiguo. */ }
+      }
+      return;
+    }
+    var key = JSON.stringify([device.id, device.event, device.title, device.artist, device.cover, destination]);
+    var changed = key !== mirrorKey;
+    if (changed) {
+      mirrorKey = key;
+      remoteHandlers = {};
+      ['play', 'pause', 'previous', 'next', 'seek'].forEach(function (action) {
+        remoteHandlers[action] = function (value) { send(action, value); };
+      });
+      apply();
+      publishTrack({ title: device.title, artist: device.artist, album: 'Sonaris Connect · ' + destination },
+        artwork ? [{ src: artwork, size: 256 }] : []);
+    }
+    var state = device.playing ? 'playing' : 'paused';
+    var force = changed || session.playbackState !== state;
+    if (force) session.playbackState = state;
+    publishPosition(device.position, device.duration, force || !device.playing);
+  }
+
   root.SonarisMediaSession = {
+    mirror: mirror,
     prepare: prepare,
     setHandlers: setHandlers,
     apply: apply,

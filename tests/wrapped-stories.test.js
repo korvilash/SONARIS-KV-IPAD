@@ -335,3 +335,16 @@ test('shared artist collection keeps five legible ranks on opaque badges without
   Card.paintStory({ getContext: () => context }, { year: 2027, cards }, [], null, null);
   assert.deepEqual(ranks, cards.map(({ rank }) => ['#' + rank, rank === 1 ? '#ffd666' : '#fff', '#141124']));
 });
+
+test('Las portadas decorativas excluyen los rankings y no repiten identificadores', () => {
+  const data = { top_tracks: [{album:'Nitrous Deluxe'}], top_albums:[{name:'Otros'}], first_listen:{album:'Primera'} };
+  const make = (name, coverArt) => ({name, coverArt});
+  const candidates = [make(' Nitrous ', '1'), make('OTROS','2'), make('Primera','3'), make('A','4'),
+    make('B','4'), make('C', '5'), make('D','')];
+  const before = JSON.stringify([data,candidates]);
+  assert.deepEqual(Stories.decorativeCovers(data,candidates).map(x=>x.coverArt).sort(), ['4','5']);
+  assert.deepEqual(Stories.decorativeCovers(data,[]), []);
+  assert.equal(JSON.stringify([data,candidates]), before);
+  const large = Array.from({length:96}, (_,i)=>make('álbum '+i, String(i)));
+  assert.equal(new Set(Stories.decorativeCovers(data,large).map(x=>x.coverArt)).size,96);
+});

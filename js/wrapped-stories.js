@@ -245,6 +245,34 @@
     });
   }
 
+  // Una baraja por apertura. Nunca ordenar ni modificar las listas del perfil.
+  function decorativeCovers(data, candidates) {
+    var excluded = Object.create(null);
+    var seen = Object.create(null);
+    function key(name) {
+      return String(name || '').toLowerCase().trim().replace(/\s+/g, ' ')
+        .replace(/\s*[-–(\[]*\s*deluxe(?: edition| version)?[)\]]?$/, '').trim();
+    }
+    (data.top_tracks || []).concat([data.first_listen]).forEach(function (song) {
+      if (song) excluded[key(song.album)] = true;
+    });
+    (data.top_albums || []).forEach(function (album) { excluded[key(album.name)] = true; });
+    var deck = candidates.filter(function (album) {
+      var name = key(album.name);
+      var id = album.coverArt;
+      if (!id || !name || excluded[name] || seen[id]) return false;
+      seen[id] = true;
+      return true;
+    });
+    for (var i = deck.length - 1; i > 0; i -= 1) {
+      var j = Math.floor(Math.random() * (i + 1));
+      var swap = deck[i];
+      deck[i] = deck[j];
+      deck[j] = swap;
+    }
+    return deck;
+  }
+
   // options: { data, userName, extraSongs(), albumSong(album), artistSong(artist, skip), coverUrl(kind, item),
   //   covers(), logoUrl, streamUrl(id), startUrl(id, fraction), createAudio(), pausePlayer(), sleepDeadline(), playlistApi, playlistCurrent(), moreTracks(offset), onClose() }
   function open(options) {
@@ -261,7 +289,6 @@
     var closed = false;
     var panel = false;
     var timers = [];
-    var pool = [];
     var urls = {};
     var opener = document.activeElement;
     var shell = document.getElementById('app-shell');
@@ -484,26 +511,37 @@
       });
     }
 
+    // Reservar las mismas posiciones al volver atrás, incluso si la red tarda.
+    var pool = options.covers ? options.covers(true).then(function (albums) {
+      return decorativeCovers(data, albums);
+    }).catch(function () { return []; }) : Promise.resolve([]);
+
     function poolImage(position) {
-      var image = node('span', 'wx-art');
-      if (pool.length) {
-        var picture = add(image, 'img', '');
-        picture.alt = '';
-        picture.src = pool[position % pool.length];
-      }
-      return image;
+      var holder = node('span', 'wx-art');
+      add(holder, 'i', '', '♪');
+      holder.wrappedCover = pool.then(function (deck) {
+        if (closed || !deck[position]) return null;
+        return deck[position].url();
+      }).catch(function () { return null; });
+      holder.wrappedCover.then(function (url) {
+        if (!url || closed) return;
+        var image = add(holder, 'img', '');
+        image.alt = '';
+        image.draggable = false;
+        image.onerror = function () { image.remove(); };
+        image.src = url;
+      });
+      return holder;
     }
 
-    // Portadas de relleno para las búsquedas: las del año y algunas de la biblioteca.
-    (data.top_tracks || []).slice(0, 20).forEach(function (song) {
-      urlOf('tracks', song).then(function (url) {
-        if (url && pool.indexOf(url) < 0) pool.push(url);
-      });
-    });
-    if (options.covers) {
-      options.covers().then(function (images) {
-        images.forEach(function (image) { if (image.src) pool.push(image.src); });
-      }).catch(function () { /* Bastan las del año. */ });
+    function decorativeGallery(page, first, count, style) {
+      var group = add(page, 'div', 'wx-gallery ' + style);
+      group.setAttribute('aria-hidden', 'true');
+      for (var i = 0; i < count; i += 1) {
+        var tile = poolImage(first + i);
+        tile.style.animationDelay = (i * 0.045) + 's';
+        group.appendChild(tile);
+      }
     }
 
     // ---------- Piezas ----------
@@ -653,7 +691,7 @@
         var strip = add(add(album, 'div', 'wx-lane is-' + lane), 'div', 'wx-strip');
         for (var card = 0; card < 12; card += 1) {
           var center = lane === 1 && card === 6;
-          var sticker = center ? picture('tracks', slide.song) : poolImage(lane * 4 + card % 6);
+          var sticker = poolImage(18 + cards.length);
           if (center) selected = sticker;
           strip.appendChild(sticker);
           cards.push(sticker);
@@ -1443,8 +1481,7 @@
       },
       intro: function (page) {
         text(page, 'wx-kicker', 'Sonaris presenta', 0);
-        var covers = data.top_tracks || [];
-        gallery(page, 'tracks', covers.length >= 6 ? covers.slice(3, 6) : covers.slice(0, 3), 'is-sleeves');
+        decorativeGallery(page, 0, 3, 'is-sleeves');
         var hello = add(page, 'h2', 'wx-hello');
         add(hello, 'span', '', 'Hola,');
         var name = add(hello, 'b', '');
@@ -1572,11 +1609,7 @@
         text(page, 'wx-kicker', 'Por tus oídos han pasado', 0);
         countUp(giant(page, slide.tracks), slide.tracks, 2800);
         text(page, 'wx-title is-medium', plural(slide.tracks, 'canción distinta', 'canciones distintas'), 2);
-        var selection = (data.top_tracks || []).slice(0, 15);
-        // Mezclar las columnas visualmente sin cambiar el orden del ranking.
-        var wall = selection.filter(function (_, i) { return i % 2; }).concat(
-          selection.filter(function (_, i) { return !(i % 2); }));
-        gallery(page, 'tracks', wall, 'is-wall');
+        decorativeGallery(page, 3, 15, 'is-wall');
         share({ kicker: 'Por mis oídos han pasado', hero: number(slide.tracks),
           title: plural(slide.tracks, 'canción distinta', 'canciones distintas'),
           pill: number(slide.plays) + plural(slide.plays, ' reproducción', ' reproducciones') });
@@ -1743,7 +1776,7 @@
     return { close: close };
   }
 
-  root.SonarisWrappedStories = { open: open, savePlaylist: savePlaylist, buildSlides: buildSlides, soundtrack: soundtrack, reason: reason,
+  root.SonarisWrappedStories = { decorativeCovers: decorativeCovers, open: open, savePlaylist: savePlaylist, buildSlides: buildSlides, soundtrack: soundtrack, reason: reason,
     states: CHEST_STATES };
   if (typeof module !== 'undefined' && module.exports) module.exports = root.SonarisWrappedStories;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
