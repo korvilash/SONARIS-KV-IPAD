@@ -2,7 +2,7 @@
 (function (root) {
   'use strict';
   var animals = ['explorador', 'noctambulo', 'albumero', 'bucle', 'fiel', 'estreno',
-    'incansable', 'coleccionista', 'eclectico', 'equilibrio'];
+    'incansable', 'coleccionista', 'eclectico', 'equilibrio', 'superfan', 'madrugador', 'finde', 'nostalgico', 'estrenos'];
   var labels = { minutes: 'Minutos', artists: 'Artistas', songs: 'Canciones', albums: 'Álbumes', streak: 'Racha' };
 
   function node(parent, tag, value, style) {
@@ -17,7 +17,21 @@
     var api = env.api;
     var me = api.username.toLowerCase();
     var box = node(panel, 'section', '', 'music-social music-' + env.device);
-    var nav = node(box, 'div', '', 'music-nav');
+    var hero = node(box, 'header', '', 'music-heading');
+    var headline = node(hero, 'div');
+    node(headline, 'small', 'SONARIS  /  SOCIAL');
+    var heading = node(headline, 'h2', 'Inicio');
+    var presence = node(hero, 'span');
+    var nav = node(box, 'nav', '', 'music-nav');
+    nav.setAttribute('aria-label', 'Secciones de Social');
+    var hint = node(box, 'p', '', 'music-hint');
+    var guide = {
+      Amigos: 'Busca a alguien por su apodo o abre su perfil para comparar vuestros gustos.',
+      Bandeja: 'Elige a un amigo para enviarle música. Puede escucharla cuando vuelva a entrar.',
+      Blend: 'Una playlist que mezcla lo que escucháis tú y tus amigos. Se renueva cada lunes.',
+      'Clasificación': 'Compara tus escuchas con las de tus amigos. Elige un periodo y qué quieres comparar.',
+      'Mi perfil': 'Personaliza tu presentación y destaca la canción que estás escuchando.'
+    };
     var note = node(box, 'div', '', 'music-notice');
     note.setAttribute('role', 'status');
     var body = node(box, 'div', '', 'music-grid');
@@ -36,7 +50,7 @@
     var liveRows = [];
     function accessKey() {
       return JSON.stringify(current.users.map(function (u) {
-        return [u.username, u.nickname, u.isFriend, u.incomingRequest];
+        return [u.username, u.nickname, u.isFriend, u.incomingRequest, u.requested, u.declined];
       }));
     }
 
@@ -91,13 +105,21 @@
     function go(name) {
       route++;
       tab = name;
+      heading.textContent = name === 'Inicio' ? 'Tu círculo' : name === 'Blend' ? 'Mezclas con amigos' : name;
+      hint.textContent = guide[name] || '';
+      hint.hidden = !hint.textContent;
+      panel.classList.remove('music-manage', 'music-own');
+      box.setAttribute('data-view', name);
       body.textContent = '';
       if (name !== 'Inicio') liveRows = [];
+      if (name !== 'Inicio' && document.body.contains(box) && box.getBoundingClientRect().top < 0) {
+        box.scrollIntoView({ block: 'start' });
+      }
       note.textContent = '';
       Object.keys(tabButtons).forEach(function (key) {
         tabButtons[key].setAttribute('aria-pressed', String(key === name));
       });
-      panel.classList.toggle('music-manage', name === 'Amigos' || name === 'Descubrir');
+
       panel.classList.toggle('music-own', name === 'Mi perfil');
       return route;
     }
@@ -126,8 +148,15 @@
         if (valid()) env.play([song]);
       });
     }
+    function artwork(line, id) {
+      if (!id || !env.cover) return;
+      var image = node(line, 'img', '', 'music-art');
+      line.insertBefore(image, line.firstChild);
+      env.cover(image, id, 128);
+    }
     function songRow(parent, item, sub) {
       var line = row(parent, item.title || 'Playlist pública', sub);
+      if (item.kind === 'song') artwork(line, item.id);
       button(line, item.kind === 'song' ? '▶ Escuchar' : 'Abrir', function () { return open(item); });
       return line;
     }
@@ -138,19 +167,24 @@
     }
     function compose(name, item) {
       go('Bandeja');
+      hint.textContent = item ? 'Tu respuesta incluirá la recomendación original.' : 'Busca música o elige una playlist pública. Después podrás enviarla con una nota.';
       var editor = card('Enviar a ' + user(name).nickname, 'music-violet');
-      var message = field(editor, 'Escribe una nota');
+      button(editor, 'Volver a la bandeja', messages);
+      var message = field(editor, 'Añade una nota (opcional)');
       var results = card('Elige música');
       function choose(value) {
         results.textContent = '';
         row(results, value.title || 'Playlist pública', '');
         button(results, 'Enviar', function () {
-          return send(name, value, message.value).then(function () { results.textContent = 'Mensaje enviado'; });
+          return send(name, value, message.value).then(function () {
+            results.textContent = 'Enviado a ' + user(name).nickname;
+            message.value = '';
+          });
         }, true);
       }
       if (item) return choose(item);
       var q = field(editor, 'Canción, álbum o artista');
-      button(editor, 'Buscar', function () {
+      var find = button(editor, 'Buscar', function () {
         if (!q.value.trim()) return;
         return api.search(q.value.trim()).then(function (data) {
           results.textContent = '';
@@ -165,6 +199,9 @@
           if (!results.childNodes.length) results.textContent = 'Sin resultados';
         });
       });
+      q.onkeydown = function (event) {
+        if (event.key === 'Enter' && !event.isComposing) { event.preventDefault(); find.click(); }
+      };
       button(editor, 'Mis playlists públicas', function () { return playlists(results, me, choose); });
     }
     function playlists(parent, name, choose) {
@@ -190,25 +227,32 @@
         friends().forEach(function (u) {
           button(to, u.nickname, function () { compose(u.username.toLowerCase()); });
         });
-        if (!friends().length) node(to, 'p', 'Añade amigos para enviar recomendaciones.');
+        if (!friends().length) {
+          node(to, 'p', 'Cuando alguien acepte tu solicitud, podrás enviarle música aquí.');
+          button(to, 'Buscar amigos', discover, true);
+        }
         var received = card('Recibido');
         if (!data.messages.length) node(received, 'p', 'Aquí aparecerán tus recomendaciones.');
+        var catalog;
         data.messages.forEach(function (m) {
+          var envelope = node(received, 'section', '', 'music-envelope');
           var name = user(m.sender).nickname;
-          node(received, 'small', (m.seen ? '' : 'NUEVO · ') + name + ' · ' + new Date(m.created * 1000).toLocaleString());
-          if (m.note) node(received, 'p', m.note);
+          node(envelope, 'small', (m.seen ? '' : 'NUEVO · ') + name + ' · ' + new Date(m.created * 1000).toLocaleString());
+          if (m.note) node(envelope, 'p', m.note);
           var item = m.item;
           if (item.kind === 'playlist') {
-            api.getPlaylists().then(function (list) {
+            var slot = node(envelope, 'div');
+            if (!catalog) catalog = api.getPlaylists();
+            catalog.then(function (list) {
               var found = list.filter(function (p) {
                 return p.id === item.id && p.public === true && !SonarisKVSocial.isInternalPlaylist(p.name);
               })[0];
-              if (found) songRow(received, { title: found.name, id: item.id, kind: 'playlist' }, name);
-              else node(received, 'p', 'Playlist no disponible');
+              if (found) songRow(slot, { title: found.name, id: item.id, kind: 'playlist' }, name);
+              else node(slot, 'p', 'Playlist no disponible');
             }).catch(fail);
-          } else songRow(received, item, '');
-          if (item.kind === 'song') button(received, '♡ Guardar', function () { return save(item); });
-          button(received, 'Responder', function () { compose(m.sender, item); });
+          } else songRow(envelope, item, '');
+          if (item.kind === 'song') button(envelope, '♡ Guardar', function () { return save(item); });
+          button(envelope, 'Responder', function () { compose(m.sender, item); });
         });
       });
     }
@@ -227,11 +271,13 @@
       var n = u.username.toLowerCase();
       var s = u.listening;
       var el = card(u.nickname, 'music-violet');
+      el.classList.add('music-playing');
+      node(el, 'small', 'ESCUCHANDO AHORA');
       var line = row(el, s.title, s.artist);
-      if (s.coverArt) {
+      if (s.coverArt || s.id) {
         var image = node(line, 'img');
         image.alt = '';
-        env.cover(image, s.coverArt, 160);
+        env.cover(image, s.coverArt || s.id, 240);
       }
       var bar = node(el, 'progress');
       bar.max = s.durationSeconds || 1;
@@ -259,6 +305,7 @@
         button(el, '♡ Favoritos', function () { return save(s); });
         button(el, '♥ Reaccionar', function () { return send(n, ref(s), '♥ Me encanta'); });
       }
+      node(el, 'small', '¿Queréis seguir escuchando juntos? Ritmo mantiene la música sincronizada.');
       button(el, 'Invitar a Ritmo', function () { return env.invite(u.username); });
     }
     function home() {
@@ -271,13 +318,29 @@
         lastHome = Date.now();
         liveRows = [];
         var playing = friends().filter(function (u) { return u.listening; });
+        var pending = current.users.filter(function (u) { return u.incomingRequest; });
+        if (pending.length) {
+          var invitation = card('Solicitudes de amistad', 'music-violet');
+          node(invitation, 'p', pending.map(function (u) { return u.nickname; }).join(', ') +
+            (pending.length === 1 ? ' quiere ser tu amigo.' : ' quieren ser tus amigos.'));
+          button(invitation, 'Revisar solicitudes', discover, true);
+        }
+        if (!friends().length) {
+          var start = card('Encuentra a tu gente', 'music-violet');
+          node(start, 'p', 'Busca a alguien de tu servidor y envíale una solicitud. Cuando la acepte, podréis ver qué escucháis y recomendaros música.');
+          button(start, 'Buscar amigos', discover, true);
+          button(start, 'Personalizar mi perfil', function () { return profile(me); });
+          return;
+        }
         if (!playing.length) {
           var welcome = card('Escuchando ahora', 'music-violet');
           node(welcome, 'p', 'Cuando tus amigos escuchen música, aparecerán aquí.');
-          button(welcome, 'Descubrir personas', discover, true);
+          button(welcome, 'Enviar una canción', messages, true);
+          button(welcome, 'Ver mezclas', function () { return blends(); });
         }
         playing.forEach(live);
         var feed = card('Actividad de tus amigos');
+        button(feed, 'Actualizar actividad', function () { publicLists = null; return home(); });
         if (!publicLists) publicLists = api.getPlaylists();
         publicLists.then(function (all) {
           if (!valid() || !body.contains(feed)) return;
@@ -296,6 +359,7 @@
         if (!data.activity.length) node(feed, 'p', 'Todavía no hay escuchas recientes.');
         data.activity.forEach(function (s) {
           var line = row(feed, s.nickname + (s.discovery ? ' descubrió a ' + s.artist + ' · ' : ' · ') + s.title, s.artist + ' · ' + s.date.slice(0, 16) + ' UTC', s.avatar || animals[0]);
+          artwork(line, s.id);
           button(line, '▶', function () { return open(ref(s)); }).setAttribute('aria-label', 'Escuchar ' + s.title);
           button(line, '♥', function () { return send(s.name, ref(s), '♥ Me encanta'); }).setAttribute('aria-label', 'Reaccionar a ' + s.title);
         });
@@ -348,37 +412,53 @@
       var own = name === me;
       return page(own ? 'Mi perfil' : 'Amigos', isPublic ? 'card' : 'profile', { target: name }, function (d) {
         var head = card(own ? current.profile.nickname : d.nickname || user(name).nickname, 'banner-' + (d.banner || 0));
+        if (!own) {
+          hint.hidden = true;
+          button(head, isPublic ? 'Volver a buscar amigos' : 'Volver a amigos', function () { directory(!isPublic); });
+        }
         avatar(head, d.avatar, true);
         node(head, 'p', d.bio);
         if (d.since) node(head, 'small', 'En Sonaris desde ' + d.since);
         if (d.song) songRow(head, d.song, 'Canción destacada');
-        if (own) button(head, 'Editar perfil', function () { go('Mi perfil'); edit(card('Editar perfil', 'banner-' + (d.banner || 0)), d); }, true);
+        if (own) button(head, 'Editar perfil', function () {
+          go('Mi perfil');
+          var form = card('Editar perfil', 'banner-' + (d.banner || 0));
+          edit(form, d);
+          button(form, 'Cancelar', function () { return profile(me); });
+        }, true);
         else {
           if (!isPublic) button(head, 'Enviar música', function () { compose(name); });
-          button(head, 'Bloquear', function () {
-            button(head, 'Confirmar bloqueo', function () {
-              return call('block', { target: name }).then(env.refresh).then(home);
-            }, true);
+          if (!isPublic) confirmAction(head, 'Eliminar amistad', 'Dejaréis de ver vuestra actividad. Se eliminarán los mensajes entre ambos y dejaréis de compartir mezclas.', function () {
+            return env.friendship.removeFriend(name);
+          });
+          confirmAction(head, 'Bloquear', 'Esta persona dejará de ver tu perfil. Se eliminarán vuestra amistad y los mensajes entre ambos.', function () {
+            return call('block', { target: name }).then(env.refresh).then(home);
           });
         }
         if (d.match) {
           var m = d.match;
           var match = card('Compatibilidad musical', 'music-violet');
           node(match, 'h2', m.score === null ? 'Faltan escuchas' : m.score + ' %');
+          if (m.score === null) node(match, 'p', 'Para calcular la compatibilidad, cada uno necesita escuchar al menos cinco canciones distintas en los últimos 90 días.');
           node(match, 'p', 'Últimos 90 días · ' + m.artists.length + ' artistas · ' + m.songs + ' canciones · ' + m.genres.length + ' géneros en común');
           node(match, 'p', m.artists.slice(0, 5).join(' · '));
+          node(match, 'small', 'Blend crea una playlist semanal con canciones de los dos.');
           button(match, 'Crear Blend juntos', function () { return blends([name]); }, true);
         }
         if (d.artistsTop) {
           var stats = card(own ? 'Tu música' : 'Su música');
-          node(stats, 'p', d.artistsTop.join(' · ') || 'Aún sin artistas');
+          node(stats, 'h4', 'Artistas más escuchados');
+          if (!d.artistsTop.length) node(stats, 'p', 'Aún sin artistas');
+          d.artistsTop.forEach(function (artist, index) {
+            row(stats, (index + 1) + '  ·  ' + artist);
+          });
           Object.keys(labels).forEach(function (key) { node(stats, 'small', labels[key] + ' · ' + d[key]); });
           if (d.animal) {
             avatar(stats, d.animal, true);
             node(stats, 'strong', 'Wrapped ' + d.year + ' · ' + d.animal);
           }
           var badges = card('Insignias');
-          if (!d.badges.length) node(badges, 'p', 'Aún sin insignias');
+          if (!d.badges.length) node(badges, 'p', 'Las insignias se consiguen escuchando música. Por ejemplo, al escuchar a 100 artistas distintos se desbloquea Explorador.');
           d.badges.forEach(function (badge) {
             row(badges, ((d.pins || []).indexOf(badge) >= 0 ? '★ ' : '') + badge, '',
               animals[['Explorador','Noctámbulo','Melómano','Imparable','Veterano','Espíritu musical','Coleccionista','Alma gemela'].indexOf(badge)]);
@@ -391,16 +471,70 @@
         }
       });
     }
+    function confirmAction(parent, label, explanation, accept) {
+      var trigger = button(parent, label, function () {
+        trigger.hidden = true;
+        var prompt = node(parent, 'div', '', 'music-envelope');
+        parent.insertBefore(prompt, trigger.nextSibling);
+        node(prompt, 'p', explanation);
+        var cancel = button(prompt, 'Cancelar', function () {
+          prompt.remove();
+          trigger.hidden = false;
+          trigger.focus();
+        });
+        button(prompt, label, accept, true);
+        cancel.focus();
+      });
+    }
     function directory(known) {
-      go(known ? 'Amigos' : 'Descubrir');
+      go('Amigos');
+      if (!known) {
+        heading.textContent = 'Buscar amigos';
+        hint.textContent = 'Solo aparecen perfiles de tu servidor. Al aceptar una solicitud, ambos compartís actividad, estadísticas y favoritos.';
+      }
       var list = card(known ? 'Mis amigos' : 'Descubrir personas');
-      node(list, 'p', 'Al aceptar una amistad, ambos compartís actividad, estadísticas y favoritos.');
-      current.users.forEach(function (u) {
+      if (known) button(list, 'Buscar amigos y solicitudes', discover, true);
+      else button(list, 'Volver a mis amigos', function () { directory(true); });
+      var search = field(list, 'Buscar por apodo', '', 24);
+      var entries = [];
+      var empty = node(list, 'small', 'Sin resultados');
+      search.oninput = function () {
+        var count = 0;
+        entries.forEach(function (entry) {
+          entry.line.hidden = entry.nick.indexOf(search.value.trim().toLowerCase()) === -1;
+          if (!entry.line.hidden) count++;
+        });
+        empty.hidden = count > 0;
+        empty.textContent = search.value.trim() ? 'Nadie coincide con ese apodo.' :
+          known ? 'Aún no tienes amigos. Pulsa «Buscar amigos y solicitudes» para empezar.' : 'No hay más perfiles disponibles en tu servidor.';
+      };
+      current.users.slice().sort(function (a, b) {
+        return Number(!!b.incomingRequest) - Number(!!a.incomingRequest) || Number(!!b.online) - Number(!!a.online) || a.nickname.localeCompare(b.nickname);
+      }).forEach(function (u) {
         var n = u.username.toLowerCase();
         if (u.isFriend !== known || blocks.indexOf(n) >= 0) return;
         var line = row(list, u.nickname, known ? (u.online ? 'En línea' : 'Sin conexión') : '', user(n).avatar || animals[0]);
+        entries.push({ nick: u.nickname.toLowerCase(), line: line });
+        if (known) button(line, 'Enviar música', function () { compose(n); });
+        else if (u.incomingRequest) {
+          node(line, 'small', 'Solicitud recibida');
+          button(line, 'Aceptar', function () {
+            return env.friendship.acceptRequest(u.username).then(function () {
+              if (!valid() || tab !== 'Amigos' || !friends().some(function (friend) { return friend.username === u.username; })) return;
+              directory(true);
+              note.textContent = 'Tú y ' + u.nickname + ' ya sois amigos. Ya podéis enviaros música.';
+            });
+          }, true);
+          button(line, 'Rechazar', function () { return env.friendship.rejectRequest(u.username); });
+        } else if (u.requested) {
+          node(line, 'small', u.declined ? 'Solicitud rechazada' : 'Solicitud enviada');
+          button(line, u.declined ? 'Quitar aviso' : 'Cancelar solicitud', function () { return env.friendship.cancelRequest(u.username); });
+        } else {
+          button(line, 'Añadir amigo', function () { return env.friendship.requestFriend(u.username); }, true);
+        }
         button(line, 'Ver perfil', function () { return profile(n, !known); });
       });
+      search.oninput();
       if (!known) blocks.forEach(function (n) {
         button(list, 'Desbloquear ' + n, function () { return call('unblock', { target: n }).then(env.refresh).then(home); });
       });
@@ -421,37 +555,67 @@
         data.people.sort(function (a, b) { return (b[key] || 0) - (a[key] || 0) || a.name.localeCompare(b.name); })
           .forEach(function (p, i) {
             var line = row(list, (i + 1) + ' · ' + p.nickname, '', p.avatar || animals[0]);
-            node(line, 'strong', p[key] === undefined ? '—' : String(p[key]));
+            var value = p[key];
+            var amount = key === 'minutes' && value >= 60 ?
+              Math.floor(value / 60) + ' h ' + value % 60 + ' min' : String(value);
+            node(line, 'strong', value === undefined ? '—' : amount);
+            var meter = node(list, 'progress');
+            meter.setAttribute('aria-label', p.nickname + ' · ' + labels[key]);
+            meter.max = data.people[0][key] || 1;
+            meter.value = value || 0;
           });
       });
     }
-    function blends(members, leave) {
-      return page('Blend', leave ? 'leave' : members ? 'mix' : 'mixes', { members: members, id: leave }, function (data) {
-        var picker = card('Sonaris Blend', 'music-violet');
+    function credits(song) { return song.sources || [song.source]; }
+    function blends(members, leave, refresh) {
+      return page('Blend', refresh ? 'refresh' : leave ? 'leave' : members ? 'mix' : 'mixes', { members: members, id: refresh || leave }, function (data) {
+        var picker = card('¿Con quién quieres mezclar tu música?', 'music-violet');
+        if (!friends().length) {
+          node(picker, 'p', 'Para crear tu primera mezcla necesitas al menos un amigo.');
+          button(picker, 'Buscar amigos', discover, true);
+          return;
+        }
         var chosen = [];
-        node(picker, 'p', 'Elige hasta cinco amigos. La mezcla se renueva cada lunes con los últimos 90 días completos.');
+        var count = node(picker, 'small', '0 de 5 seleccionados');
+        node(picker, 'p', 'Elige de uno a cinco amigos. Si eliges a varios, también tienen que ser amigos entre ellos. Usamos las escuchas de los últimos 90 días.');
         friends().forEach(function (u) {
           var name = u.username.toLowerCase();
           var control = button(picker, u.nickname, function () {
             if (chosen.indexOf(name) >= 0) chosen.splice(chosen.indexOf(name), 1);
             else if (chosen.length < 5) chosen.push(name);
+            else throw new Error('Puedes elegir un máximo de cinco amigos.');
+            create.disabled = !chosen.length;
+            count.textContent = chosen.length + ' de 5 seleccionados';
+            control.textContent = (chosen.indexOf(name) >= 0 ? '✓ ' : '') + u.nickname;
             control.setAttribute('aria-pressed', String(chosen.indexOf(name) >= 0));
           });
         });
-        button(picker, 'Crear Blend', function () {
+        var create = button(picker, 'Crear mezcla', function () {
           if (!chosen.length) throw new Error('Elige al menos un amigo.');
           return blends(chosen);
         }, true);
+        create.disabled = true;
+        if (refresh) note.textContent = 'Mezcla actualizada con las últimas escuchas.';
         data.mixes.forEach(function (mix) {
           var list = card(mix.members.map(function (n) { return user(n).nickname; }).join(' × '), 'banner-2');
-          mix.members.forEach(function (n) { avatar(list, user(n).avatar); });
+          var summary = node(list, 'div', '', 'music-contributions');
+          mix.members.forEach(function (n) {
+            var total = mix.tracks.filter(function (song) { return credits(song).indexOf(n) >= 0; }).length;
+            var detail = total + (total === 1 ? ' canción' : ' canciones');
+            if (!total) detail = (mix.unlinked || []).indexOf(n) >= 0 ?
+              'Pendiente de vincular con Listen' : 'Sin canciones en el periodo';
+            row(summary, user(n).nickname, detail, user(n).avatar || animals[0]);
+          });
+          var shared = mix.tracks.filter(function (song) { return credits(song).length > 1; }).length;
+          if (shared) node(list, 'small', shared + ' en común · Las compartidas cuentan para cada participante y suenan una sola vez.');
+          if (mix.unlinked) button(list, 'Actualizar mezcla', function () { return blends(null, null, mix.id); });
           node(list, 'p', 'Semana del ' + mix.week + ' · ' + mix.tracks.length + ' canciones');
           if (mix.tracks.length) button(list, 'Historia semanal', function () {
             go('Blend');
             var story = card('Vuestra semana · ' + mix.week, 'music-violet');
             node(story, 'h2', mix.tracks.length + ' canciones');
             mix.members.forEach(function (n) {
-              var tracks = mix.tracks.filter(function (s) { return s.source === n; });
+              var tracks = mix.tracks.filter(function (s) { return credits(s).indexOf(n) >= 0; });
               row(story, user(n).nickname + ' · ' + tracks.length, tracks.length ? tracks[0].title + ' · ' + tracks[0].artist : 'Sin escuchas', user(n).avatar || animals[0]);
             });
             button(story, 'Ver mezcla', function () { return blends(); });
@@ -474,10 +638,16 @@
             }
             return batch();
           }, true);
-          button(list, 'Salir del Blend', function () { return blends(null, mix.id); });
+          confirmAction(list, 'Salir de la mezcla', mix.members.length === 2 ?
+            'Si sales, esta mezcla desaparecerá para los dos.' : 'Los demás seguirán compartiendo la mezcla sin tus canciones.', function () {
+            return blends(null, mix.id);
+          });
           mix.tracks.forEach(function (s) {
-            var author = user(s.source);
-            var line = row(list, s.title, s.artist + ' · ' + author.nickname, author.avatar || animals[0]);
+            var line = row(list, s.title, s.artist);
+            artwork(line, s.id);
+            node(line.querySelector('div'), 'small', credits(s).map(function (n) {
+              return user(n).nickname;
+            }).join(' + '), 'music-credit');
             button(line, '▶', function () { return open(ref(s)); }).setAttribute('aria-label', 'Escuchar ' + s.title);
           });
         });
@@ -485,19 +655,25 @@
     }
 
     var tabs = {
-      Inicio: home, Amigos: function () { directory(true); }, Bandeja: messages, Descubrir: discover,
-      'Mi perfil': function () { return profile(me); }, Blend: function () { return blends(); },
-      'Clasificación': function () { return charts('this_week', 'minutes'); }
+      Inicio: home, Amigos: function () { directory(true); }, Bandeja: messages,
+      Blend: function () { return blends(); },
+      'Clasificación': function () { return charts('this_week', 'minutes'); },
+      'Mi perfil': function () { return profile(me); }
     };
     Object.keys(tabs).forEach(function (name) { tabButtons[name] = button(nav, name, tabs[name]); });
+    tabButtons.Blend.textContent = 'Mezclas';
     inbox = tabButtons.Bandeja;
     function update(snapshot, parent) {
       current = snapshot;
+      presence.textContent = friends().filter(function (u) { return u.online; }).length +
+        ' en línea · ' + friends().length + (friends().length === 1 ? ' amigo' : ' amigos');
       parent.insertBefore(box, parent.firstChild);
       panel = parent;
       panel.classList.add('music-ready');
-      panel.classList.toggle('music-manage', tab === 'Amigos' || tab === 'Descubrir');
+
       panel.classList.toggle('music-own', tab === 'Mi perfil');
+      var pending = current.users.filter(function (u) { return u.incomingRequest; }).length;
+      tabButtons.Amigos.textContent = 'Amigos' + (pending ? ' · ' + pending : '');
       var signature = accessKey();
       if (tab === 'Inicio') snapshot.users.forEach(function (u) {
         liveRows.forEach(function (updateRow) { updateRow(u); });
@@ -505,6 +681,11 @@
       var nextLive = JSON.stringify(friends().map(function (u) { return u.listening && u.listening.id; }));
       var changed = liveKey !== nextLive;
       liveKey = nextLive;
+      if (access !== signature && tab === 'Amigos') {
+        access = signature;
+        directory(heading.textContent !== 'Buscar amigos');
+        return;
+      }
       if (access !== signature || (tab === 'Inicio' && changed) || (tab === 'Inicio' && Date.now() - lastHome > 60000 && !box.contains(document.activeElement))) {
         access = signature;
         home();

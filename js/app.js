@@ -2595,6 +2595,7 @@
         musicPanel = window.SonarisMusicSocial.mount(panel, {
           api: client, snapshot: snapshot, device: 'ipad', valid: currentMusicSession,
           refresh: function () { return session.refresh(); },
+          friendship: session,
           album: function (item) { openAlbum({ id: item.id, name: item.title }); },
           artist: function (item) { openArtist({ id: item.id, name: item.title }); },
           playlist: function (id) { openPlaylist(id); },
