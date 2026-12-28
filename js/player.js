@@ -2324,6 +2324,7 @@
   function queuePreview(offset) {
     return pendingQueue.slice(offset, offset + 25).map(function (entry) {
       return {
+        cover: String(entry.track.coverArt || entry.track.albumId || '').slice(0, 256),
         title: Array.from(String(entry.track.title || 'Sin título')).slice(0, 180).join(''),
         artist: Array.from(String(entry.track.artist || '')).slice(0, 120).join('')
       };

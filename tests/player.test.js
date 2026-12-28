@@ -1859,6 +1859,7 @@ test('Connect edita pendientes por posición sin interrumpir ni duplicar escucha
   const f = createPlayer();
   const p = f.player;
   const tracks = Array.from({length:503}, (_, i) => ({id:String(i), title:'Tema '+i, duration:180}));
+  tracks[4].coverArt = 'cover-4';
   p.playQueue(tracks, f.api, 0);
   const event = p.connectEvent();
   const requests = f.streamRequests.length;
@@ -1869,6 +1870,9 @@ test('Connect edita pendientes por posición sin interrumpir ni duplicar escucha
   assert.equal(p.queueState().count, 504);
   assert.equal(p.queuePreview(0).length, 25);
   assert.equal(p.queuePreview(0)[0].title, 'Tema 4');
+  assert.equal(p.queuePreview(0)[0].cover, 'cover-4');
+  assert.equal(p.queuePreview(0)[1].cover, '');
+  assert.equal(p.queuePreview(500)[3].cover, 'cover-4');
   assert.equal(p.queuePreview(500)[3].title, 'Tema 4');
   const revision = p.queueState().revision;
   assert.ok(p.editQueue({kind:'move', index:0, to:1, revision}, f.api));

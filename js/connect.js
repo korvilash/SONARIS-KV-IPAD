@@ -51,7 +51,7 @@
     }
 
     // Mantener los botones y el foco entre actualizaciones de Connect.
-    var strip, stripKey, progress;
+    var strip, stripKey, progress, elapsed;
 
     function remoteBar(device) {
       var local = document.getElementById('player-bar');
@@ -86,7 +86,9 @@
         var status = !device.event ? 'Controlando ' : device.playing ? 'Sonando en ' : 'En pausa en ';
         node('small', status + name(device), '', info);
         node('strong', device.title || 'Elige una canción', '', info);
-        if (device.artist) node('span', device.artist, '', info);
+        var byline = node('span', '', '', info);
+        elapsed = node('time', '', 'sc-clock', byline);
+        byline.appendChild(document.createTextNode(device.artist || ''));
         details.title = 'Abrir Sonaris Connect · ' + name(device);
         function transport(kind, label) {
           icon(strip, kind, label + ' en ' + name(device), function () {
@@ -107,6 +109,7 @@
         var restore = strip.querySelectorAll('button')[focus];
         if (restore) restore.focus({ preventScroll: true });
       }
+      elapsed.textContent = device.event ? clock(device.position) + (device.artist ? ' · ' : '') : '';
       progress.style.width = (device.duration ? Math.min(100, device.position * 100 / device.duration) : 0) + '%';
     }
 
@@ -338,8 +341,19 @@
             control.setAttribute('aria-label', title + ': ' + track.title);
             return control;
           }
-          var play = action((index + 1) + '. ' + track.title, 'Reproducir ahora', 'jump');
-          node('small', track.artist, '', play);
+          var play = action('', 'Reproducir ahora', 'jump');
+          var thumb = node('span', '♪', 'sc-thumb', play);
+          thumb.setAttribute('aria-hidden', 'true');
+          if (track.cover && api.coverUrl) {
+            var image = node('img', '', '', thumb);
+            image.alt = '';
+            image.loading = 'lazy';
+            image.onerror = function () { image.remove(); };
+            image.src = api.coverUrl(track.cover, 96);
+          }
+          var song = node('span', '', 'sc-song', play);
+          node('strong', (index + 1) + '. ' + track.title, '', song);
+          node('small', track.artist, '', song);
           action('↑', 'Subir', 'move', index - 1).disabled = index === 0;
           action('↓', 'Bajar', 'move', index + 1).disabled = index === device.count - 1;
           action('×', 'Quitar de la cola', 'remove');
@@ -351,6 +365,48 @@
         }
       }
       button('Elegir más canciones', function () { panel.close(); }, 'sc-primary');
+    }
+
+    // Mostrar el valor elegido hasta que llegue la confirmación del destino.
+    function meter(device, kind, parent, command) {
+      var seek = kind === 'seek';
+      var slider = node('input', '', 'sc-' + kind, parent);
+      slider.type = 'range';
+      slider.max = seek ? device.duration : 100;
+      slider.disabled = seek && !device.duration;
+      slider.setAttribute('aria-label', (seek ? 'Posición en ' : 'Volumen en ') + name(device));
+      var readout = node(seek ? 'output' : 'span', '', '', parent);
+      var current = seek ? node('b', '', '', readout) : readout;
+      if (seek) node('span', clock(device.duration), '', readout);
+      var dragging = false;
+      var until = 0;
+      function paint() {
+        var value = Number(slider.value);
+        slider.style.setProperty('--sc-fill', (slider.max > 0 ? 100 * value / slider.max : 0) + '%');
+        current.textContent = seek ? clock(value) : value + '%';
+        slider.setAttribute('aria-valuetext', current.textContent + (seek ? ' de ' + clock(device.duration) : ''));
+      }
+      slider.onpointerdown = function (event) {
+        dragging = true;
+        slider.setPointerCapture(event.pointerId);
+      };
+      slider.onpointerup = slider.onpointercancel = slider.onlostpointercapture = slider.onblur = function () { dragging = false; };
+      slider.oninput = paint;
+      slider.onchange = function () {
+        dragging = false;
+        until = Date.now() + 3000;
+        command(kind, Number(slider.value));
+      };
+      slider.draggingFor = function (target) {
+        return dragging && target.id === device.id && target.event === device.event;
+      };
+      slider.syncValue = function (value) {
+        if (dragging || (Date.now() < until && Math.abs(value - slider.value) > (seek ? 1 : 0))) return;
+        until = 0;
+        slider.value = Math.floor(value);
+        paint();
+      };
+      slider.syncValue(seek ? device.position : device.volume);
     }
 
     function remoteControls(device) {
@@ -370,15 +426,7 @@
       node('strong', device.title || 'Elige una canción', '', info);
       node('small', device.artist || 'Desde tu biblioteca', '', info);
       if (device.event) {
-        var seek = node('input', '', 'sc-seek');
-        seek.type = 'range';
-        seek.max = device.duration;
-        seek.value = device.position;
-        seek.disabled = !device.duration;
-        seek.setAttribute('aria-label', 'Posición en ' + name(device));
-        var time = node('output', clock(device.position) + ' / ' + clock(device.duration));
-        seek.oninput = function () { time.textContent = clock(Number(seek.value)) + ' / ' + clock(device.duration); };
-        seek.onchange = function () { command('seek', Number(seek.value)); };
+        meter(device, 'seek', content, command);
         var row = node('div', '', 'sc-transport');
         if (device.controls === 2) icon(row, 'shuffle', 'Aleatorio', function () {
           command('shuffle', device.shuffle ? 0 : 1);
@@ -400,13 +448,7 @@
           command('mute', device.muted ? 0 : 1);
         }, device.muted);
         if (device.volume !== null) {
-          var volume = node('input', '', 'sc-volume', level);
-          volume.type = 'range';
-          volume.value = device.volume;
-          volume.setAttribute('aria-label', 'Volumen en ' + name(device));
-          var amount = node('span', device.volume + '%', '', level);
-          volume.oninput = function () { amount.textContent = volume.value + '%'; };
-          volume.onchange = function () { command('volume', Number(volume.value)); };
+          meter(device, 'volume', level, command);
         } else node('small', 'Ajusta el volumen con los botones del ' + device.platform + '.', '', level);
         button('Elegir música para ' + name(device), function () { panel.close(); }, 'sc-primary');
       } else node('small', 'Actualiza el destino para elegir canciones y controlar el volumen.');
@@ -423,16 +465,14 @@
       var signature = JSON.stringify([remote, page, Boolean(rows), selected && selected.revision, move, !!offer, !!starting, devices.map(function (d) {
         return [d.id, d.event, d.playing, d.online, d.locked, d.duration, d.shuffle, d.repeat, d.muted, d.controls];
       })]);
+      if (selected && !move && page === null && Array.from(content.querySelectorAll('input[type=range]')).some(function (input) {
+        return input.draggingFor && input.draggingFor(selected);
+      })) return;
       if (last === signature) {
         var level = content.querySelector('.sc-volume');
-        if (level && document.activeElement !== level) {
-          level.value = selected.volume;
-          content.querySelector('.sc-level span').textContent = selected.volume + '%';
-        }
+        if (level) level.syncValue(selected.volume);
         var slider = content.querySelector('.sc-seek');
-        if (slider && document.activeElement !== slider) slider.value = selected.position;
-        var time = content.querySelector('output');
-        if (time) time.textContent = clock(selected.position) + ' / ' + clock(selected.duration);
+        if (slider) slider.syncValue(selected.position);
         return;
       }
       last = signature;

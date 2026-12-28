@@ -816,3 +816,31 @@ button.sc-open.sc-open {
   .dock .sc-strip { margin: 0 var(--gutter) 14px calc(var(--rail) + var(--gutter)); padding: 10px 14px; gap: 10px; }
   body.keyboard .sc-strip { display: none; }
 }
+
+#sonaris-connect .sc-qlist button:first-child { display: flex; min-width: 0; align-items: center; gap: 9px; text-align: left; }
+#sonaris-connect .sc-thumb { position: relative; display: grid; place-items: center; flex: 0 0 40px; height: 40px;
+  overflow: hidden; border-radius: 8px; background: #ffffff10; color: #ffbc86; font-size: 19px; }
+#sonaris-connect .sc-thumb img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+#sonaris-connect .sc-song { min-width: 0; }
+#sonaris-connect .sc-song strong, #sonaris-connect .sc-song small {
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere;
+}
+#sonaris-connect .sc-song small { -webkit-line-clamp: 1; }
+#sonaris-connect input[type=range] {
+  appearance: none; -webkit-appearance: none; height: 44px; padding: 0; border: 0; touch-action: pan-y;
+  background: linear-gradient(90deg, #ffae69, #ffcf9f var(--sc-fill), #ffffff2b var(--sc-fill)) center / 100% 7px no-repeat;
+}
+#sonaris-connect input[type=range]::-webkit-slider-thumb {
+  -webkit-appearance: none; width: 18px; height: 18px; border: 0; border-radius: 50%; background: #fff3e5;
+  box-shadow: 0 1px 5px #0008, 0 0 0 4px #ffae6922;
+}
+#sonaris-connect input[type=range]:active::-webkit-slider-thumb { box-shadow: 0 0 0 8px #ffae6944; }
+#sonaris-connect input[type=range]:focus-visible { outline: 2px solid #ffbc86; outline-offset: 1px; }
+#sonaris-connect output { display: flex; justify-content: space-between; margin: -5px 0 5px; font-size: 14px; opacity: 1; }
+#sonaris-connect output b, #sonaris-connect .sc-level span { color: #ffca9e; font-weight: 700; }
+.sc-strip .sc-details .sc-clock { font-variant-numeric: tabular-nums; color: #fff; }
+.sc-strip .sc-elapsed { height: 4px; background: linear-gradient(90deg, #ff975d, #ffdaaa); }
+@media (max-width: 360px) {
+  #sonaris-connect .sc-thumb { flex-basis: 32px; height: 32px; }
+  #sonaris-connect .sc-qlist li { grid-template-columns: minmax(0,1fr) repeat(3, 36px); }
+}
