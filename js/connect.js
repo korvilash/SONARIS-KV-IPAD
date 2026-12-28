@@ -50,8 +50,69 @@
       return device.platform + user + (others.length > 1 ? ' ' + (others.indexOf(device) + 1) : '');
     }
 
+    // Mantener los botones y el foco entre actualizaciones de Connect.
+    var strip, stripKey, progress;
+
+    function remoteBar(device) {
+      var local = document.getElementById('player-bar');
+      if (!local) return;
+      var visible = device && !move && !locked();
+      local.parentNode.classList.toggle('sc-both', !!(visible && !local.hidden && player.getPlaybackState().isPlaying));
+      if (!visible) {
+        if (strip) strip.remove();
+        strip = stripKey = null;
+        return;
+      }
+      var key = JSON.stringify([device.id, name(device), device.event, device.cover, device.title,
+        device.artist, device.playing, device.count]);
+      if (key !== stripKey) {
+        stripKey = key;
+        if (!strip) {
+          strip = document.createElement('aside');
+          strip.className = 'sc-strip';
+          strip.setAttribute('aria-label', 'Control remoto de Sonaris');
+          local.before(strip);
+        }
+        var focus = Array.from(strip.querySelectorAll('button')).indexOf(document.activeElement);
+        strip.textContent = '';
+        var details = button('', function () { buttons[0].click(); }, 'sc-details', strip);
+        if (device.cover && api.coverUrl) {
+          var art = node('img', '', '', details);
+          art.alt = '';
+          art.onerror = function () { art.hidden = true; };
+          art.src = api.coverUrl(device.cover, 180);
+        }
+        var info = node('span', '', '', details);
+        var status = !device.event ? 'Controlando ' : device.playing ? 'Sonando en ' : 'En pausa en ';
+        node('small', status + name(device), '', info);
+        node('strong', device.title || 'Elige una canción', '', info);
+        if (device.artist) node('span', device.artist, '', info);
+        details.title = 'Abrir Sonaris Connect · ' + name(device);
+        function transport(kind, label) {
+          icon(strip, kind, label + ' en ' + name(device), function () {
+            if (remote === device.id && !move) send({ action: kind, expected: device.event, target: device.id });
+          });
+        }
+        if (device.event) {
+          transport('previous', 'Anterior');
+          if (device.playing) transport('pause', 'Pausar');
+          else transport('play', 'Reanudar');
+          transport('next', 'Siguiente');
+        }
+        var queue = button('Cola', supported(device) ? openQueue : details.onclick, 'sc-direct', strip);
+        if (supported(device)) node('span', String(device.count), '', queue);
+        queue.setAttribute('aria-label', 'Ver cola de ' + name(device) +
+          (supported(device) ? ', ' + device.count + ' pendientes' : ''));
+        progress = node('div', '', 'sc-elapsed', strip);
+        var restore = strip.querySelectorAll('button')[focus];
+        if (restore) restore.focus({ preventScroll: true });
+      }
+      progress.style.width = (device.duration ? Math.min(100, device.position * 100 / device.duration) : 0) + '%';
+    }
+
     function badge() {
       var device = find(remote);
+      remoteBar(device);
       buttons.forEach(function (button) {
         button.classList.toggle('sc-active', Boolean(device || move));
         button.querySelector('span').textContent = device ? device.platform : move ? 'Transferir' : 'Connect';
@@ -296,6 +357,8 @@
       function command(action, to) {
         send({ action: action, expected: device.event, target: device.id, to: to || 0 });
       }
+      if (supported(device)) button('Cola de reproducción · ' + device.count, openQueue, 'sc-queue-open');
+      else node('small', 'Actualiza Listen y el destino para ver la cola.');
       var card = node('div', '', 'sc-track');
       if (device.cover && api.coverUrl) {
         var art = node('img', '', '', card);
@@ -345,8 +408,6 @@
           volume.oninput = function () { amount.textContent = volume.value + '%'; };
           volume.onchange = function () { command('volume', Number(volume.value)); };
         } else node('small', 'Ajusta el volumen con los botones del ' + device.platform + '.', '', level);
-        if (supported(device)) button('Cola de reproducción · ' + device.count, openQueue, 'sc-queue-open');
-        else node('small', 'Actualiza Listen y el destino para ver la cola.');
         button('Elegir música para ' + name(device), function () { panel.close(); }, 'sc-primary');
       } else node('small', 'Actualiza el destino para elegir canciones y controlar el volumen.');
       button('Dejar de controlar', function () { clearQueueView(); remote = requested = pending = null; render(); });
