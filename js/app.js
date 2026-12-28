@@ -392,6 +392,7 @@
   }
   window.setInterval(updateRitmoProgress, 1000);
 
+  var musicPanel = null;
   var socialRendered = '';
 
   // Aviso en la pestaña cuando hay solicitudes de amistad por responder.
@@ -2243,6 +2244,8 @@
     var previousValue = document.activeElement && typeof document.activeElement.value === 'string' ?
       document.activeElement.value : '';
     var previousCaret = previousFocus ? document.activeElement.selectionStart : null;
+    var musicWasOpen = musicPanel && items.contains(musicPanel.box);
+    var musicFocus = musicWasOpen && musicPanel.box.contains(document.activeElement) ? document.activeElement : null;
     socialRendered = socialSignature(snapshot);
     clearItems();
     items.classList.add('is-social');
@@ -2581,6 +2584,54 @@
 
     if (snapshot.error) panel.appendChild(text('p', 'ritmo-error', snapshot.error));
     items.appendChild(panel);
+    if (window.SonarisMusicSocial && snapshot.hasProfile) {
+      if (musicPanel && musicPanel.api === api && musicWasOpen) {
+        musicPanel.update(snapshot, panel);
+        if (musicFocus && panel.contains(musicFocus)) musicFocus.focus({ preventScroll: true });
+      } else {
+        var client = api;
+        var session = social;
+        function currentMusicSession() { return client === api && session === social; }
+        musicPanel = window.SonarisMusicSocial.mount(panel, {
+          api: client, snapshot: snapshot, device: 'ipad', valid: currentMusicSession,
+          refresh: function () { return session.refresh(); },
+          album: function (item) { openAlbum({ id: item.id, name: item.title }); },
+          artist: function (item) { openArtist({ id: item.id, name: item.title }); },
+          playlist: function (id) { openPlaylist(id); },
+          cover: setCover,
+          play: function (songs) { queueTracksOrSuggest(songs, 0, false); },
+          queue: function (song) {
+            if (isRitmoGuest()) return queueTracksOrSuggest([song], 0, true);
+            if (window.SonarisConnect && window.SonarisConnect.enqueue &&
+                window.SonarisConnect.enqueue(song, 'append')) return;
+            if (SonarisKVPlayer.getCurrentTrack()) SonarisKVPlayer.addToQueue(song);
+            else queueTracksOrSuggest([song], 0, true);
+            showToast('Canción añadida');
+          },
+          at: function (song, seconds) {
+            if (isRitmoGuest()) return queueTracksOrSuggest([song], 0, true);
+            queueTracksOrSuggest([song], 0, true);
+            var attempts = 0;
+            function whenPlaying() {
+              var track = SonarisKVPlayer.getCurrentTrack();
+              if (!currentMusicSession() || track !== song || isRitmoGuest()) return;
+              if (SonarisKVPlayer.getPlaybackState().isPlaying) SonarisKVPlayer.seekToPosition(seconds);
+              else if (++attempts < 80) window.setTimeout(whenPlaying, 150);
+              else setMessage('No se pudo ajustar la posición.');
+            }
+            window.setTimeout(whenPlaying, 150);
+          },
+          invite: function (name) {
+            if (!ritmo) throw new Error('Ritmo no está disponible.');
+            var start = ritmo.getSnapshot().active ? Promise.resolve() : ritmo.createSession('Entre amigos');
+            return start.then(function () {
+              if (currentMusicSession()) return ritmo.inviteUser(name);
+            }).then(function () { if (currentMusicSession()) loadSection('ritmo'); });
+          }
+        });
+      }
+    }
+
     if (previousFocus) {
       Array.prototype.some.call(items.querySelectorAll('[data-social-focus]'), function (element) {
         if (element.getAttribute('data-social-focus') !== previousFocus) return false;
