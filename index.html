@@ -33,7 +33,7 @@
   <link rel="apple-touch-startup-image" href="icons/splash/2064x2752.png" media="(device-width: 1032px) and (device-height: 1376px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)">
   <link rel="apple-touch-startup-image" href="icons/splash/2752x2064.png" media="(device-width: 1032px) and (device-height: 1376px) and (-webkit-device-pixel-ratio: 2) and (orientation: landscape)">
   <link rel="stylesheet" href="css/wrapped.css?v=3">
-  <link rel="stylesheet" href="css/app.css?v=27">
+  <link rel="stylesheet" href="css/app.css?v=28">
   <link rel="stylesheet" href="css/wrapped-show.css?v=16">
   <script src="js/boot.js?v=1"></script>
   <link id="code-decoder" rel="prefetch" href="js/jsQR.js?v=1">
@@ -321,6 +321,14 @@
       <input id="playlist-name" type="text" maxlength="120" required>
       <label for="playlist-description">Descripción</label>
       <textarea id="playlist-description" rows="3" maxlength="500"></textarea>
+      <div id="playlist-visibility" role="group" aria-label="Visibilidad de la playlist" hidden>
+        <strong>Visibilidad</strong>
+        <div class="visibility-options">
+          <button type="button" id="playlist-private" aria-pressed="false">Privada</button>
+          <button type="button" id="playlist-public" aria-pressed="false">Pública</button>
+        </div>
+        <small id="playlist-visibility-hint" aria-live="polite"></small>
+      </div>
       <button id="playlist-editor-save" class="primary-button" type="button">Guardar</button>
       <p id="playlist-editor-message" role="status"></p>
     </div>
@@ -341,7 +349,7 @@
   <script src="js/listen.js?v=9"></script>
   <script src="js/quality.js?v=6"></script>
   <script src="js/sleep-timer.js?v=2"></script>
-  <script src="js/diagnostics.js?v=12"></script>
+  <script src="js/diagnostics.js?v=13"></script>
   <script src="js/media-session.js?v=3"></script>
   <script src="js/playback-store.js?v=1"></script>
   <script src="js/scroll-memory.js?v=1"></script>
@@ -351,7 +359,7 @@
   <script src="js/preload.js?v=4"></script>
   <script src="js/player.js?v=29"></script>
   <script src="js/ritmo.js?v=5"></script>
-  <script src="js/social-music.js?v=4"></script>
+  <script src="js/social-music.js?v=5"></script>
   <script src="js/social.js?v=1"></script>
   <script src="js/wrapped-theme.js?v=1"></script>
   <script src="js/wrapped-card.js?v=14"></script>
@@ -373,7 +381,7 @@
     <div class="sc-content"></div><p role="status"></p>
   </dialog>
   <script src="js/connect.js?v=6"></script>
-  <script src="js/app.js?v=28"></script>
+  <script src="js/app.js?v=29"></script>
   <script src="js/lyric-share.js?v=2"></script>
   <script src="js/shell.js?v=6"></script>
 </body>

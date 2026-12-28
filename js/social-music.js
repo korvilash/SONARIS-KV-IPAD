@@ -45,7 +45,6 @@
     var access = '';
     var tabButtons = {};
     var inbox;
-    var synced = false;
     var liveKey = '';
     var lastHome = 0;
     var publicLists;
@@ -208,18 +207,33 @@
       button(editor, 'Mis playlists públicas', function () { return playlists(results, me, choose); });
     }
     function playlists(parent, name, choose) {
+      var requestPage = route;
       return api.getPlaylists().then(function (all) {
+        if (!valid() || requestPage !== route) return;
         var list = all.filter(function (p) {
-          return p.public === true && String(p.owner).toLowerCase() === name &&
-            !SonarisKVSocial.isInternalPlaylist(p.name);
+          return p && p.id && p.public === true && typeof p.owner === 'string' &&
+            p.owner.toLowerCase() === name && p.name && !SonarisKVSocial.isInternalPlaylist(p.name);
         });
-        if (choose) parent.textContent = '';
-        if (!list.length) node(parent, 'small', 'Sin playlists públicas');
+        if (choose) {
+          parent.textContent = '';
+          if (!list.length) node(parent, 'small', 'No tienes playlists públicas para enviar.');
+        } else {
+          if (!list.length) return;
+          var section = card('Playlists públicas', 'profile-playlists');
+          parent = node(section, 'div', '', 'pick-grid');
+        }
         list.forEach(function (p) {
-          button(parent, p.name, function () {
+          var control = button(parent, '', function () {
             if (choose) choose({ kind: 'playlist', id: p.id, title: p.name });
             else env.playlist(p.id);
           });
+          control.className = choose ? 'pick-result' : 'pick-tile';
+          portrait(control, { id: p.id, title: p.name, kind: 'playlist', cover: p.coverArt || '' }, choose ? 128 : 300);
+          var copy = node(control, 'span');
+          node(copy, 'strong', p.name);
+          if (typeof p.songCount === 'number') {
+            node(copy, 'small', p.songCount + (p.songCount === 1 ? ' canción' : ' canciones'));
+          }
         });
       });
     }
@@ -262,12 +276,6 @@
     function save(item) {
       return api.setStarred(item.id, true).then(function () {
         note.textContent = 'Añadida a favoritos';
-        return syncFavorites();
-      });
-    }
-    function syncFavorites() {
-      return api.getStarred().then(function (data) {
-        if (valid()) return call('favorites', { songs: data.song.slice(0, 30).map(ref) });
       });
     }
     function live(u) {
@@ -317,7 +325,6 @@
         data.people.forEach(function (p) { people[p.name] = p; });
         blocks = data.blocks;
         inbox.textContent = 'Bandeja' + (data.unread ? ' · ' + data.unread : '');
-        if (!synced) { synced = true; syncFavorites().catch(function () { synced = false; }); }
         lastHome = Date.now();
         liveRows = [];
         var playing = friends().filter(function (u) { return u.listening; });
@@ -723,11 +730,9 @@
               animals[['Explorador','Noctámbulo','Melómano','Imparable','Veterano','Espíritu musical','Coleccionista','Alma gemela'].indexOf(badge)]);
           });
         }
-        playlists(card('Playlists públicas'), name).catch(fail);
-        if (d.favorites && d.favorites.length) {
-          var favorites = card('Favoritos de Navidrome');
-          d.favorites.forEach(function (s) { songRow(favorites, s); });
-        }
+        playlists(null, name).catch(function (error) {
+          if (body.contains(head)) fail(error);
+        });
       });
     }
     function confirmAction(parent, label, explanation, accept) {
@@ -750,7 +755,7 @@
       directoryFilter = filter || '';
       if (!known) {
         heading.textContent = 'Buscar amigos';
-        hint.textContent = 'Solo aparecen perfiles de tu servidor. Al aceptar una solicitud, ambos compartís actividad, estadísticas y favoritos.';
+        hint.textContent = 'Solo aparecen perfiles de tu servidor. Al aceptar una solicitud, ambos compartís actividad, estadísticas y vuestras selecciones del perfil.';
       }
       if (filter) {
         heading.textContent = filter === 'incoming' ? 'Solicitudes recibidas' : 'Solicitudes enviadas';

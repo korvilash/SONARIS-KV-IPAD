@@ -960,3 +960,14 @@ button.sc-open.sc-open {
 .profile-rename [role=alert] { color: #ffcebd; }
 .profile-rename [role=alert]:empty { margin: .6em 0; }
 .music-ipad .profile-links { max-width: 100%; }
+
+.music-social .profile-playlists { grid-column: 1 / -1; }
+.profile-playlists .pick-tile > span:last-child { display: block; min-width: 0; }
+#playlist-visibility[hidden] { display: none; }
+#playlist-visibility { display: grid; gap: .55em; }
+#playlist-visibility .visibility-options { display: grid; grid-template-columns: 1fr 1fr; gap: .5em; }
+#playlist-visibility button { min-height: 46px; border: 1px solid #ffffff36; padding: .6em; border-radius: 14px; background: #ffffff0d; color: white; font: inherit; }
+#playlist-visibility button[aria-pressed=true] { color: #102017; background: #91edb1; font-weight: 700; }
+#playlist-visibility button[aria-pressed=true]::before { content: '✓ '; }
+#playlist-visibility button:focus-visible { outline: 3px solid white; outline-offset: 2px; }
+#playlist-visibility-hint { color: #d3dad9; line-height: 1.4; }
