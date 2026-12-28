@@ -30,7 +30,7 @@
       Bandeja: 'Elige a un amigo para enviarle música. Puede escucharla cuando vuelva a entrar.',
       Blend: 'Una playlist que mezcla lo que escucháis tú y tus amigos. Se renueva cada lunes.',
       'Clasificación': 'Compara tus escuchas con las de tus amigos. Elige un periodo y qué quieres comparar.',
-      'Mi perfil': 'Personaliza tu presentación y destaca la canción que estás escuchando.'
+      'Mi perfil': 'Elige tus favoritos en Mis imprescindibles. Tus amigos verán el orden que guardes.'
     };
     var note = node(box, 'div', '', 'music-notice');
     note.setAttribute('role', 'status');
@@ -111,6 +111,7 @@
       panel.classList.remove('music-manage', 'music-own');
       box.setAttribute('data-view', name);
       body.textContent = '';
+      box.classList.remove('editing-picks');
       if (name !== 'Inicio') liveRows = [];
       if (name !== 'Inicio' && document.body.contains(box) && box.getBoundingClientRect().top < 0) {
         box.scrollIntoView({ block: 'start' });
@@ -408,17 +409,205 @@
           .then(function () { return profile(me); });
       }, true);
     }
+    var categories = {
+      song: ['Canciones', 'una canción', 'Buscar canción o artista'],
+      album: ['Álbumes', 'un álbum', 'Buscar álbum o artista'],
+      artist: ['Artistas', 'un artista', 'Buscar artista']
+    };
+    // Las URL de imágenes son propias de la sesión. Listen solo recibe identificadores.
+    var artistPhotos = Object.create(null);
+    function portrait(parent, item, size) {
+      var frame = node(parent, 'span', '', 'pick-image pick-' + item.kind);
+      frame.setAttribute('aria-hidden', 'true');
+      node(frame, 'span', item.title.slice(0, 1).toUpperCase());
+      var img = node(frame, 'img');
+      img.alt = '';
+      var photo = item.kind === 'artist' ? artistPhotos[item.id] : '';
+      env.cover(img, item.cover || item.id, size, photo || '', item.id);
+      if (item.kind === 'artist' && !item.cover && !photo && size === 320 && api.getArtist) {
+        api.getArtist(item.id).then(function (artist) {
+          if (!artist || !valid() || !box.contains(img)) return;
+          if (artist.artistImageUrl) artistPhotos[item.id] = artist.artistImageUrl;
+          if (artist.artistImageUrl || artist.coverArt) {
+            env.cover(img, artist.coverArt || item.id, size, artist.artistImageUrl, item.id);
+          }
+        }).catch(function () { /* Conserva la inicial si falta la foto. */ });
+      }
+      return frame;
+    }
+    function editPicks(kind, items) {
+      var pageId = go('Mi perfil');
+      box.classList.add('editing-picks');
+      panel.classList.remove('music-own');
+      var chosen = items.slice();
+      var label = categories[kind];
+      heading.textContent = 'Top 5 · ' + label[0];
+      hint.textContent = 'Elige hasta cinco y ordénalos a tu gusto. Solo se publican al guardar.';
+      var picked = card('Tu selección', 'pick-editor');
+      var tools = node(picked, 'div', '', 'pick-tools');
+      var tally = node(tools, 'strong');
+      tally.setAttribute('aria-live', 'polite');
+      var savePicks = button(tools, 'Guardar', function () {
+        var next = chosen.slice();
+        return call('picks', { kind: kind, items: next }).then(function () {
+          if (valid() && route === pageId) return profile(me);
+        });
+      }, true);
+      button(tools, 'Cancelar', function () { return profile(me); });
+      var order = node(picked, 'div');
+      var search = card('Añadir ' + label[1], 'pick-search');
+      var query = field(search, label[2], '', 120);
+      var find = button(search, 'Buscar', load);
+      var feedback = node(search, 'small');
+      feedback.setAttribute('role', 'status');
+      var results = node(search, 'div');
+      var matches = [];
+      var timer, request = 0;
+      function paintResults() {
+        results.textContent = '';
+        matches.forEach(function (item) {
+          var present = chosen.some(function (v) { return v.id === item.id; });
+          var line = button(results, '', function () {
+            if (chosen.length >= 5 || chosen.some(function (v) { return v.id === item.id; })) return;
+            chosen.push(item);
+            render();
+            query.focus({ preventScroll: true });
+          });
+          line.className = 'pick-result';
+          portrait(line, item, 128);
+          var copy = node(line, 'span');
+          node(copy, 'strong', item.title);
+          if (item.artist) node(copy, 'small', item.artist);
+          node(line, 'span', present ? '✓ Añadido' : '+ Añadir');
+          line.disabled = present || chosen.length >= 5;
+        });
+      }
+      function render() {
+        tally.textContent = chosen.length + ' de 5';
+        savePicks.disabled = JSON.stringify(chosen) === JSON.stringify(items);
+        order.textContent = '';
+        if (!chosen.length) node(order, 'p', 'Busca ' + label[1] + ' para empezar.');
+        if (chosen.length === 5) node(order, 'small', 'Para añadir otra elección, quita una primero.');
+        chosen.forEach(function (item, index) {
+          var line = row(order, (index + 1) + '. ' + item.title, item.artist);
+          line.insertBefore(portrait(line, item, 128), line.firstChild);
+          var actions = node(line, 'span', '', 'pick-actions');
+          function move(delta, icon, title) {
+            var control = button(actions, icon, function () {
+              var target = index + delta;
+              chosen.splice(index, 1);
+              if (delta) chosen.splice(target, 0, item);
+              render();
+              var groups = order.querySelectorAll('.pick-actions');
+              var group = groups[Math.min(target, groups.length - 1)];
+              if (group) {
+                var next = group.children[delta === -1 ? 0 : delta === 1 ? 1 : 2];
+                (next.disabled ? group.children[delta === 1 ? 0 : 1] : next).focus();
+              } else query.focus();
+            });
+            control.disabled = index + delta < 0 || index + delta >= chosen.length;
+            control.title = title;
+            control.setAttribute('aria-label', title + ' ' + item.title);
+          }
+          move(-1, '↑', 'Subir');
+          move(1, '↓', 'Bajar');
+          move(0, '×', 'Quitar');
+        });
+        paintResults();
+      }
+      function load() {
+        clearTimeout(timer);
+        var term = query.value.trim();
+        var id = ++request;
+        if (pageId !== route || !valid() || !term) return;
+        feedback.textContent = 'Buscando…';
+        return api.search(term).then(function (data) {
+          if (request !== id || route !== pageId || !valid()) return;
+          matches = (data[kind] || []).filter(function (v) { return v.id && (v.title || v.name); }).map(function (v) {
+            if (kind === 'artist' && v.artistImageUrl) artistPhotos[v.id] = v.artistImageUrl;
+            var cover = String(v.coverArt || v.albumId || '');
+            return { kind: kind, id: String(v.id), title: v.title || v.name,
+              artist: kind === 'artist' ? '' : v.artist || v.albumArtist || '',
+              cover: /[?&#:/]/.test(cover) ? '' : cover };
+          });
+          feedback.textContent = matches.length ? '' : 'Sin resultados. Prueba con otro nombre.';
+          paintResults();
+        }).catch(function () {
+          if (request === id && route === pageId) feedback.textContent = 'No se pudo buscar. Pulsa Buscar para reintentar.';
+        });
+      }
+      query.oninput = function () {
+        clearTimeout(timer);
+        request++;
+        matches = [];
+        results.textContent = feedback.textContent = '';
+        if (query.value.trim()) timer = setTimeout(load, env.device === 'tv' ? 500 : 300);
+      };
+      query.onkeydown = function (event) {
+        if (event.key === 'Enter' && !event.isComposing) { event.preventDefault(); find.click(); }
+      };
+      render();
+    }
+
+    function showcase(data, own, name) {
+      var picks = data.picks || {};
+      var gallery = card('', 'pick-gallery');
+      node(gallery, 'small', own ? 'ELEGIDO POR TI' : 'ELECCIÓN DE ' + name.toUpperCase(), 'pick-eyebrow');
+      node(gallery, 'h3', own ? 'Mis imprescindibles' : 'Sus imprescindibles');
+      if (own && !data.picks) {
+        node(gallery, 'p', 'Actualiza Sonaris Listen para elegir tus favoritos.');
+        return;
+      }
+      if (own) node(gallery, 'small', 'Tú eliges cada puesto. Tus escuchas no cambian estas listas.');
+      var empty = true;
+      Object.keys(categories).forEach(function (kind) {
+        var items = picks[kind] || [];
+        if (!own && !items.length) return;
+        empty = false;
+        var section = node(gallery, 'section', '', 'pick-section');
+        var bar = node(section, 'div', '', 'pick-tools');
+        node(bar, 'h4', 'Top 5 · ' + categories[kind][0]);
+        if (own) {
+          var choose = button(bar, items.length ? 'Editar' : 'Elegir', function () { editPicks(kind, items); });
+          choose.setAttribute('aria-label', choose.textContent + ' ' + categories[kind][0].toLowerCase());
+        }
+        var grid = node(section, 'div', '', 'pick-grid picks-' + kind);
+        items.forEach(function (item, i) {
+          var tile = button(grid, '', function () { return open(item); });
+          tile.className = 'pick-tile';
+          tile.setAttribute('aria-label', (kind === 'song' ? 'Reproducir ' : 'Abrir ') + item.title + ', puesto ' + (i + 1));
+          var frame = portrait(tile, item, 320);
+          node(frame, 'b', String(i + 1));
+          node(tile, 'strong', item.title);
+          if (item.artist) node(tile, 'small', item.artist);
+        });
+        if (own && !items.length) {
+          var add = button(grid, '＋  Añadir ' + categories[kind][1], function () { editPicks(kind, items); });
+          add.className = 'pick-empty';
+        }
+      });
+      if (empty) node(gallery, 'p', name + ' todavía no ha elegido sus favoritos.');
+    }
+
     function profile(name, isPublic) {
       var own = name === me;
       return page(own ? 'Mi perfil' : 'Amigos', isPublic ? 'card' : 'profile', { target: name }, function (d) {
-        var head = card(own ? current.profile.nickname : d.nickname || user(name).nickname, 'banner-' + (d.banner || 0));
+        var nickname = own ? current.profile.nickname : d.nickname || user(name).nickname;
+        var head = card('', 'pick-hero banner-' + (d.banner || 0));
         if (!own) {
           hint.hidden = true;
           button(head, isPublic ? 'Volver a buscar amigos' : 'Volver a amigos', function () { directory(!isPublic); });
         }
-        avatar(head, d.avatar, true);
-        node(head, 'p', d.bio);
-        if (d.since) node(head, 'small', 'En Sonaris desde ' + d.since);
+        var identity = node(head, 'div', '', 'pick-identity');
+        avatar(identity, d.avatar, true);
+        var intro = node(identity, 'div');
+        node(intro, 'small', own ? 'MI PERFIL' : 'PERFIL MUSICAL', 'pick-eyebrow');
+        node(intro, 'h3', nickname);
+        if (d.bio) node(intro, 'p', d.bio);
+        if (d.since) node(intro, 'small', 'En Sonaris desde ' + d.since);
+        (d.pins || []).forEach(function (badge) {
+          if ((d.badges || []).indexOf(badge) >= 0) node(intro, 'small', '★ ' + badge);
+        });
         if (d.song) songRow(head, d.song, 'Canción destacada');
         if (own) button(head, 'Editar perfil', function () {
           go('Mi perfil');
@@ -435,6 +624,7 @@
             return call('block', { target: name }).then(env.refresh).then(home);
           });
         }
+        if (!isPublic) showcase(d, own, nickname);
         if (d.match) {
           var m = d.match;
           var match = card('Compatibilidad musical', 'music-violet');
@@ -445,13 +635,8 @@
           node(match, 'small', 'Blend crea una playlist semanal con canciones de los dos.');
           button(match, 'Crear Blend juntos', function () { return blends([name]); }, true);
         }
-        if (d.artistsTop) {
-          var stats = card(own ? 'Tu música' : 'Su música');
-          node(stats, 'h4', 'Artistas más escuchados');
-          if (!d.artistsTop.length) node(stats, 'p', 'Aún sin artistas');
-          d.artistsTop.forEach(function (artist, index) {
-            row(stats, (index + 1) + '  ·  ' + artist);
-          });
+        if (d.badges) {
+          var stats = card('Estadísticas de escucha');
           Object.keys(labels).forEach(function (key) { node(stats, 'small', labels[key] + ' · ' + d[key]); });
           if (d.animal) {
             avatar(stats, d.animal, true);
@@ -466,7 +651,7 @@
         }
         playlists(card('Playlists públicas'), name).catch(fail);
         if (d.favorites && d.favorites.length) {
-          var favorites = card('Favoritos');
+          var favorites = card('Favoritos de Navidrome');
           d.favorites.forEach(function (s) { songRow(favorites, s); });
         }
       });
@@ -671,7 +856,7 @@
       panel = parent;
       panel.classList.add('music-ready');
 
-      panel.classList.toggle('music-own', tab === 'Mi perfil');
+      panel.classList.toggle('music-own', tab === 'Mi perfil' && !box.classList.contains('editing-picks'));
       var pending = current.users.filter(function (u) { return u.incomingRequest; }).length;
       tabButtons.Amigos.textContent = 'Amigos' + (pending ? ' · ' + pending : '');
       var signature = accessKey();
