@@ -925,9 +925,127 @@
       });
     }
 
+    var requestPoll = 0;
+    function requestBadge(data) {
+      tabButtons.Peticiones.textContent = 'Peticiones' + (data.pending ? ' · ' + data.pending : '') +
+        (data.unread ? ' · ' + data.unread + ' novedades' : '');
+    }
+    function requests(manage, filter, message) {
+      return page('Peticiones', 'requests', {}, function (data) {
+        requestBadge(data);
+        var menu = card('Sonaris Request');
+        var currentPage = route;
+        if (message) note.textContent = message;
+        manage = manage && data.admin;
+        function reload() { return requests(manage, filter); }
+        function change(payload, success) {
+          return call('requests', payload).then(function () {
+            if (valid() && route === currentPage) return requests(manage, filter, success);
+          });
+        }
+        button(menu, 'Actualizar', reload);
+        if (data.admin) button(menu, manage ? 'Mis peticiones' : 'Administrar peticiones · ' + data.pending,
+          function () { return requests(!manage); }, true);
+        var states = { pending: 'Pendiente', working: 'En proceso', available: 'Disponible', rejected: 'Rechazada' };
+        function input(parent, label, max) {
+          var wrap = node(parent, 'label', label);
+          return field(wrap, label, '', max);
+        }
+        if (!manage) {
+          node(menu, 'p', '¿Echas de menos una canción? Pídesela a los administradores.');
+          var title = input(menu, 'Nombre de la canción *');
+          var artist = input(menu, 'Artista o artistas *');
+          var url = input(menu, 'Enlace de YouTube Music (opcional)', 2048);
+          var found = node(menu, 'div');
+          function send() {
+            if (!title.value.trim() || !artist.value.trim()) throw new Error('Escribe la canción y sus artistas.');
+            return change({ operation: 'submit', title: title.value.trim(), artist: artist.value.trim(),
+              url: url.value.trim() }, 'Petición enviada a los administradores.');
+          }
+          title.oninput = artist.oninput = function () { found.textContent = ''; };
+          button(menu, 'Enviar petición', function () {
+            var name = title.value.trim();
+            var by = artist.value.trim();
+            if (!name || !by) return send();
+            found.textContent = '';
+            return api.search(name).then(function (result) {
+              if (!valid() || currentPage !== route || name !== title.value.trim() || by !== artist.value.trim()) return;
+              var match = (result.song || []).find(function (song) {
+                return song.id && String(song.title).toLowerCase() === name.toLowerCase() &&
+                  String(song.artist).toLowerCase() === by.toLowerCase();
+              });
+              if (!match) return send();
+              node(found, 'p', 'Esta canción ya está en la biblioteca.');
+              button(found, 'Escuchar ahora', function () { return open(ref(match)); });
+              button(found, 'Solicitar otra versión', send);
+            }, function () {
+              node(found, 'p', 'No se pudo consultar la biblioteca.');
+              button(found, 'Enviar igualmente', send);
+            });
+          }, true);
+        } else {
+          node(menu, 'h4', 'Filtrar por estado');
+          Object.keys(states).concat(['']).forEach(function (key) {
+            button(menu, states[key] || 'Todas', function () { return requests(true, key); }, (filter || '') === key);
+          });
+        }
+        var history = card(manage ? 'Peticiones del servidor' : 'Mis peticiones');
+        var rows = data.items.filter(function (r) { return manage ? !filter || filter === r.status : r.mine; });
+        if (!rows.length) node(history, 'p', 'No hay peticiones que mostrar.');
+        rows.forEach(function (r) {
+          var item = node(history, 'section', '', 'request-entry');
+          node(item, 'strong', r.title + ' · ' + r.artist);
+          node(item, 'small', (r.unread ? 'Nuevo · ' : '') + states[r.status] + ' · ' +
+            new Date(r.created * 1000).toLocaleDateString('es-ES'));
+          if (r.handler) node(item, 'small', 'Gestionada por ' + r.handler);
+          if (r.reason) node(item, 'p', r.reason);
+          function updateStatus(status, song, reason) {
+            return change({ operation: status, id: r.id, revision: r.revision, song: song, reason: reason },
+              status === 'cancel' ? 'Petición cancelada.' : 'Estado actualizado.');
+          }
+          if (r.song) button(item, 'Escuchar ahora', function () { return open({ id: r.song }); });
+          if (!manage) {
+            if (r.status === 'pending') button(item, 'Cancelar petición', function () { return updateStatus('cancel'); });
+            return;
+          }
+          node(item, 'p', r.members.length + (r.members.length === 1 ? ' solicitud · ' : ' solicitudes · ') + r.members.join(', '));
+          if (r.url && /^https:\/\/music\.youtube\.com\//i.test(r.url)) {
+            var external = node(item, 'a', 'Abrir YouTube Music');
+            external.href = r.url;
+            external.rel = 'noopener noreferrer';
+            external.target = '_blank';
+
+            var link = input(item, 'YouTube Music', 2048);
+            link.value = r.url;
+            link.readOnly = true;
+            link.onclick = function () { link.select(); };
+          }
+          if (r.status === 'pending') button(item, 'En proceso', function () { return updateStatus('working'); });
+          if (r.status !== 'pending' && r.status !== 'working') return;
+          var query = input(item, 'Buscar en la biblioteca');
+          query.value = r.title;
+          var matches = node(item, 'div');
+          button(item, 'Vincular canción', function () {
+            matches.textContent = '';
+            return api.search(query.value.trim()).then(function (result) {
+              var songs = (result.song || []).slice(0, 10);
+              if (!songs.length) node(matches, 'small', 'Sin resultados. Prueba otro nombre.');
+              songs.forEach(function (s) {
+                button(matches, 'Marcar disponible · ' + s.title + ' · ' + s.artist + ' · ' + (s.album || ''),
+                  function () { return updateStatus('available', String(s.id)); });
+              });
+            });
+          }, true);
+          var reason = input(item, 'Motivo del rechazo (opcional)', 300);
+          button(item, 'Rechazar', function () { return updateStatus('rejected', '', reason.value); });
+        });
+      });
+    }
+
     var tabs = {
       Inicio: home, Amigos: function () { directory(true); }, Bandeja: messages,
       Blend: function () { return blends(); },
+      Peticiones: function () { return requests(false); },
       'Clasificación': function () { return charts('this_week', 'minutes'); },
       'Mi perfil': function () { return profile(me); }
     };
@@ -942,11 +1060,17 @@
       panel = parent;
       panel.classList.add('music-ready');
 
+      if (Date.now() - requestPoll > 60000 && tab !== 'Peticiones') {
+        requestPoll = Date.now();
+        call('requests', { operation: 'summary' }).then(function (data) {
+          if (valid() && tab !== 'Peticiones') requestBadge(data);
+        }).catch(function () { /* Listen anterior: las demás secciones siguen disponibles. */ });
+      }
       var pending = current.users.filter(function (u) { return u.incomingRequest; }).length;
       tabButtons.Amigos.textContent = 'Amigos' + (pending ? ' · ' + pending : '');
       if (syncIdentity) syncIdentity();
       var signature = accessKey();
-      if (tab === 'Mi perfil') access = signature;
+      if (tab === 'Mi perfil' || tab === 'Peticiones') access = signature;
       if (tab === 'Inicio') snapshot.users.forEach(function (u) {
         liveRows.forEach(function (updateRow) { updateRow(u); });
       });

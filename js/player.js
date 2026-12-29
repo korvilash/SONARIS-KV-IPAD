@@ -3,6 +3,27 @@
 
   var audio = document.createElement('audio');
   audio.preload = 'none';
+  var mix = root.SonarisMix;
+  var bindings = [];
+  function onAudio(event, listener) {
+    bindings.push([event, listener]);
+    audio.addEventListener(event, listener);
+  }
+  function swapAudio(nextAudio) {
+    var old = audio;
+    audio = nextAudio;
+    audio.muted = old.muted;
+    bindings.forEach(function (pair) {
+      old.removeEventListener(pair[0], pair[1]);
+      audio.addEventListener(pair[0], pair[1]);
+    });
+    if (old.parentNode) old.parentNode.replaceChild(audio, old);
+    if (root.SonarisDiagnostic) root.SonarisDiagnostic.attachAudio(audio);
+  }
+  if (mix) {
+    onAudio('seeking', mix.cancel);
+    onAudio('pause', function () { if (!audio.ended) mix.cancel(); });
+  }
   function diagnostic(name, details, level) {
     try {
       if (root.SonarisDiagnostic && root.SonarisDiagnostic.isEnabled()) {
@@ -114,8 +135,8 @@
   var connectStartedAt = 0;
   var connectPlaying = false;
   var connectWaiting = false;
-  audio.addEventListener('playing', function () { connectPlaying = true; });
-  audio.addEventListener('pause', function () { connectPlaying = false; });
+  onAudio('playing', function () { connectPlaying = true; });
+  onAudio('pause', function () { connectPlaying = false; });
   // Listen guarda totales acumulados. Navidrome mantiene su reloj y umbral propios.
   var activeSeconds = 0;
   var activePosition = null;
@@ -887,7 +908,16 @@
     audio.preload = 'auto';
     var previousSource = diagnosticSource(audio.currentSrc || audio.src);
     var nextSource = local || streamAddress(currentTrack.id, source, streamOffset);
-    audio.src = nextSource;
+    var overlap = mix && mix.prepare(audio, currentTrack, swapAudio, direct && !startAt && autoplay);
+    if (!overlap) audio.src = nextSource;
+    else {
+      activeSeconds = overlap;
+      listenedSeconds = overlap;
+      connectPlaying = true;
+      connectStartedAt = Date.now() - overlap * 1000;
+      startAt = overlap;
+      positionSeconds = overlap;
+    }
     diagnostic('audio.src cambio', { trackId: currentTrack && currentTrack.id, from: previousSource,
       to: diagnosticSource(nextSource), positionSeconds: startAt, offset: streamOffset, source: source.label,
       autoplay: Boolean(autoplay) });
@@ -905,7 +935,7 @@
       setMessage('');
       return;
     }
-    requestPlay(startAt);
+    requestPlay(startAt, Boolean(overlap));
   }
 
   function clearResumeWatchdog() {
@@ -913,7 +943,7 @@
     resumeWatchdog = null;
   }
 
-  function requestPlay(startAt) {
+  function requestPlay(startAt, overlapActive) {
     var token = loadToken;
     if (Media) Media.prepare();
     diagnostic('play() llamada', { label: 'reproducción', positionSeconds: startAt,
@@ -946,6 +976,7 @@
       if (!clockStarted) {
         clockStarted = true;
         startPlaybackClock(startAt);
+        if (overlapActive) trackHadSeek = false;
         reportNowPlaying();
       }
       setPlayButton(!sync || sync.isPlaying);
@@ -1106,6 +1137,10 @@
   }
 
   function handleAudioError() {
+    if (loaded && currentTrack && mix && mix.fallback()) {
+      loadAudio(currentPosition() || 0, wantsPlaying);
+      return;
+    }
     if (!currentTrack || !loaded) return;
     if (checkingSeek && localKey) return rejectSeek('error en la copia');
     clearSeekCheck();
@@ -1281,6 +1316,7 @@
   }
   var queueRevision = 0;
   function notifyQueue() {
+    if (mix && !audio.ended) mix.cancel();
     queueRevision += 1;
     refreshQueueState();
     if (queueListener) queueListener(pendingQueue.map(function (entry) { return entry.track; }), -1);
@@ -1967,6 +2003,7 @@
   }
 
   function stop() {
+    if (mix) mix.cancel();
     saveListenTime();
     playbackGeneration += 1;
     syncRef = null;
@@ -2123,7 +2160,7 @@
     observePlayPromise(started, 'desbloqueo');
   }
 
-  audio.addEventListener('loadedmetadata', function () {
+  onAudio('loadedmetadata', function () {
     if (!loaded || (!pendingSeek && !checkingSeek)) return;
     if (checkingSeek) return seekCopy();
     if (dropUnseekableLocal()) {
@@ -2133,8 +2170,14 @@
     audio.currentTime = pendingSeek;
     pendingSeek = 0;
   });
-  audio.addEventListener('seeked', confirmSeek);
-  audio.addEventListener('timeupdate', function () {
+  onAudio('seeked', confirmSeek);
+  onAudio('timeupdate', function () {
+    if (mix && loaded && currentTrack) {
+      var ready = !playbackLocked && !synchronizedPlayback && repeat !== 'one' && pendingQueue.length && !wireless() && !held && !(sleepTimer && sleepTimer.getState().endOfTrack);
+      mix.tick(audio, currentTrack, ready ? pendingQueue[0].track : null, function (track) {
+        return streamAddress(track.id, Quality.sources(track, canPlayType)[0], 0);
+      });
+    }
     if (!loaded || checkingSeek) return;
     if (sleepTimer) sleepTimer.check();
     if (reloading) {
@@ -2177,7 +2220,7 @@
       completeTrack();
     }
   });
-  audio.addEventListener('ended', function () {
+  onAudio('ended', function () {
     if (!loaded || checkingSeek) return;
     var source = currentSource();
     // Una transcodificación cortada por la red «termina» antes de tiempo.
@@ -2193,8 +2236,8 @@
     positionSeconds = currentPosition();
     completeTrack();
   });
-  audio.addEventListener('error', handleAudioError);
-  audio.addEventListener('playing', function () {
+  onAudio('error', handleAudioError);
+  onAudio('playing', function () {
     if (!loaded) return;
     clearResumeWatchdog();
     retryCount = 0;
@@ -2209,7 +2252,7 @@
   });
   // Llamadas, alarmas o quitarse los auriculares pausan sin pasar por la interfaz.
   if (root.addEventListener) root.addEventListener('pagehide', saveListenTime);
-  audio.addEventListener('pause', function () {
+  onAudio('pause', function () {
     saveListenTime();
     if (!loaded || audio.ended) return;
     // Un invitado de Ritmo al que se le quitan los auriculares no debe volver a sonar solo
@@ -2224,7 +2267,7 @@
     if (Media) Media.setPlaying(false);
     emitState(true);
   });
-  audio.addEventListener('waiting', function () {
+  onAudio('waiting', function () {
     if (!loaded || checkingSeek || reloading || audio.seeking || currentPosition() - streamOffset < 3) return;
     if ((standby || (settling && settling.whole)) && wantsPlaying && !audio.paused && !wireless() && !playbackLocked) {
       return recoverAudio('espera con copia disponible');
@@ -2296,7 +2339,7 @@
       airplayWasPlaying = loaded && !audio.paused;
       audio.webkitShowPlaybackTargetPicker();
     });
-    audio.addEventListener('webkitcurrentplaybacktargetiswirelesschanged', function () {
+    onAudio('webkitcurrentplaybacktargetiswirelesschanged', function () {
       root.clearTimeout(airplayTimer);
       if (!audio.webkitCurrentPlaybackTargetIsWireless) {
         airplayWasPlaying = false;
