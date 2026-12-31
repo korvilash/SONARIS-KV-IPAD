@@ -1171,11 +1171,12 @@ test('jumping while paused moves the position at once', () => {
 });
 
 // Una conversión a medias manda la canción desde el principio: se sigue con la copia entera.
-function converting(status, size) {
+function converting(status, size, mix) {
   const asked = [];
   const adopted = {};
   let finish;
   const fixture = createPlayer(undefined, undefined, {
+    SonarisMix: mix,
     SonarisPreload: {
       take: (key) => adopted[key] || null,
       adopt: (key) => { adopted[key] = 'blob:whole'; },
@@ -1897,3 +1898,34 @@ test('Connect en reposo solo empieza al seleccionar una pendiente', () => {
   assert.ok(p.editQueue({kind:'jump', index:0, revision:p.queueState().revision}, f.api));
   assert.equal(p.getCurrentTrack().id, 'a');
 });
+
+for (const mode of ['original', 'aac']) {
+  test('hidden standalone preserves the live crossfade including late copies: ' + mode, async () => {
+    let incoming = false;
+    let adopted = false;
+    const mix = {
+      bind() {}, hold() {}, cancel() { incoming = false; },
+      tick(audio, track, next) { incoming = next && next.id === 'second'; },
+      prepare(audio, track, swap, direct, early) {
+        if (track.id !== 'second') return 0;
+        adopted = Boolean(direct && early && incoming && !audio.ended);
+        return adopted ? 2.4 : 0;
+      }
+    };
+    const {fixture: f, loaded, settle} = converting(200, wholeSize, mix);
+    f.context.navigator = {standalone: true};
+    f.context.document.hidden = true;
+    if (mode === 'original') f.context.SonarisQuality.update({mode: 'max'});
+    f.player.playQueue([flac, {...flac, id: 'second'}], f.api, 0);
+    f.media.at(297);
+    if (mode === 'original') {
+      f.media.at(298.8);
+      assert.equal(f.player.getCurrentTrack().id, flac.id);
+    }
+    f.media.at(mode === 'aac' ? 298.8 : 299.6);
+    assert.equal(adopted, true);
+    assert.equal(f.player.getCurrentTrack().id, 'second');
+    await settle();
+    assert.equal(loaded().length, 1);
+  });
+}

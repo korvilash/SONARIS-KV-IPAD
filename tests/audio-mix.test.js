@@ -118,3 +118,15 @@ test('never promotes an ended or mismatched incoming track', () => {
     assert.equal(f.mix.prepare(f.a, { id }, () => assert.fail(), true), 0);
   }
 });
+
+test('only an automatic early handoff may promote before ended', () => {
+  for (const early of [false, true]) {
+    const f = setup();
+    f.tick('B');
+    f.created[0].currentTime = 2.4;
+    f.run();
+    let adopted;
+    assert.equal(f.mix.prepare(f.a, {id: 2}, a => { adopted = a; }, true, early), early ? 2.4 : 0);
+    assert.equal(adopted, early ? f.created[0] : undefined);
+  }
+});

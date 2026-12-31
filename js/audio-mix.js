@@ -107,9 +107,9 @@
   function resume() {
     if (ctx && ctx.state !== 'running') ctx.resume().then(attach).catch(function () {});
   }
-  function prepare(audio, track, swap, eligible) {
+  function prepare(audio, track, swap, eligible, earlyHandoff) {
     candidate = eligible ? audio : null;
-    if (incoming && incoming.id === track.id && main.audio.ended && incoming.audio.currentTime > 0 &&
+    if (incoming && incoming.id === track.id && (main.audio.ended || earlyHandoff) && incoming.audio.currentTime > 0 &&
         !incoming.audio.ended && !incoming.audio.error && eligible) {
       var previous = main;
       main = incoming;
