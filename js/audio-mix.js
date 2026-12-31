@@ -49,6 +49,7 @@
     deck.audio.removeAttribute('src');
     deck.audio.load();
     deck.started = false;
+    deck.held = false;
     deck.failed = null;
     spare = deck;
   }
@@ -97,13 +98,19 @@
     incoming = null;
     recycle(old);
   }
+  // Una interrupción puede preceder a ended. Conservar la fuente y su reloj.
+  function hold() {
+    if (!incoming || !incoming.started) return;
+    if (!incoming.audio.paused) incoming.audio.pause();
+    incoming.held = true;
+  }
   function resume() {
     if (ctx && ctx.state !== 'running') ctx.resume().then(attach).catch(function () {});
   }
   function prepare(audio, track, swap, eligible) {
     candidate = eligible ? audio : null;
     if (incoming && incoming.id === track.id && main.audio.ended && incoming.audio.currentTime > 0 &&
-        !incoming.audio.paused && !incoming.audio.error && eligible) {
+        !incoming.audio.ended && !incoming.audio.error && eligible) {
       var previous = main;
       main = incoming;
       main.audio.onerror = null;
@@ -112,6 +119,7 @@
       candidate = main.audio;
       recycle(previous);
       cancel();
+      resume();
       return main.audio.currentTime;
     }
     cancel();
@@ -133,7 +141,12 @@
   function tick(audio, track, next, address, duration) {
     if (!main || audio !== main.audio || audio.ended) return;
     if (!next || !settings().seconds || (settings().album && track.albumId && track.albumId === next.albumId) ||
-        audio.seeking || audio.paused || ctx.state !== 'running') return cancel();
+        audio.seeking) return cancel();
+    if (audio.paused) return hold();
+    if (ctx.state !== 'running') {
+      if (incoming && incoming.started) hold();
+      return;
+    }
     if (incoming && incoming.id !== next.id) cancel();
     duration = duration > 0 && isFinite(duration) ? duration : audio.duration;
     var remaining = duration - audio.currentTime;
@@ -159,7 +172,13 @@
         if (incoming !== deck) return;
         if (audio.ended) { clearInterval(interval); return; }
         var left = duration - audio.currentTime;
-        if (audio.paused || audio.seeking || audio.readyState < 3 || left > seconds + 4) return cancel();
+        if (audio.seeking || left > seconds + 4) return cancel();
+        if (audio.paused || audio.readyState < 3 || ctx.state !== 'running') return hold();
+        if (deck.held) {
+          deck.held = false;
+          // Si Safari rechaza el segundo play, conservarlo para el relevo.
+          other.play().catch(function () {});
+        }
         if (left > seconds) return;
         if (!deck.started) {
           if (left < .25) return cancel();
@@ -169,7 +188,7 @@
         if (other.ended) return abort();
         other.volume = audio.volume;
         other.muted = audio.muted;
-        var mix = other.readyState >= 3 && other.currentTime > 0 ?
+        var mix = !other.paused && other.readyState >= 3 && other.currentTime > 0 ?
           other.currentTime / (other.currentTime + Math.max(0, left)) : 0;
         main.gain.gain.value = 1 - mix;
         deck.gain.gain.value = mix;
@@ -178,7 +197,7 @@
   }
   root.SonarisMix = {
     bind: function (check) { allowed = check; },
-    prepare: prepare, tick: tick, cancel: cancel, resume: resume,
+    prepare: prepare, tick: tick, cancel: cancel, hold: hold, resume: resume,
     fallback: function () {
       if (!main || blocked) return false;
       blocked = true;

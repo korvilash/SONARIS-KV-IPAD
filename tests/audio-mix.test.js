@@ -86,3 +86,35 @@ test('uses library duration and retains the incoming audio until ended is delive
   assert.equal(f.mix.prepare(f.a, {id: 2}, () => {}, true), 3);
   assert.equal(f.created[0].paused, false);
 });
+
+for (const interruption of ['paused', 'interrupted', 'buffering', 'outgoing pause']) {
+  test('preserves the incoming position across ' + interruption, () => {
+    const f = setup();
+    f.tick('B');
+    const b = f.created[0];
+    b.currentTime = 2.25;
+    f.run();
+    if (interruption === 'paused') b.pause();
+    if (interruption === 'interrupted') f.context.state = 'interrupted';
+    if (interruption === 'buffering') f.a.readyState = 2;
+    if (interruption === 'outgoing pause') f.a.pause();
+    f.tick('B');
+    f.run();
+    f.a.ended = true;
+    let adopted;
+    assert.equal(f.mix.prepare(f.a, { id: 2 }, a => { adopted = a; }, true), 2.25);
+    assert.equal(adopted, b);
+    assert.equal(f.created.length, 1);
+  });
+}
+
+test('never promotes an ended or mismatched incoming track', () => {
+  for (const id of [2, 3]) {
+    const f = setup();
+    f.tick('B');
+    f.run();
+    f.created[0].ended = id === 2;
+    f.a.ended = true;
+    assert.equal(f.mix.prepare(f.a, { id }, () => assert.fail(), true), 0);
+  }
+});

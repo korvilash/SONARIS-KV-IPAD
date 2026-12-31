@@ -25,7 +25,7 @@
       return loaded && currentTrack && !wireless() && !playbackLocked && !synchronizedPlayback;
     });
     onAudio('seeking', mix.cancel);
-    onAudio('pause', function () { if (!audio.ended) mix.cancel(); });
+    onAudio('pause', function () { if (!audio.ended) mix.hold(); });
   }
   function diagnostic(name, details, level) {
     try {
@@ -952,7 +952,8 @@
       srcKind: diagnosticSource(audio.currentSrc || audio.src) });
     var playPromise;
     try {
-      playPromise = audio.play();
+      // El audio del fundido ya está en marcha salvo que iOS lo haya pausado.
+      playPromise = overlapActive && !audio.paused ? Promise.resolve() : audio.play();
     } catch (error) {
       diagnostic('play() rechazada', { label: 'reproducción', error: error && error.name || 'Error',
         message: error && error.message || '' }, 'warning');
