@@ -2,6 +2,7 @@
 (function (root) {
   'use strict';
   var ctx, main, incoming, interval, blocked = false;
+  var spare, candidate, allowed, priming;
   function settings() { return root.SonarisSound.get(); }
   function tune(deck) {
     var values = settings().enabled ? settings().bands : [];
@@ -39,17 +40,68 @@
     deck.source.disconnect();
     deck.gain.disconnect();
   }
+  // Conservar los dos elementos autorizados por el gesto, sin acumular fuentes.
+  function recycle(deck) {
+    if (!deck) return;
+    if (spare || blocked || !settings().seconds || deck.audio.error) return dispose(deck);
+    deck.audio.onerror = null;
+    deck.audio.pause();
+    deck.audio.removeAttribute('src');
+    deck.audio.load();
+    deck.started = false;
+    deck.failed = null;
+    spare = deck;
+  }
+  function attach() {
+    if (!candidate || main || blocked || !ctx || ctx.state !== 'running' ||
+        !(settings().seconds || settings().enabled) || (allowed && !allowed())) return;
+    try {
+      // Un stream remoto iniciado sin CORS quedaría mudo al conectarlo.
+      if (!candidate.crossOrigin && candidate.currentSrc && /^https?:/.test(candidate.currentSrc) &&
+          new URL(candidate.currentSrc).origin !== root.location.origin) {
+        candidate = null;
+        if (root.SonarisShell) root.SonarisShell.toast('Los efectos se aplicarán en la siguiente canción');
+        return;
+      }
+      main = create(candidate);
+    } catch (ignore) { blocked = true; }
+  }
+  function unlock() {
+    if (blocked || !(settings().seconds || settings().enabled)) return;
+    try {
+      if (!ctx) {
+        ctx = new (root.AudioContext || root.webkitAudioContext)();
+        ctx.onstatechange = attach;
+      }
+      resume();
+      attach();
+    } catch (ignore) { blocked = true; }
+  }
+  function gesture() {
+    unlock();
+    if (!ctx || blocked || !settings().seconds || incoming || spare || priming) return;
+    // Autorizar el segundo elemento durante el toque con 10 ms de silencio PCM.
+    var a = document.createElement('audio');
+    priming = a;
+    a.crossOrigin = 'anonymous';
+    a.src = 'data:audio/wav;base64,UklGRnQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YVAAAACAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgA==';
+    a.play().then(function () {
+      a.pause();
+      if (!blocked && settings().seconds && !spare && !incoming) recycle(create(a));
+    }).catch(function () {}).then(function () { priming = null; });
+  }
   function cancel() {
     clearInterval(interval);
     if (main) main.gain.gain.value = 1;
     var old = incoming;
     incoming = null;
-    dispose(old);
+    recycle(old);
   }
   function resume() {
-    if (ctx && ctx.state !== 'running') ctx.resume().catch(function () {});
+    if (ctx && ctx.state !== 'running') ctx.resume().then(attach).catch(function () {});
   }
   function prepare(audio, track, swap, eligible) {
+    candidate = eligible ? audio : null;
     if (incoming && incoming.id === track.id && main.audio.ended && incoming.audio.currentTime > 0 &&
         !incoming.audio.paused && !incoming.audio.error && eligible) {
       var previous = main;
@@ -57,39 +109,41 @@
       main.audio.onerror = null;
       incoming = null;
       swap(main.audio);
-      dispose(previous);
+      candidate = main.audio;
+      recycle(previous);
       cancel();
       return main.audio.currentTime;
     }
     cancel();
     var enabled = !blocked && eligible && (settings().enabled || settings().seconds);
     if (enabled && !main) {
-      try {
-        if (!ctx) ctx = new (root.AudioContext || root.webkitAudioContext)();
-        resume();
-        if (ctx.state === 'running') {
-          main = create(audio);
-          audio.crossOrigin = 'anonymous';
-        }
-      } catch (ignore) { blocked = true; }
-    } else if (!enabled && main) {
-      swap(document.createElement('audio'));
+      audio.crossOrigin = 'anonymous';
+      unlock();
+    } else if (enabled) {
+      resume();
+    } else if (main) {
+      var fresh = document.createElement('audio');
+      candidate = eligible ? fresh : null;
+      swap(fresh);
       dispose(main);
       main = null;
     }
     return 0;
   }
-  function tick(audio, track, next, address) {
+  function tick(audio, track, next, address, duration) {
     if (!main || audio !== main.audio || audio.ended) return;
     if (!next || !settings().seconds || (settings().album && track.albumId && track.albumId === next.albumId) ||
         audio.seeking || audio.paused || ctx.state !== 'running') return cancel();
     if (incoming && incoming.id !== next.id) cancel();
-    var remaining = audio.duration - audio.currentTime;
-    var seconds = Math.min(settings().seconds, audio.duration / 2, (Number(next.duration) || 24) / 2);
+    duration = duration > 0 && isFinite(duration) ? duration : audio.duration;
+    var remaining = duration - audio.currentTime;
+    var seconds = Math.min(settings().seconds, duration / 2, (Number(next.duration) || 24) / 2);
     if (!(remaining > 0 && remaining <= seconds + 3) || incoming || main.failed === next.id) return;
     try {
-      var other = document.createElement('audio');
-      var deck = incoming = create(other);
+      var deck = incoming = spare || create(document.createElement('audio'));
+      spare = null;
+      var other = deck.audio;
+      tune(deck);
       deck.id = next.id;
       deck.gain.gain.value = 0;
       other.crossOrigin = 'anonymous';
@@ -103,8 +157,8 @@
       other.onerror = abort;
       interval = setInterval(function () {
         if (incoming !== deck) return;
-        if (audio.ended) return cancel();
-        var left = audio.duration - audio.currentTime;
+        if (audio.ended) { clearInterval(interval); return; }
+        var left = duration - audio.currentTime;
         if (audio.paused || audio.seeking || audio.readyState < 3 || left > seconds + 4) return cancel();
         if (left > seconds) return;
         if (!deck.started) {
@@ -123,6 +177,7 @@
     } catch (ignore) { cancel(); }
   }
   root.SonarisMix = {
+    bind: function (check) { allowed = check; },
     prepare: prepare, tick: tick, cancel: cancel, resume: resume,
     fallback: function () {
       if (!main || blocked) return false;
@@ -132,18 +187,19 @@
     },
     update: function () {
       blocked = false;
-      cancel();
-      if (main) tune(main);
-      if (settings().enabled || settings().seconds) {
-        try {
-          if (!ctx) ctx = new (root.AudioContext || root.webkitAudioContext)();
-          resume();
-        } catch (ignore) { blocked = true; }
+      if (!settings().seconds) {
+        cancel();
+        dispose(spare);
+        spare = null;
       }
+      if (main) tune(main);
+      if (incoming) tune(incoming);
+      gesture();
     }
   };
-  document.addEventListener('pointerdown', function () {
-    if (!ctx && (settings().enabled || settings().seconds)) root.SonarisMix.update();
-    else resume();
+  document.addEventListener('click', gesture, true);
+  document.addEventListener('touchend', gesture, true);
+  document.addEventListener('visibilitychange', function () {
+    if (!document.hidden && main) resume();
   });
 }(window));

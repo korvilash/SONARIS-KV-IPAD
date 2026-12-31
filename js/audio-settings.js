@@ -44,7 +44,7 @@
     host.textContent = '';
     host.className = 'sound-options';
     if (experimental) element(host, 'p', 'Funciones experimentales. Pueden afectar a la reproducción en segundo plano, con la pantalla bloqueada o mediante AirPlay.');
-    if (!native) element(host, 'small', 'Activa o desactiva los efectos antes de iniciar la canción. Si el servidor no permite procesar el audio, se usará la reproducción normal.');
+    if (!native) element(host, 'small', 'El preset Plano no modifica el sonido. Si el servidor no permite procesar el audio, se usará la reproducción normal.');
     else element(host, 'small', 'Las bandas disponibles dependen del dispositivo. El fundido requiere pistas que permitan avanzar.');
     function slider(parent, label, min, max, value, change) {
       var input = element(parent, 'input');
@@ -62,6 +62,7 @@
       input.checked = state[name];
       input.onchange = function () { state[name] = input.checked; save(); };
       element(wrap, 'span', label);
+      return input;
     }
     var fade = element(host, 'strong');
     function seconds(n) {
@@ -71,13 +72,14 @@
     seconds(state.seconds);
     slider(host, 'Crossfade en segundos', 0, 12, state.seconds, seconds);
     check('album', 'Evitar fundido dentro del mismo álbum');
-    check('enabled', 'Ecualizador');
+    var equalizer = check('enabled', 'Ecualizador');
     var select = element(host, 'select');
     select.setAttribute('aria-label', 'Preset del ecualizador');
     Object.keys(presets).concat(['Personalizado']).forEach(function (name) { element(select, 'option', name); });
     select.value = Object.keys(presets).find(function (p) { return presets[p].join() === state.bands.join(); }) || 'Personalizado';
     select.onchange = function () {
       if (!presets[select.value]) return;
+      state.enabled = true;
       state.bands = presets[select.value].slice();
       save();
       render(host, experimental);
@@ -101,6 +103,10 @@
       var band = element(grid, 'label');
       var value = element(band, 'small', state.bands[i] + '');
       slider(band, f + ' Hz en dB', -12, 12, state.bands[i], function (n) {
+        if (!state.enabled) {
+          state.enabled = true;
+          equalizer.checked = true;
+        }
         value.textContent = n;
         state.bands[i] = n;
         select.value = 'Personalizado';

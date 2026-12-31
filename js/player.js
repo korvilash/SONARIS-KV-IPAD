@@ -21,6 +21,9 @@
     if (root.SonarisDiagnostic) root.SonarisDiagnostic.attachAudio(audio);
   }
   if (mix) {
+    mix.bind(function () {
+      return loaded && currentTrack && !wireless() && !playbackLocked && !synchronizedPlayback;
+    });
     onAudio('seeking', mix.cancel);
     onAudio('pause', function () { if (!audio.ended) mix.cancel(); });
   }
@@ -906,8 +909,8 @@
     clearResumeWatchdog();
     audio.preload = 'auto';
     var previousSource = diagnosticSource(audio.currentSrc || audio.src);
-    var nextSource = local || streamAddress(currentTrack.id, source, streamOffset);
-    var overlap = mix && mix.prepare(audio, currentTrack, swapAudio, direct && !startAt && autoplay);
+    var overlap = mix && mix.prepare(audio, currentTrack, swapAudio, direct);
+    var nextSource = overlap ? audio.src : local || streamAddress(currentTrack.id, source, streamOffset);
     if (!overlap) audio.src = nextSource;
     else {
       activeSeconds = overlap;
@@ -922,7 +925,7 @@
       autoplay: Boolean(autoplay) });
     settleStream();
     showSourceLabel();
-    if (direct && startAt > 0) {
+    if (direct && startAt > 0 && !overlap) {
       verifyPosition(startAt);
       audio.load();
       if (!autoplay) setPlayButton(false);
@@ -2175,7 +2178,7 @@
       var ready = !playbackLocked && !synchronizedPlayback && repeat !== 'one' && pendingQueue.length && !wireless() && !held && !(sleepTimer && sleepTimer.getState().endOfTrack);
       mix.tick(audio, currentTrack, ready ? pendingQueue[0].track : null, function (track) {
         return streamAddress(track.id, Quality.sources(track, canPlayType)[0], 0);
-      });
+      }, getDuration());
     }
     if (!loaded || checkingSeek) return;
     if (sleepTimer) sleepTimer.check();
