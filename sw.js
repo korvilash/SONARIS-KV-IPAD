@@ -3,7 +3,7 @@
 // Solo guarda la interfaz. Primero la red (nunca se queda una versión antigua);
 // la copia sirve para abrir la app sin conexión. El audio, las carátulas y las
 // API de Navidrome y Listen no pasan por aquí.
-const CACHE = 'sonaris-kv-ipad-shell-v85';
+const CACHE = 'sonaris-kv-ipad-shell-v86';
 const SHELL = [
   'js/connect.js?v=6',
   'js/wave-rs.js?v=1', 'js/code-waves.js?v=1', 'js/code-wave-reader.js?v=1',

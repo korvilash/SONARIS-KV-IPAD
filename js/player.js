@@ -411,8 +411,7 @@
     duration = duration > 0 ? duration : getDuration();
     if (completed && trackStartedAt) countListenTime(position);
     submitListenScrobble(duration, completed);
-    if (completed && !trackHadSeek && duration > 0) listenedSeconds = Math.max(listenedSeconds, duration);
-    if (duration <= 0 || listenedSeconds < Math.min(duration / 2, 240)) return;
+    if (duration <= 0 || activeSeconds < duration / 2) return;
 
     if (connectWaiting || scrobbled || scrobblePending || Date.now() < nextScrobbleAttempt) return;
 
@@ -519,10 +518,10 @@
 
   function submitListenScrobble(duration, flush) {
     // Más de 20 minutos no es una canción: Listen no la guarda.
-    // No redondear 29,9 s hasta el umbral. Al cerrar sí conservar el último segundo.
-    var seconds = Math.min(86400, flush && activeSeconds >= 30 ?
-      Math.round(activeSeconds) : Math.floor(activeSeconds + 0.000001));
-    if (!(duration > 0) || Math.round(duration) > 1200 || activeSeconds < 30 ||
+    // Comprobar el tiempo real antes de redondear a segundos para Listen.
+    var seconds = Math.max(Math.ceil(Math.round(duration) / 2), Math.min(86400, flush ?
+      Math.round(activeSeconds) : Math.floor(activeSeconds + 0.000001)));
+    if (!(duration > 0) || Math.round(duration) > 1200 || activeSeconds < duration / 2 ||
         seconds <= savedSeconds || (!flush && savedSeconds && seconds < savedSeconds + 15) ||
         !root.SonarisListen || typeof root.SonarisListen.submit !== 'function') return;
     if (!flush && Date.now() < listenRetryAfter) return;
@@ -914,7 +913,7 @@
       activeSeconds = overlap;
       listenedSeconds = overlap;
       connectPlaying = true;
-      connectStartedAt = Date.now() - overlap * 1000;
+      connectStartedAt = Date.now() - Math.round(overlap * 1000);
       startAt = overlap;
       positionSeconds = overlap;
     }

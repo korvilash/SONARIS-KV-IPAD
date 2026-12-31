@@ -425,7 +425,7 @@
     return this.request('scrobble', {
       id: id,
       submission: submission === false ? 'false' : 'true',
-      time: timestamp || Date.now()
+      time: Math.floor(timestamp || Date.now())
     });
   };
   SubsonicApi.prototype.streamUrl = function (id, options) {
@@ -477,7 +477,7 @@
 
   SubsonicApi.shouldScrobble = function (positionSeconds, durationSeconds) {
     if (!Number.isFinite(positionSeconds) || !Number.isFinite(durationSeconds) || durationSeconds <= 0) return false;
-    return positionSeconds >= Math.min(durationSeconds / 2, 240);
+    return positionSeconds >= durationSeconds / 2;
   };
   SubsonicApi.albumReleaseDate = albumReleaseDate;
   SubsonicApi.groupArtistReleases = groupArtistReleases;

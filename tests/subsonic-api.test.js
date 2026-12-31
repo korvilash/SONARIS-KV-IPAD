@@ -60,7 +60,7 @@ test('getUser returns the authenticated user role and avatar URLs are authentica
 
 test('scrobble submits an audibly played track and checks the server response', async () => {
   const { api, calls } = fakeApi({ 'subsonic-response': { status: 'ok', version: '1.16.1' } });
-  await api.scrobble('track-7', 1700000000000);
+  await api.scrobble('track-7', 1700000000000.901);
   await api.scrobble('track-8', 1700000000001, false);
   const url = new URL(calls[0]);
   assert.equal(url.pathname, '/base/rest/scrobble.view');
@@ -196,11 +196,12 @@ test('stream URL supports an explicit server-side compatibility transcode', () =
   assert.equal(url.searchParams.get('maxBitRate'), '320');
 });
 
-test('scrobble threshold is the earlier of half the track or four minutes', () => {
+test('scrobble threshold is half the track even beyond four minutes', () => {
   assert.equal(SubsonicApi.shouldScrobble(149, 300), false);
   assert.equal(SubsonicApi.shouldScrobble(150, 300), true);
   assert.equal(SubsonicApi.shouldScrobble(239, 900), false);
-  assert.equal(SubsonicApi.shouldScrobble(240, 900), true);
+  assert.equal(SubsonicApi.shouldScrobble(240, 900), false);
+  assert.equal(SubsonicApi.shouldScrobble(450, 900), true);
   assert.equal(SubsonicApi.shouldScrobble(20, 0), false);
 });
 
